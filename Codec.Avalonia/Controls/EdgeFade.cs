@@ -55,18 +55,38 @@ public static class EdgeFade
         // The gradient pads beyond its start point, so everything above the fade stays opaque.
         if (control.OpacityMask is not LinearGradientBrush mask)
         {
-            mask = new LinearGradientBrush
-            {
-                GradientStops =
-                {
-                    new GradientStop(Colors.Black, 0),
-                    new GradientStop(Colors.Transparent, 1),
-                },
-            };
+            mask = new LinearGradientBrush();
+            foreach ((double offset, double opacity) in EasedStops)
+                mask.GradientStops.Add(new GradientStop(Color.FromArgb((byte)Math.Round(opacity * 255), 0, 0, 0), offset));
+
             control.OpacityMask = mask;
         }
 
+        // The fade is finished a little above the edge. Where the control is clipped there is
+        // then nothing left to cut, so a bright icon cannot leave a faint line at the boundary.
+        double end = height - Math.Min(ClearAtEdge, fade / 2);
+
         mask.StartPoint = new RelativePoint(0, height - fade, RelativeUnit.Absolute);
-        mask.EndPoint = new RelativePoint(0, height, RelativeUnit.Absolute);
+        mask.EndPoint = new RelativePoint(0, end, RelativeUnit.Absolute);
     }
+
+    private const double ClearAtEdge = 2;
+
+    /// <summary>
+    /// A straight ramp still has two or three percent left on its last pixel row, and on a dark
+    /// surface that reads as a hard edge under the fade. These stops follow a smoothstep curve,
+    /// so the fade leaves full opacity gently and arrives at nothing with no slope.
+    /// </summary>
+    private static readonly (double Offset, double Opacity)[] EasedStops =
+    [
+        (0, 1),
+        (0.125, 0.957),
+        (0.25, 0.844),
+        (0.375, 0.684),
+        (0.5, 0.5),
+        (0.625, 0.316),
+        (0.75, 0.156),
+        (0.875, 0.043),
+        (1, 0),
+    ];
 }
