@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sys="using:System"
              xmlns:controls="using:Codec.Controls"
              xmlns:converters="using:Codec.Converters"
              xmlns:media="using:Codec.Media"
@@ -7,553 +8,459 @@
              x:Class="Codec.Views.GameDetailView"
              x:CompileBindings="False">
   <UserControl.Resources>
-    <converters:BooleanNegationConverter x:Key="NotConverter" />
     <converters:DateToStringConverter x:Key="DateConverter" />
-    <converters:DateToYearConverter x:Key="YearConverter" />
-    <converters:FirstItemConverter x:Key="FirstItemConverter" />
-    <converters:FirstNonEmptyConverter x:Key="FirstNonEmptyConverter" />
     <converters:HasTextConverter x:Key="HasTextConverter" />
-    <converters:MediaTypeConverter x:Key="MediaTypeConverter" />
+    <converters:ListToCommaConverter x:Key="ListConverter" />
     <converters:NullOrEmptyToFallbackConverter x:Key="FallbackConverter" />
     <converters:NullToBoolConverter x:Key="NullToBoolConverter" />
     <converters:StringToUriConverter x:Key="StringToUriConverter" />
+
+    <!--
+      The metrics the WinUI page scaled with its width. The code-behind rewrites them as the
+      page resizes; these are the values at its widest.
+    -->
+    <sys:Double x:Key="DetailsLabelFontSize">13</sys:Double>
+    <sys:Double x:Key="DetailsValueFontSize">15</sys:Double>
+    <sys:Double x:Key="DetailsInlineFontSize">12</sys:Double>
+    <sys:Double x:Key="DetailsLinkFontSize">14</sys:Double>
+    <sys:Double x:Key="DetailsPlatformIconSize">22</sys:Double>
+    <sys:Double x:Key="DetailsSectionSpacing">8</sys:Double>
   </UserControl.Resources>
 
+  <!--
+    The WinUI page: the artwork on the upper three fifths, the facts on the lower two. The two
+    halves come from the page's own height, so nothing below the art moves when it arrives.
+  -->
   <Grid x:Name="PageRoot"
         Classes="detail-page"
+        RowDefinitions="3*,2*"
         Background="{DynamicResource CodecBackgroundBrush}">
-    <!-- The bar lies over the page, so a page that starts or stops scrolling keeps its width. -->
-    <ScrollViewer x:Name="DetailScroller"
-                  Classes="persistent-scroll overlay-bar"
-                  AllowAutoHide="False"
-                  HorizontalScrollBarVisibility="Disabled"
-                  VerticalScrollBarVisibility="Auto">
-      <StackPanel>
+    <Grid x:Name="HeroBand" ClipToBounds="True">
+      <!-- The art as it is, filling the band and anchored to its foot. -->
+      <media:CodecImage Source="{Binding SelectedGame.LibraryHero}"
+                        Stretch="UniformToFill"
+                        VerticalBias="1"
+                        IsHitTestVisible="False" />
+
+      <Grid x:Name="HeroOverlay" Margin="20">
         <!--
-          Cinema. The art stays sharp and fills the first viewport; the page
-          reads as a lower third over it.
+          The logo box is sized from the band's width, and a logo that is wider than it is tall
+          sits in the middle of it, the way the WinUI image did.
         -->
-        <Grid x:Name="HeroBand" MinHeight="470" ClipToBounds="True">
-          <!--
-            The band is as tall as the artwork wants to be at this width, never the whole
-            viewport. A 3:1 hero forced into a viewport-tall frame has to lose most of its sides
-            to cover it, which is what read as zoomed in. The code-behind holds the band at a
-            hero's height before the bitmap decodes, so the lower third does not drop under it.
-          -->
-          <media:CodecImage IntrinsicSize="True"
+        <Grid x:Name="HeroLogoBox"
+              HorizontalAlignment="Left"
+              VerticalAlignment="Top"
+              IsHitTestVisible="False">
+          <media:CodecImage IsVisible="{Binding SelectedGame.HasLogo}"
+                            Source="{Binding SelectedGame.LibraryLogo}"
+                            IntrinsicSize="True"
                             Stretch="Uniform"
-                            VerticalAlignment="Top"
-                            MaxHeight="{Binding #DetailScroller.Bounds.Height}">
-            <media:CodecImage.Source>
-              <MultiBinding Converter="{StaticResource FirstNonEmptyConverter}">
-                <Binding Path="SelectedGame.LibraryHero" />
-                <Binding Path="SelectedGame.LibraryCapsule" />
-              </MultiBinding>
-            </media:CodecImage.Source>
-          </media:CodecImage>
-
-          <!-- veil 1: the lower third rises out of the art -->
-          <Border>
-            <Border.Background>
-              <LinearGradientBrush StartPoint="0%,100%" EndPoint="0%,0%">
-                <GradientStop Offset="0" Color="#FB181613" />
-                <GradientStop Offset="0.17" Color="#F0181613" />
-                <GradientStop Offset="0.36" Color="#A8181613" />
-                <GradientStop Offset="0.57" Color="#33181613" />
-                <GradientStop Offset="0.76" Color="#00181613" />
-              </LinearGradientBrush>
-            </Border.Background>
-          </Border>
-
-          <!-- veil 2: settles the caption strip -->
-          <Border>
-            <Border.Background>
-              <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                <GradientStop Offset="0" Color="#E0181613" />
-                <GradientStop Offset="0.22" Color="#59181613" />
-                <GradientStop Offset="0.38" Color="#00181613" />
-              </LinearGradientBrush>
-            </Border.Background>
-          </Border>
-
-          <!-- veil 3: the game's own colour, rising from the bottom centre -->
-          <Border media:ArtTint.GlowSource="{Binding SelectedGame.LibraryCapsule}" />
-
-          <!--
-            The lower third holds a column of copy and a column of meta. At the narrowest of
-            the three page widths the meta drops below the copy rather than squeezing it; the
-            column width and the row it lands in both come from the page's own layout pass.
-          -->
-          <Grid x:Name="HeroCopyGrid"
-                Classes="hero-copy"
-                VerticalAlignment="Bottom"
-                ZIndex="3"
-                RowSpacing="24">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="260" />
-            </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-              <RowDefinition Height="Auto" />
-              <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-
-            <StackPanel Classes="hero-text"
-                        HorizontalAlignment="Left"
-                        VerticalAlignment="Bottom"
-                        Spacing="16">
-              <StackPanel Orientation="Horizontal" Spacing="14">
-                <TextBlock Classes="factline shadow-meta"
-                           Text="{Binding SelectedGame.ImportedFromDisplay}" />
-                <TextBlock Classes="factline shadow-meta"
-                           IsVisible="{Binding SelectedGame.HasIgdbGenres}"
-                           Text="{Binding SelectedGame.Genres, Converter={StaticResource FirstItemConverter}}" />
-                <TextBlock Classes="factline shadow-meta"
-                           Text="{Binding SelectedGame.ReleaseDate, Converter={StaticResource YearConverter}}" />
-              </StackPanel>
-
-              <media:CodecImage IsVisible="{Binding SelectedGame.HasLogo}"
-                                Source="{Binding SelectedGame.LibraryLogo}"
-                                IntrinsicSize="True"
-                                Stretch="Uniform"
-                                Height="132"
-                                MaxWidth="560"
-                                HorizontalAlignment="Left"
-                                ZIndex="6"
-                                IsHitTestVisible="False" />
-
-              <TextBlock Classes="page-title shadow-title"
-                         IsVisible="{Binding !SelectedGame.HasLogo}"
-                         Text="{Binding SelectedGame.Name}"
-                         TextTrimming="CharacterEllipsis"
-                         MaxLines="2"
-                         TextWrapping="Wrap" />
-
-              <TextBlock Classes="blurb shadow-body"
-                         MaxWidth="440"
-                         HorizontalAlignment="Left"
-                         TextWrapping="Wrap"
-                         MaxLines="3"
-                         TextTrimming="WordEllipsis"
-                         Text="{Binding SelectedGame.Description, Converter={StaticResource FallbackConverter}}" />
-
-              <!--
-                The launch hairline hangs 16px under the row, where the stack's spacing would
-                have put it, but outside the row's measure: the copy is anchored to the bottom,
-                so a line that took up room would lift all of it the moment Play is pressed.
-              -->
-              <Grid>
-                <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
-                  <Button Classes="play play-lg"
-                          controls:Interaction.PulseOnClick="True"
-                          Command="{Binding PlayGameCommand}"
-                          IsEnabled="{Binding CanPlaySelectedGame}"
-                          ToolTip.Tip="{Binding PlayButtonToolTip}">
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                      <LucideIcon Kind="Play" Size="14" StrokeWidth="2" />
-                      <TextBlock Text="{Binding PlayButtonText}"
-                                 FontFamily="{StaticResource CodecDisplayFontFamily}"
-                                 FontWeight="700"
-                                 FontSize="14.5" />
-                    </StackPanel>
-                  </Button>
-                  <Button x:Name="GameSettingsButton"
-                          Classes="icon-ghost"
-                          Command="{Binding ToggleGameSettingsCommand}"
-                          ToolTip.Tip="Game settings">
-                    <LucideIcon Kind="Settings" Size="17" StrokeWidth="1.75" />
-                  </Button>
-                  <TextBlock Classes="quiet-note shadow-meta"
-                             VerticalAlignment="Center"
-                             IsVisible="{Binding SelectedGame.IsInstalled, Converter={StaticResource NotConverter}}"
-                             Text="Not installed" />
-
-                  <!-- The same game, already in the Steam library: worth knowing before buying twice. -->
-                  <Border Classes="own-badge"
-                          VerticalAlignment="Center"
-                          IsVisible="{Binding SelectedGame.IsAlsoOwnedOnSteam}">
-                    <StackPanel Orientation="Horizontal" Spacing="7">
-                      <LucideIcon VerticalAlignment="Center"
-                                  Kind="Library"
-                                  Size="12"
-                                  StrokeWidth="1.75"
-                                  Foreground="{DynamicResource CodecAccentBrush}" />
-                      <TextBlock VerticalAlignment="Center"
-                                 FontSize="11.5"
-                                 FontWeight="600"
-                                 Foreground="{DynamicResource CodecTextBrush}"
-                                 Text="You also own this on Steam" />
-                    </StackPanel>
-                  </Border>
-                </StackPanel>
-
-                <controls:Hairline Classes="reveal-soft"
-                                   Width="120"
-                                   Margin="0,0,0,-17"
-                                   HorizontalAlignment="Left"
-                                   VerticalAlignment="Bottom"
-                                   IsIndeterminate="True"
-                                   IsVisible="False"
-                                   controls:Reveal.IsOpen="{Binding IsLaunchSpinnerVisible}" />
-              </Grid>
-            </StackPanel>
-
-            <StackPanel Classes="hero-meta"
-                        Margin="0,0,0,4"
-                        VerticalAlignment="Bottom">
-              <Border Classes="meta-row on-art">
-                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="20">
-                  <TextBlock Classes="meta-label shadow-meta" Text="Developer" />
-                  <TextBlock Grid.Column="1"
-                             Classes="meta-value shadow-meta"
-                             FontSize="{Binding DetailsValueFontSize, RelativeSource={RelativeSource AncestorType=views:GameDetailView}}"
-                             TextAlignment="Right"
-                             TextTrimming="CharacterEllipsis"
-                             Text="{Binding SelectedGame.Developer, Converter={StaticResource FallbackConverter}}" />
-                </Grid>
-              </Border>
-              <Border Classes="meta-row on-art">
-                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="20">
-                  <TextBlock Classes="meta-label shadow-meta" Text="Released" />
-                  <StackPanel Grid.Column="1" Spacing="1">
-                    <TextBlock Classes="meta-value shadow-meta"
-                               FontSize="{Binding DetailsValueFontSize, RelativeSource={RelativeSource AncestorType=views:GameDetailView}}"
-                               TextAlignment="Right"
-                               Text="{Binding SelectedGame.ReleaseDate, Converter={StaticResource DateConverter}}" />
-                    <!-- A remaster carries the date of the game it remade as well. -->
-                    <TextBlock Classes="caption shadow-meta"
-                               TextAlignment="Right"
-                               IsVisible="{Binding SelectedGame.HasOriginalReleaseDate}"
-                               Text="{Binding SelectedGame.OriginalReleaseDisplay}" />
-                  </StackPanel>
-                </Grid>
-              </Border>
-              <Border Classes="meta-row on-art">
-                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="20">
-                  <TextBlock Classes="meta-label shadow-meta" Text="Main story" />
-                  <TextBlock Grid.Column="1"
-                             Classes="meta-value shadow-meta"
-                             FontSize="{Binding DetailsValueFontSize, RelativeSource={RelativeSource AncestorType=views:GameDetailView}}"
-                             TextAlignment="Right"
-                             Opacity="{Binding SelectedGame.MainStoryOpacity}"
-                             Text="{Binding SelectedGame.DisplayMainStory}" />
-                </Grid>
-              </Border>
-
-              <Button Classes="disclosure"
-                      Classes.open="{Binding IsDetailMoreOpen}"
-                      Foreground="{DynamicResource CodecTextMutedBrush}"
-                      Command="{Binding ToggleDetailMoreCommand}">
-                <StackPanel Orientation="Horizontal" Spacing="7">
-                  <!-- Both labels sit unseen under the live one, so the chevron stays put when it flips. -->
-                  <Grid>
-                    <TextBlock Classes="shadow-meta" FontSize="12.5" Text="{Binding DetailMoreLabel}" />
-                    <TextBlock FontSize="12.5" Text="More" Opacity="0" IsHitTestVisible="False" />
-                    <TextBlock FontSize="12.5" Text="Less" Opacity="0" IsHitTestVisible="False" />
-                  </Grid>
-                  <LucideIcon Kind="ChevronDown" Size="11" StrokeWidth="1.75" />
-                </StackPanel>
-
-              </Button>
-
-              <StackPanel Classes="reveal"
-                          Spacing="0"
-                          IsVisible="False"
-                          controls:Reveal.IsOpen="{Binding IsDetailMoreOpen}">
-                <Border Classes="meta-row on-art">
-                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="20">
-                    <TextBlock Classes="meta-label shadow-meta" Text="Publisher" />
-                    <TextBlock Grid.Column="1"
-                               Classes="meta-value shadow-meta"
-                               FontSize="{Binding DetailsValueFontSize, RelativeSource={RelativeSource AncestorType=views:GameDetailView}}"
-                               TextAlignment="Right"
-                               TextTrimming="CharacterEllipsis"
-                               Text="{Binding SelectedGame.Publisher, Converter={StaticResource FallbackConverter}}" />
-                  </Grid>
-                </Border>
-                <Border Classes="meta-row on-art">
-                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="20">
-                    <TextBlock Classes="meta-label shadow-meta" Text="Age rating" />
-                    <TextBlock Grid.Column="1"
-                               Classes="meta-value shadow-meta"
-                               FontSize="{Binding DetailsValueFontSize, RelativeSource={RelativeSource AncestorType=views:GameDetailView}}"
-                               TextAlignment="Right"
-                               TextWrapping="Wrap"
-                               Opacity="{Binding SelectedGame.AgeRatingOpacity}"
-                               Text="{Binding SelectedGame.DisplayAgeRating}" />
-                  </Grid>
-                </Border>
-                <Border Classes="meta-row on-art">
-                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="20">
-                    <TextBlock Classes="meta-label shadow-meta" Text="Price" />
-                    <StackPanel Grid.Column="1"
-                                Orientation="Horizontal"
-                                Spacing="7"
-                                HorizontalAlignment="Right">
-                      <TextBlock Classes="meta-value shadow-meta"
-                                 FontSize="{Binding DetailsValueFontSize, RelativeSource={RelativeSource AncestorType=views:GameDetailView}}"
-                                 Text="{Binding SelectedGame.Price, Converter={StaticResource FallbackConverter}}" />
-                      <TextBlock Classes="caption shadow-meta"
-                                 VerticalAlignment="Center"
-                                 Foreground="{DynamicResource CodecSecondaryBrush}"
-                                 IsVisible="{Binding SelectedGame.PriceDiscount, Converter={StaticResource HasTextConverter}}"
-                                 Text="{Binding SelectedGame.PriceDiscount}" />
-                    </StackPanel>
-                  </Grid>
-                </Border>
-                <Border Classes="meta-row on-art">
-                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="20">
-                    <TextBlock Classes="meta-label shadow-meta" Text="Completionist" />
-                    <TextBlock Grid.Column="1"
-                               Classes="meta-value shadow-meta"
-                               FontSize="{Binding DetailsValueFontSize, RelativeSource={RelativeSource AncestorType=views:GameDetailView}}"
-                               TextAlignment="Right"
-                               Opacity="{Binding SelectedGame.CompletionistOpacity}"
-                               Text="{Binding SelectedGame.DisplayCompletionist}" />
-                  </Grid>
-                </Border>
-              </StackPanel>
-            </StackPanel>
-          </Grid>
+                            HorizontalAlignment="Left" />
+          <TextBlock Classes="page-title shadow-title"
+                     VerticalAlignment="Center"
+                     IsVisible="{Binding !SelectedGame.HasLogo}"
+                     Text="{Binding SelectedGame.Name}"
+                     TextTrimming="CharacterEllipsis"
+                     MaxLines="2"
+                     TextWrapping="Wrap" />
         </Grid>
 
         <!--
-          The quiet section. Cinema carries four facts; everything else Codec
-          knows continues here in the same row language, on the canvas.
+          The launch hairline hangs under the pill, outside its measure, so pressing Play moves
+          nothing.
         -->
-        <StackPanel Classes="page-lower" Spacing="28">
-          <StackPanel Spacing="0">
-            <TextBlock Classes="meta-label" Margin="0,0,0,4" Text="Summary" />
-            <Border Classes="meta-row">
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
-                <TextBlock Classes="meta-label" Text="Steam reviews" />
-                <StackPanel Grid.Column="1" Spacing="1">
-                  <TextBlock Classes="meta-value"
-                             FontSize="{Binding DetailsValueFontSize, RelativeSource={RelativeSource AncestorType=views:GameDetailView}}"
-                             TextAlignment="Right"
-                             Opacity="{Binding SelectedGame.SteamReviewOpacity}"
-                             Text="{Binding SelectedGame.DisplaySteamReviewSummary}" />
-                  <!-- How many people said so, which is what makes the summary mean anything. -->
-                  <TextBlock Classes="caption"
-                             TextAlignment="Right"
-                             IsVisible="{Binding SelectedGame.DisplaySteamReviewCount, Converter={StaticResource HasTextConverter}}"
-                             Text="{Binding SelectedGame.DisplaySteamReviewCount}" />
+        <Grid HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0,0,0,2">
+          <Button Classes="hero-play"
+                  controls:Interaction.PulseOnClick="True"
+                  Command="{Binding PlayGameCommand}"
+                  IsEnabled="{Binding CanPlaySelectedGame}"
+                  ToolTip.Tip="{Binding PlayButtonToolTip}">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <LucideIcon Kind="Play" Size="16" StrokeWidth="1.75" />
+              <TextBlock Classes="hero-play-text" Text="{Binding PlayButtonText}" />
+            </StackPanel>
+          </Button>
+          <controls:Hairline Classes="reveal-soft"
+                             Width="120"
+                             Margin="28,0,0,-9"
+                             HorizontalAlignment="Left"
+                             VerticalAlignment="Bottom"
+                             IsIndeterminate="True"
+                             IsVisible="False"
+                             controls:Reveal.IsOpen="{Binding IsLaunchSpinnerVisible}" />
+        </Grid>
+
+        <Button x:Name="GameSettingsButton"
+                Classes="hero-gear"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Bottom"
+                controls:Interaction.PulseOnClick="True"
+                Command="{Binding ToggleGameSettingsCommand}"
+                AutomationProperties.Name="Game settings"
+                ToolTip.Tip="Game settings">
+          <LucideIcon Kind="Settings" Size="16" StrokeWidth="1.75" />
+        </Button>
+      </Grid>
+
+      <!-- Game Settings, on the right edge of the art. It arrives from the edge it lives on. -->
+      <Border x:Name="SettingsPanel"
+              Classes="settings-panel reveal-drawer"
+              ZIndex="20"
+              IsVisible="False"
+              controls:Reveal.IsOpen="{Binding IsGameSettingsOpen}">
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <LucideIcon Kind="Settings"
+                          Size="14"
+                          StrokeWidth="1.75"
+                          Foreground="{DynamicResource CodecTextMutedBrush}" />
+              <TextBlock Classes="heading" VerticalAlignment="Center" Text="Game Settings" />
+            </StackPanel>
+            <Button Grid.Column="1"
+                    Classes="icon-quiet"
+                    Command="{Binding CloseGameSettingsCommand}"
+                    AutomationProperties.Name="Close game settings"
+                    ToolTip.Tip="Close game settings">
+              <LucideIcon Kind="X" Size="15" StrokeWidth="1.75" />
+            </Button>
+          </Grid>
+
+          <ScrollViewer Grid.Row="1"
+                        Classes="overlay-bar"
+                        HorizontalScrollBarVisibility="Disabled"
+                        VerticalScrollBarVisibility="Auto">
+            <Border Classes="settings-card">
+              <StackPanel>
+                <!-- The same game, already in the Steam library: worth knowing before buying twice. -->
+                <Border Classes="own-badge"
+                        Margin="0,8,0,0"
+                        HorizontalAlignment="Left"
+                        IsVisible="{Binding SelectedGame.IsAlsoOwnedOnSteam}">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <LucideIcon VerticalAlignment="Center"
+                                Kind="Library"
+                                Size="12"
+                                StrokeWidth="1.75"
+                                Foreground="{DynamicResource CodecAccentBrush}" />
+                    <TextBlock VerticalAlignment="Center"
+                               FontSize="11.5"
+                               FontWeight="600"
+                               Foreground="{DynamicResource CodecTextBrush}"
+                               Text="You also own this on Steam" />
+                  </StackPanel>
+                </Border>
+
+                <Grid Margin="0,8" ColumnDefinitions="*,Auto,Auto">
+                  <StackPanel Spacing="1">
+                    <TextBlock Classes="settings-label" Text="FOLDER SIZE" />
+                    <TextBlock Classes="settings-value" Text="{Binding SelectedGame.FolderSizeDisplay}" />
+                  </StackPanel>
+                  <Border Grid.Column="1"
+                          Width="1"
+                          Margin="12,0"
+                          Background="{DynamicResource CodecLineBrush}"
+                          IsVisible="{Binding SelectedGame.ImportedFrom, Converter={StaticResource NullToBoolConverter}}" />
+                  <StackPanel Grid.Column="2"
+                              Orientation="Horizontal"
+                              Spacing="5"
+                              VerticalAlignment="Center"
+                              IsVisible="{Binding SelectedGame.ImportedFrom, Converter={StaticResource NullToBoolConverter}}">
+                    <TextBlock Classes="caption" VerticalAlignment="Center" Text="via" />
+                    <TextBlock Classes="settings-value"
+                               VerticalAlignment="Center"
+                               Text="{Binding SelectedGame.ImportedFromDisplay}" />
+                  </StackPanel>
+                </Grid>
+
+                <Border Classes="rule" Background="{DynamicResource CodecLineBrush}" />
+
+                <StackPanel Margin="0,8" Spacing="6">
+                  <StackPanel Spacing="1">
+                    <TextBlock Classes="settings-label" Text="LAUNCH OPTIONS" />
+                    <TextBlock Classes="settings-value"
+                               FontSize="12"
+                               TextWrapping="Wrap"
+                               TextTrimming="CharacterEllipsis"
+                               MaxLines="2"
+                               Text="{Binding SelectedGame.LaunchOptionsDisplay, Converter={StaticResource FallbackConverter}, ConverterParameter='No launch target selected'}" />
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Classes="settings-btn" Content="Change">
+                      <Button.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                          <MenuItem Header="Launch script" Click="ChangeLaunchScript_Click" />
+                          <MenuItem Header="Executable" Click="ChangeExecutable_Click" />
+                        </MenuFlyout>
+                      </Button.Flyout>
+                    </Button>
+                    <Button Classes="settings-btn"
+                            Content="Reset"
+                            Command="{Binding ResetLaunchOptionsCommand}"
+                            IsVisible="{Binding SelectedGame.HasCustomLaunchOptions}" />
+                  </StackPanel>
                 </StackPanel>
-              </Grid>
+              </StackPanel>
             </Border>
-            <Border Classes="meta-row">
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
-                <TextBlock Classes="meta-label" Text="Completionist" />
-                <TextBlock Grid.Column="1"
-                           Classes="meta-value"
-                           FontSize="{Binding DetailsValueFontSize, RelativeSource={RelativeSource AncestorType=views:GameDetailView}}"
-                           TextAlignment="Right"
+          </ScrollViewer>
+
+          <StackPanel Grid.Row="2" Spacing="7">
+            <TextBlock Classes="settings-label" Text="LIBRARY" />
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+              <Button Classes="settings-btn settings-wide"
+                      Command="{Binding OpenGameFolderCommand}"
+                      Content="Open Folder" />
+              <Button Grid.Column="1"
+                      Classes="settings-btn settings-wide settings-danger"
+                      Click="ShowHideConfirmation_Click"
+                      Content="Hide and ignore" />
+
+              <!--
+                The confirmation stands over the buttons that asked for it rather than pushing
+                anything aside. The canvas has no height, so it lends the popover no room.
+              -->
+              <Canvas Grid.ColumnSpan="2" Height="0" VerticalAlignment="Top">
+                <Border x:Name="HideConfirmation"
+                        Classes="settings-popover reveal"
+                        Canvas.Right="28"
+                        Canvas.Bottom="8"
+                        IsVisible="False">
+                  <StackPanel Spacing="10">
+                    <StackPanel Spacing="2">
+                      <TextBlock Classes="settings-value" Text="Are you sure?" />
+                      <TextBlock Classes="caption"
+                                 TextWrapping="Wrap"
+                                 Text="Hidden from your library and ignored by scans. Undo it in Settings." />
+                    </StackPanel>
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                      <Button Classes="settings-btn settings-wide"
+                              Click="CancelHideConfirmation_Click"
+                              Content="No" />
+                      <Button Grid.Column="1"
+                              Classes="settings-btn settings-wide settings-danger"
+                              Click="ConfirmHide_Click"
+                              Content="Yes" />
+                    </Grid>
+                  </StackPanel>
+                </Border>
+              </Canvas>
+            </Grid>
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- The facts, in columns of label over value, with the links on the right. -->
+    <Grid x:Name="DetailsLowerGrid" Grid.Row="1" Margin="18,10,0,10">
+      <ScrollViewer x:Name="DetailsScroller"
+                    Classes="persistent-scroll overlay-bar"
+                    AllowAutoHide="False"
+                    HorizontalScrollBarVisibility="Disabled"
+                    VerticalScrollBarVisibility="Auto">
+        <Grid x:Name="DetailsLowerContentGrid" RowDefinitions="Auto,Auto">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+
+          <Grid x:Name="DetailsContentGrid" Classes="details-content" RowDefinitions="Auto,Auto">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="1.1*" MaxWidth="280" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Classes="details-section">
+              <StackPanel>
+                <TextBlock Classes="d-label" Text="Publisher" />
+                <TextBlock Classes="d-value" Text="{Binding SelectedGame.Publisher, Converter={StaticResource FallbackConverter}}" />
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Classes="d-label" Text="Developer" />
+                <TextBlock Classes="d-value" Text="{Binding SelectedGame.Developer, Converter={StaticResource FallbackConverter}}" />
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Classes="d-label" Text="Genre" />
+                <TextBlock Classes="d-value" Text="{Binding SelectedGame.Genres, Converter={StaticResource ListConverter}}" />
+              </StackPanel>
+              <StackPanel IsVisible="{Binding SelectedGame.HasThemes}">
+                <TextBlock Classes="d-label" Text="Themes" />
+                <TextBlock Classes="d-value" Text="{Binding SelectedGame.Themes, Converter={StaticResource ListConverter}}" />
+              </StackPanel>
+              <StackPanel IsVisible="{Binding SelectedGame.HasGameModes}">
+                <TextBlock Classes="d-label" Text="Game Modes" />
+                <TextBlock Classes="d-value" Text="{Binding SelectedGame.GameModes, Converter={StaticResource ListConverter}}" />
+              </StackPanel>
+            </StackPanel>
+
+            <StackPanel Grid.Row="1" Classes="details-section" Margin="0,-10,0,0">
+              <StackPanel>
+                <TextBlock Classes="d-label" Text="Age Rating" />
+                <TextBlock Classes="d-value"
+                           Opacity="{Binding SelectedGame.AgeRatingOpacity}"
+                           Text="{Binding SelectedGame.DisplayAgeRating}" />
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Classes="d-label" Text="Release Date" />
+                <TextBlock Classes="d-value" Text="{Binding SelectedGame.ReleaseDate, Converter={StaticResource DateConverter}}" />
+                <!-- A remaster carries the date of the game it remade as well. -->
+                <TextBlock Classes="d-inline"
+                           Opacity="0.72"
+                           IsVisible="{Binding SelectedGame.HasOriginalReleaseDate}"
+                           Text="{Binding SelectedGame.OriginalReleaseDisplay}" />
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Classes="d-label" Text="Price" />
+                <TextBlock Classes="d-value">
+                  <Run Text="{Binding SelectedGame.Price, Converter={StaticResource FallbackConverter}}" />
+                  <Run Classes="d-inline-run"
+                       Foreground="{DynamicResource CodecSecondaryBrush}"
+                       Text="{Binding SelectedGame.PriceDiscount}" />
+                </TextBlock>
+              </StackPanel>
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Classes="details-section" VerticalAlignment="Top">
+              <StackPanel Spacing="4" IsVisible="{Binding SelectedGame.HasSteamAchievementProgress}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <TextBlock Classes="d-label" Text="Steam Achievements" />
+                  <TextBlock Grid.Column="1"
+                             Classes="d-value"
+                             Text="{Binding SelectedGame.SteamAchievementProgressDisplay}" />
+                </Grid>
+                <!-- Progress is a hairline, not a bar. -->
+                <controls:Hairline Value="{Binding SelectedGame.SteamAchievementsUnlocked}"
+                                   Maximum="{Binding SelectedGame.SteamAchievementsTotal}" />
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Classes="d-label" Text="Steam Reviews" />
+                <TextBlock Classes="d-value" Opacity="{Binding SelectedGame.SteamReviewOpacity}">
+                  <Run Text="{Binding SelectedGame.DisplaySteamReviewSummary}" />
+                  <Run Classes="d-inline-run"
+                       Foreground="{DynamicResource CodecTextMutedBrush}"
+                       Text="{Binding SelectedGame.DisplaySteamReviewCount}" />
+                </TextBlock>
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Classes="d-label" Text="Main Story" />
+                <TextBlock Classes="d-value"
+                           Opacity="{Binding SelectedGame.MainStoryOpacity}"
+                           Text="{Binding SelectedGame.DisplayMainStory}" />
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Classes="d-label" Text="Completionist" />
+                <TextBlock Classes="d-value"
                            Opacity="{Binding SelectedGame.CompletionistOpacity}"
                            Text="{Binding SelectedGame.DisplayCompletionist}" />
-              </Grid>
-            </Border>
-            <Border Classes="meta-row">
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
-                <TextBlock Classes="meta-label" Text="Controller" />
-                <StackPanel Grid.Column="1" Spacing="1">
-                  <TextBlock Classes="meta-value"
-                             FontSize="{Binding DetailsValueFontSize, RelativeSource={RelativeSource AncestorType=views:GameDetailView}}"
-                             TextAlignment="Right"
+              </StackPanel>
+              <StackPanel IsVisible="{Binding SelectedGame.HasControllerInfo}">
+                <TextBlock Classes="d-label" Text="Controller" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <LucideIcon VerticalAlignment="Center"
+                              Kind="Gamepad2"
+                              Size="{DynamicResource DetailsInlineFontSize}"
+                              StrokeWidth="1.75"
+                              Foreground="{DynamicResource CodecAccentBrush}" />
+                  <TextBlock Classes="d-value"
+                             VerticalAlignment="Center"
                              Text="{Binding SelectedGame.ControllerSupportDisplay}" />
-                  <TextBlock Classes="caption"
-                             TextAlignment="Right"
+                  <TextBlock Classes="d-inline"
+                             VerticalAlignment="Center"
                              Foreground="{DynamicResource CodecSecondaryBrush}"
                              IsVisible="{Binding SelectedGame.HasControllerRecommendation}"
                              Text="Recommended" />
                 </StackPanel>
-              </Grid>
-            </Border>
-            <Border Classes="meta-row" IsVisible="{Binding SelectedGame.HasSteamAchievementProgress}">
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20" RowDefinitions="Auto,Auto" RowSpacing="8">
-                <TextBlock Classes="meta-label" Text="Steam achievements" />
-                <TextBlock Grid.Column="1"
-                           Classes="meta-value"
-                           FontSize="{Binding DetailsValueFontSize, RelativeSource={RelativeSource AncestorType=views:GameDetailView}}"
-                           TextAlignment="Right"
-                           Text="{Binding SelectedGame.SteamAchievementProgressDisplay}" />
-                <!-- Progress is a hairline, not a bar. -->
-                <controls:Hairline Grid.Row="1"
-                                   Grid.ColumnSpan="2"
-                                   Value="{Binding SelectedGame.SteamAchievementsUnlocked}"
-                                   Maximum="{Binding SelectedGame.SteamAchievementsTotal}" />
-              </Grid>
-            </Border>
-          </StackPanel>
-
-          <StackPanel Spacing="10" MaxWidth="760" HorizontalAlignment="Left">
-            <TextBlock Classes="meta-label" Text="Description" />
-            <TextBlock Classes="body"
-                       Foreground="#CCF3EDC9"
-                       TextWrapping="Wrap"
-                       Text="{Binding SelectedGame.Description, Converter={StaticResource FallbackConverter}}" />
-          </StackPanel>
-
-          <StackPanel Spacing="18" IsVisible="{Binding SelectedGame.HasAnyIgdbTaxonomy}">
-            <StackPanel Spacing="8" IsVisible="{Binding SelectedGame.HasIgdbGenres}">
-              <TextBlock Classes="meta-label" Text="Genres" />
-              <ItemsControl ItemsSource="{Binding SelectedGame.Genres}">
-                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate><DataTemplate><Border Classes="taxonomy-chip" Margin="0,0,8,8"><TextBlock Classes="caption" Text="{Binding}" /></Border></DataTemplate></ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </StackPanel>
-            <StackPanel Spacing="8" IsVisible="{Binding SelectedGame.HasThemes}">
-              <TextBlock Classes="meta-label" Text="Themes" />
-              <ItemsControl ItemsSource="{Binding SelectedGame.Themes}">
-                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate><DataTemplate><Border Classes="taxonomy-chip" Margin="0,0,8,8"><TextBlock Classes="caption" Text="{Binding}" /></Border></DataTemplate></ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </StackPanel>
-            <StackPanel Spacing="8" IsVisible="{Binding SelectedGame.HasGameModes}">
-              <TextBlock Classes="meta-label" Text="Game modes" />
-              <ItemsControl ItemsSource="{Binding SelectedGame.GameModes}">
-                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate><DataTemplate><Border Classes="taxonomy-chip" Margin="0,0,8,8"><TextBlock Classes="caption" Text="{Binding}" /></Border></DataTemplate></ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </StackPanel>
-          </StackPanel>
-
-          <StackPanel Spacing="12" IsVisible="{Binding SelectedGame.HasMedia}">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Classes="meta-label" Text="Media" />
-              <TextBlock Grid.Column="1" Classes="caption" Text="{Binding SelectedGame.MediaCount}" />
-            </Grid>
-            <StackPanel Orientation="Horizontal" Spacing="10">
-              <!-- An ItemsControl clips to its bounds unless told otherwise; a hovered thumb grows past them. -->
-              <ItemsControl ItemsSource="{Binding SelectedGame.MediaPreviewItems}" ClipToBounds="False">
-                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="10" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate>
-                    <Button Classes="media-thumb"
-                            Command="{Binding DataContext.OpenMediaOverlayCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                            CommandParameter="{Binding}">
-                      <Grid>
-                        <media:CodecImage Source="{Binding}" Stretch="UniformToFill" IsVisible="{Binding Converter={StaticResource MediaTypeConverter}, ConverterParameter=image}" />
-                        <LucideIcon HorizontalAlignment="Center" VerticalAlignment="Center" Kind="Play" Size="17" StrokeWidth="1.75" IsVisible="{Binding Converter={StaticResource MediaTypeConverter}, ConverterParameter=video}" />
-                      </Grid>
-                    </Button>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-              <!-- The shelf shows three; the rest are one click away rather than gone. -->
-              <Button Classes="media-thumb media-more"
-                      Command="{Binding OpenMediaOverlayCommand}"
-                      IsVisible="{Binding SelectedGame.HasAdditionalMedia}"
-                      AutomationProperties.Name="Open all media"
-                      ToolTip.Tip="Open all media">
-                <TextBlock Classes="caption" Text="{Binding SelectedGame.AdditionalMediaDisplay}" />
-              </Button>
-            </StackPanel>
-          </StackPanel>
-
-          <Grid x:Name="LowerSplitGrid" Classes="lower-split" RowSpacing="28">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="260" />
-            </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-              <RowDefinition Height="Auto" />
-              <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-
-            <StackPanel Spacing="10" VerticalAlignment="Top">
-              <TextBlock Classes="meta-label" Text="Platforms" />
-              <ItemsControl ItemsSource="{Binding SelectedGame.PlatformLogoUris}">
-                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="10" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate>
-                    <media:CodecImage Width="{Binding DetailsPlatformIconSize, RelativeSource={RelativeSource AncestorType=views:GameDetailView}}"
-                                      Height="{Binding DetailsPlatformIconSize, RelativeSource={RelativeSource AncestorType=views:GameDetailView}}"
-                                      Source="{Binding}"
-                                      Stretch="Uniform" />
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-              <Button Classes="link-row"
-                      Margin="0,8,0,0"
-                      Command="{Binding OpenFranchiseOverlayCommand}"
-                      IsVisible="{Binding SelectedGame.FranchiseGames, Converter={StaticResource NullToBoolConverter}}">
-                <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock Text="Franchise" />
-                  <LucideIcon Grid.Column="1" Kind="ChevronRight" Size="15" StrokeWidth="1.75" />
-                </Grid>
-              </Button>
+              </StackPanel>
             </StackPanel>
 
-            <StackPanel Classes="lower-links"
-                        Spacing="0"
+            <StackPanel x:Name="DetailsDescriptionSection"
+                        Grid.Row="1"
+                        Grid.Column="1"
+                        Margin="0,-10,0,0"
+                        HorizontalAlignment="Left"
                         VerticalAlignment="Top">
-              <TextBlock Classes="meta-label" Margin="0,0,0,4" Text="Links" />
-              <Button Classes="link-row" Command="{Binding OpenExternalLinkCommand}" CommandParameter="{Binding SelectedGame.OfficialWebsiteUrl}" IsVisible="{Binding SelectedGame.OfficialWebsiteUrl, Converter={StaticResource NullToBoolConverter}}"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="Website" /><LucideIcon Grid.Column="1" Kind="ExternalLink" Size="13" StrokeWidth="1.75" /></Grid></Button>
-              <Button Classes="link-row" Command="{Binding OpenExternalLinkCommand}" CommandParameter="{Binding SelectedGame.SteamPageUrl}" IsVisible="{Binding SelectedGame.SteamPageUrl, Converter={StaticResource NullToBoolConverter}}"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="Steam" /><LucideIcon Grid.Column="1" Kind="ExternalLink" Size="13" StrokeWidth="1.75" /></Grid></Button>
-              <Button Classes="link-row" Command="{Binding OpenExternalLinkCommand}" CommandParameter="{Binding SelectedGame.RawgUrl}" IsVisible="{Binding SelectedGame.RawgUrl, Converter={StaticResource NullToBoolConverter}}"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="RAWG" /><LucideIcon Grid.Column="1" Kind="ExternalLink" Size="13" StrokeWidth="1.75" /></Grid></Button>
-              <Button Classes="link-row" Command="{Binding OpenExternalLinkCommand}" CommandParameter="{Binding SelectedGame.IgdbUrl}" IsVisible="{Binding SelectedGame.IgdbUrl, Converter={StaticResource NullToBoolConverter}}"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="IGDB" /><LucideIcon Grid.Column="1" Kind="ExternalLink" Size="13" StrokeWidth="1.75" /></Grid></Button>
-              <Button Classes="link-row" Command="{Binding OpenExternalLinkCommand}" CommandParameter="{Binding SelectedGame.HltbUrl}" IsVisible="{Binding SelectedGame.HltbUrl, Converter={StaticResource NullToBoolConverter}}"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="HowLongToBeat" /><LucideIcon Grid.Column="1" Kind="ExternalLink" Size="13" StrokeWidth="1.75" /></Grid></Button>
+              <TextBlock Classes="d-label" Text="Description" />
+              <TextBlock x:Name="DetailsDescription"
+                         Classes="d-value"
+                         HorizontalAlignment="Left"
+                         Text="{Binding SelectedGame.Description, Converter={StaticResource FallbackConverter}}" />
             </StackPanel>
           </Grid>
-        </StackPanel>
-      </StackPanel>
-    </ScrollViewer>
 
-    <!-- Nothing appears instantly: the drawer arrives from the edge it lives on. -->
-    <Border x:Name="SettingsDrawer"
-            Classes="settings-drawer reveal-drawer"
-            HorizontalAlignment="Right"
-            ZIndex="20"
-            IsVisible="False"
-            controls:Reveal.IsOpen="{Binding IsGameSettingsOpen}">
-      <Grid Margin="20" RowDefinitions="Auto,*,Auto">
-        <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,22">
-          <TextBlock Classes="heading" Text="Game Settings" />
-          <Button Grid.Column="1" Classes="icon-quiet" Command="{Binding CloseGameSettingsCommand}" ToolTip.Tip="Close game settings"><LucideIcon Kind="X" Size="16" StrokeWidth="1.75" /></Button>
+          <!-- Platforms and links. Below the facts in the tight layout, beside them otherwise. -->
+          <StackPanel x:Name="DetailsActionsSection" Classes="details-actions">
+            <ItemsControl x:Name="DetailsPlatforms"
+                          Classes="details-platforms"
+                          ItemsSource="{Binding SelectedGame.PlatformLogoUris}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" Spacing="8" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <media:CodecImage Width="{DynamicResource DetailsPlatformIconSize}"
+                                    Height="{DynamicResource DetailsPlatformIconSize}"
+                                    Source="{Binding}"
+                                    Stretch="Uniform" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <StackPanel x:Name="DetailsLinks" Classes="details-links">
+              <Button Classes="d-link"
+                      Command="{Binding OpenExternalLinkCommand}"
+                      CommandParameter="{Binding SelectedGame.OfficialWebsiteUrl}"
+                      IsVisible="{Binding SelectedGame.OfficialWebsiteUrl, Converter={StaticResource NullToBoolConverter}}">
+                <TextBlock Text="Website" />
+              </Button>
+              <Button Classes="d-link"
+                      Margin="0,4,0,0"
+                      Command="{Binding OpenExternalLinkCommand}"
+                      CommandParameter="{Binding SelectedGame.SteamPageUrl}"
+                      IsVisible="{Binding SelectedGame.SteamPageUrl, Converter={StaticResource NullToBoolConverter}}">
+                <TextBlock Text="Steam" />
+              </Button>
+              <Button Classes="d-link"
+                      Margin="0,6,0,0"
+                      Command="{Binding OpenExternalLinkCommand}"
+                      CommandParameter="{Binding SelectedGame.RawgUrl}"
+                      IsVisible="{Binding SelectedGame.RawgUrl, Converter={StaticResource NullToBoolConverter}}">
+                <TextBlock Text="RAWG" />
+              </Button>
+              <Button Classes="d-link"
+                      Margin="0,6,0,0"
+                      Command="{Binding OpenExternalLinkCommand}"
+                      CommandParameter="{Binding SelectedGame.IgdbUrl}"
+                      IsVisible="{Binding SelectedGame.IgdbUrl, Converter={StaticResource NullToBoolConverter}}">
+                <TextBlock Text="IGDB" />
+              </Button>
+              <Button Classes="d-link"
+                      Margin="0,6,0,0"
+                      Command="{Binding OpenExternalLinkCommand}"
+                      CommandParameter="{Binding SelectedGame.HltbUrl}"
+                      IsVisible="{Binding SelectedGame.HltbUrl, Converter={StaticResource NullToBoolConverter}}">
+                <TextBlock Text="HowLongToBeat" />
+              </Button>
+              <Button Classes="d-link d-link-quiet"
+                      Margin="0,6,0,0"
+                      Command="{Binding OpenMediaOverlayCommand}"
+                      IsVisible="{Binding SelectedGame.HasMedia}">
+                <TextBlock Text="Media" />
+              </Button>
+              <Button Classes="d-link d-link-quiet"
+                      Margin="0,6,0,0"
+                      Command="{Binding OpenFranchiseOverlayCommand}"
+                      IsVisible="{Binding SelectedGame.FranchiseGames, Converter={StaticResource NullToBoolConverter}}">
+                <TextBlock Text="Franchise" />
+              </Button>
+            </StackPanel>
+          </StackPanel>
         </Grid>
-        <ScrollViewer Grid.Row="1">
-          <StackPanel Spacing="22">
-            <StackPanel Spacing="0">
-              <Border Classes="meta-row">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
-                  <TextBlock Classes="meta-label" Text="Folder size" />
-                  <TextBlock Grid.Column="1" Classes="meta-value" TextAlignment="Right" Text="{Binding SelectedGame.FolderSizeDisplay}" />
-                </Grid>
-              </Border>
-              <Border Classes="meta-row">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
-                  <TextBlock Classes="meta-label" Text="Imported from" />
-                  <TextBlock Grid.Column="1" Classes="meta-value" TextAlignment="Right" Text="{Binding SelectedGame.ImportedFromDisplay}" />
-                </Grid>
-              </Border>
-            </StackPanel>
+      </ScrollViewer>
+    </Grid>
 
-            <StackPanel Spacing="10">
-              <TextBlock Classes="meta-label" Text="Launch options" />
-              <TextBlock Classes="caption" Text="{Binding SelectedGame.LaunchOptionsDisplay}" TextWrapping="Wrap" />
-              <Button HorizontalAlignment="Stretch" Command="{Binding ChangeLaunchScriptCommand}" Content="Choose launch script" />
-              <Button HorizontalAlignment="Stretch" Command="{Binding ChangeExecutableCommand}" Content="Choose executable" />
-              <Button HorizontalAlignment="Stretch" Command="{Binding ResetLaunchOptionsCommand}" Content="Use detected launch target" IsEnabled="{Binding SelectedGame.HasCustomLaunchOptions}" />
-            </StackPanel>
-            <Button HorizontalAlignment="Stretch" Command="{Binding OpenGameFolderCommand}" Content="Open game folder" />
-          </StackPanel>
-        </ScrollViewer>
-        <StackPanel Grid.Row="2" Spacing="12" Margin="0,22,0,0">
-          <Button HorizontalAlignment="Stretch" Click="ShowHideConfirmation_Click" Content="Hide and ignore" />
-          <StackPanel x:Name="HideConfirmation" Classes="reveal" Spacing="12" IsVisible="False">
-
-            <TextBlock Classes="meta-value" Text="Are you sure?" />
-            <TextBlock Classes="caption" Text="Hidden from your library and ignored by scans. Undo it in Settings." TextWrapping="Wrap" />
-            <StackPanel Orientation="Horizontal" Spacing="14">
-              <Button Classes="play" Click="ConfirmHide_Click" Content="Hide" />
-              <Button Classes="text-btn" Click="CancelHideConfirmation_Click" Content="Cancel" />
-            </StackPanel>
-          </StackPanel>
-        </StackPanel>
-      </Grid>
-    </Border>
-
-    <Grid Classes="reveal-soft"
+    <Grid Grid.RowSpan="2"
+          Classes="reveal-soft"
           ZIndex="40"
           IsVisible="False"
           controls:Reveal.IsOpen="{Binding IsMediaOverlayOpen}">
@@ -570,9 +477,9 @@
           </Grid>
           <!--
             The carousel has no navigation of its own, so without the two steps only the
-            thumbnail that was clicked could ever be seen. They stand beside the picture rather
-            than on it: a trailer is a native child window, and a native window paints over
-            anything Avalonia lays on top of it.
+            first item could ever be seen. They stand beside the picture rather than on it: a
+            trailer is a native child window, and a native window paints over anything Avalonia
+            lays on top of it.
           -->
           <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
             <Button Classes="media-step"
@@ -615,7 +522,8 @@
       </Border>
     </Grid>
 
-    <Grid Classes="reveal-soft"
+    <Grid Grid.RowSpan="2"
+          Classes="reveal-soft"
           ZIndex="50"
           IsVisible="False"
           controls:Reveal.IsOpen="{Binding IsFranchiseOverlayOpen}">

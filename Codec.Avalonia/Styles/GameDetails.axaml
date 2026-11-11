@@ -1,28 +1,35 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Styles.Resources>
+    <!--
+      The two actions on the art carry their own ground, the way the WinUI pills did: a part of
+      the canvas colour behind the label and a warm rim around it. The art itself stays as it is.
+    -->
+    <SolidColorBrush x:Key="DetailsHeroPlayFillBrush" Color="#861C1A17" />
+    <SolidColorBrush x:Key="DetailsHeroGearFillBrush" Color="#7424211E" />
+    <LinearGradientBrush x:Key="DetailsHeroPlayRimBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+      <GradientStop Offset="0" Color="#D4E76C2B" />
+      <GradientStop Offset="0.42" Color="#52D4A832" />
+      <GradientStop Offset="1" Color="#26E76C2B" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="DetailsHeroGearRimBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+      <GradientStop Offset="0" Color="#A4C4956A" />
+      <GradientStop Offset="0.52" Color="#34D4A832" />
+      <GradientStop Offset="1" Color="#18E76C2B" />
+    </LinearGradientBrush>
+  </Styles.Resources>
+
   <!--
-    Cinema keeps the artwork sharp, so legibility is carried by shadows rather
-    than by blurring the art away. Avalonia has no text shadow, so these are
-    drop shadow effects on the text itself.
+    The name stands in for a missing logo on the art. Avalonia has no text shadow, so this is a
+    drop shadow effect on the text itself.
   -->
   <Style Selector="TextBlock.shadow-title">
     <Setter Property="Effect">
       <DropShadowEffect BlurRadius="34" OffsetX="0" OffsetY="8" Color="#000000" Opacity="0.62" />
     </Setter>
   </Style>
-  <Style Selector="TextBlock.shadow-body">
-    <Setter Property="Effect">
-      <DropShadowEffect BlurRadius="13" OffsetX="0" OffsetY="2" Color="#000000" Opacity="0.6" />
-    </Setter>
-  </Style>
-  <Style Selector="TextBlock.shadow-meta">
-    <Setter Property="Effect">
-      <DropShadowEffect BlurRadius="10" OffsetX="0" OffsetY="1" Color="#000000" Opacity="0.75" />
-    </Setter>
-  </Style>
 
-
-  <!-- disclosure -->
+  <!-- disclosure, shared with Settings -->
   <Style Selector="Button.disclosure">
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="Padding" Value="0,7" />
@@ -53,92 +60,274 @@
     <Setter Property="RenderTransform" Value="rotate(180deg)" />
   </Style>
 
-  <!-- external links, as rows rather than buttons -->
-  <Style Selector="Button.link-row">
+  <!-- Play, on the lower left of the art -->
+  <Style Selector="Button.hero-play">
+    <Setter Property="MinWidth" Value="170" />
+    <Setter Property="Height" Value="58" />
     <Setter Property="MinHeight" Value="0" />
-    <Setter Property="Padding" Value="0,8" />
-    <Setter Property="CornerRadius" Value="0" />
-    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="BorderBrush" Value="{DynamicResource CodecLine2Brush}" />
-    <Setter Property="BorderThickness" Value="0,1,0,0" />
-    <Setter Property="Foreground" Value="{DynamicResource CodecTextMutedBrush}" />
-    <Setter Property="FontSize" Value="13" />
-    <Setter Property="FontWeight" Value="500" />
+    <Setter Property="Padding" Value="24,0" />
+    <Setter Property="CornerRadius" Value="29" />
+    <Setter Property="Background" Value="{DynamicResource DetailsHeroPlayFillBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DetailsHeroPlayRimBrush}" />
+    <Setter Property="BorderThickness" Value="1.5" />
+    <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
+    <Setter Property="RenderTransform" Value="none" />
+    <Setter Property="RenderTransformOrigin" Value="50%,50%" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="0:0:0.18" />
+        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18">
+          <TransformOperationsTransition.Easing>
+            <SplineEasing X1="0.2" Y1="0.7" X2="0.2" Y2="1" />
+          </TransformOperationsTransition.Easing>
+        </TransformOperationsTransition>
+      </Transitions>
+    </Setter>
   </Style>
-  <Style Selector="Button.link-row:pointerover">
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="BorderBrush" Value="{DynamicResource CodecLine2Brush}" />
+  <Style Selector="Button.hero-play:pointerover">
+    <Setter Property="Background" Value="{DynamicResource DetailsHeroPlayFillBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CodecPrimaryBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
+    <Setter Property="RenderTransform" Value="translateY(-1px)" />
+  </Style>
+  <Style Selector="Button.hero-play:pressed">
+    <Setter Property="RenderTransform" Value="scale(0.98)" />
+  </Style>
+  <Style Selector="Button.hero-play:focus-visible">
+    <Setter Property="BorderBrush" Value="{DynamicResource CodecTextBrush}" />
+  </Style>
+  <Style Selector="Button.hero-play:disabled">
+    <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DetailsHeroPlayRimBrush}" />
+    <Setter Property="Opacity" Value="0.46" />
+  </Style>
+  <Style Selector="TextBlock.hero-play-text">
+    <Setter Property="FontFamily" Value="{StaticResource CodecDisplayFontFamily}" />
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="FontWeight" Value="700" />
+    <Setter Property="LetterSpacing" Value="1.92" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- the settings gear, on the lower right of the art -->
+  <Style Selector="Button.hero-gear">
+    <Setter Property="Width" Value="40" />
+    <Setter Property="Height" Value="40" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="CornerRadius" Value="16" />
+    <Setter Property="Background" Value="{DynamicResource DetailsHeroGearFillBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DetailsHeroGearRimBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource CodecAccentBrush}" />
+    <Setter Property="RenderTransform" Value="none" />
+    <Setter Property="RenderTransformOrigin" Value="50%,50%" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18">
+          <TransformOperationsTransition.Easing>
+            <SplineEasing X1="0.2" Y1="0.7" X2="0.2" Y2="1" />
+          </TransformOperationsTransition.Easing>
+        </TransformOperationsTransition>
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Button.hero-gear:pointerover">
+    <Setter Property="Background" Value="{DynamicResource DetailsHeroGearFillBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CodecSecondaryBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource CodecAccentBrush}" />
+    <Setter Property="RenderTransform" Value="translateY(-1px)" />
+  </Style>
+  <Style Selector="Button.hero-gear:pressed">
+    <Setter Property="RenderTransform" Value="scale(0.96)" />
+  </Style>
+
+  <!-- Game Settings, standing on the right edge of the art -->
+  <Style Selector="Border.settings-panel">
+    <Setter Property="Width" Value="300" />
+    <Setter Property="MaxHeight" Value="320" />
+    <Setter Property="Margin" Value="0,24" />
+    <Setter Property="Padding" Value="22" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+    <Setter Property="Background" Value="{DynamicResource CodecBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CodecLineBrush}" />
+    <Setter Property="BorderThickness" Value="1,0,0,1" />
+    <Setter Property="CornerRadius" Value="14,0,0,14" />
+  </Style>
+  <Style Selector="Grid.detail-page.settings-compact Border.settings-panel">
+    <Setter Property="Margin" Value="0,18" />
+    <Setter Property="Padding" Value="20" />
+  </Style>
+  <Style Selector="Grid.detail-page.settings-tight Border.settings-panel">
+    <Setter Property="Margin" Value="0,14" />
+    <Setter Property="Padding" Value="18" />
+  </Style>
+  <Style Selector="Border.settings-card">
+    <Setter Property="Background" Value="{DynamicResource CodecSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CodecLineBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="10,2" />
+  </Style>
+  <Style Selector="TextBlock.settings-label">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="600" />
+    <Setter Property="LetterSpacing" Value="0.44" />
+    <Setter Property="Foreground" Value="{DynamicResource CodecAccentBrush}" />
+  </Style>
+  <Style Selector="TextBlock.settings-value">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="600" />
+    <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
+  </Style>
+  <Style Selector="Button.settings-btn">
+    <Setter Property="Padding" Value="14,7" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Background" Value="{DynamicResource CodecSurfaceBrush}" />
+  </Style>
+  <Style Selector="Button.settings-btn.settings-wide">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="Padding" Value="0,9" />
+    <Setter Property="FontSize" Value="13" />
+  </Style>
+  <Style Selector="Button.settings-btn.settings-danger">
+    <Setter Property="Background" Value="{DynamicResource CodecPrimaryWashBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CodecPrimaryLineBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource CodecPrimaryBrush}" />
   </Style>
-  <Style Selector="Button.link-row:pressed">
+  <Style Selector="Button.settings-btn.settings-danger:pointerover">
+    <Setter Property="Background" Value="{DynamicResource CodecPrimarySelectedBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CodecPrimaryLineHoverBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource CodecAccentBrush}" />
+  </Style>
+  <Style Selector="Border.settings-popover">
+    <Setter Property="Width" Value="240" />
+    <Setter Property="Padding" Value="12" />
+    <Setter Property="Background" Value="{DynamicResource CodecBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CodecLineStrongBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="10" />
+  </Style>
+
+  <!-- the second copy a Steam account already holds -->
+  <Style Selector="Border.own-badge">
+    <Setter Property="Background" Value="#18D4A832" />
+    <Setter Property="BorderBrush" Value="#55D4A832" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="9,6" />
+  </Style>
+
+  <!--
+    The facts: a muted label over its value. Sizes and spacing scale with the page through the
+    resources the view rewrites as it resizes.
+  -->
+  <Style Selector="TextBlock.d-label">
+    <Setter Property="FontSize" Value="{DynamicResource DetailsLabelFontSize}" />
+    <Setter Property="FontWeight" Value="600" />
+    <Setter Property="Foreground" Value="{DynamicResource CodecTextMutedBrush}" />
+  </Style>
+  <Style Selector="TextBlock.d-value">
+    <Setter Property="FontSize" Value="{DynamicResource DetailsValueFontSize}" />
+    <Setter Property="FontWeight" Value="600" />
+    <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="TextBlock.d-inline">
+    <Setter Property="FontSize" Value="{DynamicResource DetailsInlineFontSize}" />
+    <Setter Property="FontWeight" Value="600" />
+    <Setter Property="Foreground" Value="{DynamicResource CodecTextMutedBrush}" />
+  </Style>
+  <Style Selector="Run.d-inline-run">
+    <Setter Property="FontSize" Value="{DynamicResource DetailsInlineFontSize}" />
+  </Style>
+  <Style Selector="StackPanel.details-section">
+    <Setter Property="Spacing" Value="{DynamicResource DetailsSectionSpacing}" />
+  </Style>
+
+  <!-- links, underlined; the two that open something inside Codec stay quieter -->
+  <Style Selector="Button.d-link">
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
+    <Setter Property="FontSize" Value="{DynamicResource DetailsLinkFontSize}" />
+    <Setter Property="FontWeight" Value="600" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.d-link TextBlock">
+    <Setter Property="TextDecorations" Value="Underline" />
+  </Style>
+  <Style Selector="Button.d-link:pointerover">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource CodecPrimaryBrush}" />
+  </Style>
+  <Style Selector="Button.d-link:pressed">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource CodecPrimaryPressedBrush}" />
   </Style>
-  <Style Selector="Button.link-row.on-art">
-    <Setter Property="BorderBrush" Value="{DynamicResource CodecOnArtLineBrush}" />
+  <Style Selector="Button.d-link.d-link-quiet">
+    <Setter Property="Opacity" Value="0.45" />
   </Style>
-  <Style Selector="Button.link-row.on-art:pointerover">
-    <Setter Property="BorderBrush" Value="{DynamicResource CodecOnArtLineBrush}" />
+  <Style Selector="Button.d-link.d-link-quiet TextBlock">
+    <Setter Property="TextDecorations" Value="{x:Null}" />
   </Style>
-  <!-- the arrow leans toward where the link goes -->
-  <Style Selector="Button.link-row LucideIcon">
-    <Setter Property="RenderTransform" Value="none" />
-    <Setter Property="Transitions">
-      <Transitions>
-        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.15">
-          <TransformOperationsTransition.Easing>
-            <SplineEasing X1="0.2" Y1="0.7" X2="0.2" Y2="1" />
-          </TransformOperationsTransition.Easing>
-        </TransformOperationsTransition>
-      </Transitions>
-    </Setter>
-  </Style>
-  <Style Selector="Button.link-row:pointerover LucideIcon">
-    <Setter Property="RenderTransform" Value="translateX(2px)" />
+  <Style Selector="Button.d-link.d-link-quiet:pointerover">
+    <Setter Property="Opacity" Value="1" />
   </Style>
 
-  <Style Selector="Button.media-thumb">
-    <Setter Property="Width" Value="80" />
-    <Setter Property="Height" Value="48" />
-    <Setter Property="MinHeight" Value="0" />
-    <Setter Property="Padding" Value="0" />
-    <!--
-      The tile is the picture. Centred content leaves CodecImage measuring to nothing, which
-      is why the strip was a row of empty frames.
-    -->
-    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-    <Setter Property="VerticalContentAlignment" Value="Stretch" />
-    <Setter Property="CornerRadius" Value="7" />
-    <Setter Property="Background" Value="{DynamicResource CodecSurfaceBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource CodecLineBrush}" />
-    <Setter Property="ClipToBounds" Value="True" />
-    <Setter Property="RenderTransform" Value="none" />
-    <Setter Property="Transitions">
-      <Transitions>
-        <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
-        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.15">
-          <TransformOperationsTransition.Easing>
-            <SplineEasing X1="0.2" Y1="0.7" X2="0.2" Y2="1" />
-          </TransformOperationsTransition.Easing>
-        </TransformOperationsTransition>
-      </Transitions>
-    </Setter>
+  <!--
+    The three layouts of the facts. Comfortable and compact keep the platforms and links in a
+    column on the right; tight moves them under the facts. Positions are set here rather than in
+    the markup because a local value outranks a style setter and the tight layout would never take.
+  -->
+  <Style Selector="Grid.detail-page StackPanel.details-actions">
+    <Setter Property="Grid.Row" Value="0" />
+    <Setter Property="Grid.Column" Value="1" />
+    <Setter Property="Grid.ColumnSpan" Value="1" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="Margin" Value="0,14,12,0" />
+    <Setter Property="Spacing" Value="{DynamicResource DetailsSectionSpacing}" />
   </Style>
-  <Style Selector="Button.media-thumb:pointerover">
-    <Setter Property="RenderTransform" Value="scale(1.04)" />
-    <Setter Property="BorderBrush" Value="{DynamicResource CodecLineStrongBrush}" />
+  <Style Selector="Grid.detail-page ItemsControl.details-platforms">
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="Margin" Value="0,-10,4,10" />
   </Style>
-  <Style Selector="Button.media-thumb:pressed">
-    <Setter Property="RenderTransform" Value="scale(1.0)" />
+  <Style Selector="Grid.detail-page StackPanel.details-links">
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="Margin" Value="0,-6,4,0" />
   </Style>
 
-  <!-- the "+N" tile that opens everything past the first three -->
-  <Style Selector="Button.media-thumb.media-more">
-    <Setter Property="Width" Value="44" />
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="HorizontalContentAlignment" Value="Center" />
-    <Setter Property="VerticalContentAlignment" Value="Center" />
+  <Style Selector="Grid.detail-page.compact StackPanel.details-actions">
+    <Setter Property="Margin" Value="0,10,6,0" />
+  </Style>
+  <Style Selector="Grid.detail-page.compact ItemsControl.details-platforms">
+    <Setter Property="Margin" Value="0,-4,2,8" />
+  </Style>
+
+  <Style Selector="Grid.detail-page.tight Grid.details-content">
+    <Setter Property="Grid.ColumnSpan" Value="2" />
+  </Style>
+  <Style Selector="Grid.detail-page.tight StackPanel.details-actions">
+    <Setter Property="Grid.Row" Value="1" />
+    <Setter Property="Grid.Column" Value="0" />
+    <Setter Property="Grid.ColumnSpan" Value="2" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="Margin" Value="0,10,0,0" />
+  </Style>
+  <Style Selector="Grid.detail-page.tight ItemsControl.details-platforms">
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="Margin" Value="0,0,0,8" />
+  </Style>
+  <Style Selector="Grid.detail-page.tight StackPanel.details-links">
+    <Setter Property="HorizontalAlignment" Value="Left" />
+  </Style>
+  <Style Selector="Grid.detail-page.tight Button.d-link">
+    <Setter Property="HorizontalAlignment" Value="Left" />
   </Style>
 
   <!--
@@ -165,23 +354,6 @@
     <Setter Property="Background" Value="#F0141210" />
   </Style>
 
-  <!-- the second copy a Steam account already holds -->
-  <Style Selector="Border.own-badge">
-    <Setter Property="Background" Value="#18D4A832" />
-    <Setter Property="BorderBrush" Value="#55D4A832" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="999" />
-    <Setter Property="Padding" Value="10,5" />
-  </Style>
-
-  <Style Selector="Border.settings-drawer">
-    <Setter Property="Width" Value="330" />
-    <Setter Property="Background" Value="{DynamicResource CodecSurfaceRaisedBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource CodecLineBrush}" />
-    <Setter Property="BorderThickness" Value="1,0,0,0" />
-    <Setter Property="BoxShadow" Value="-24 0 60 0 #66000000" />
-  </Style>
-
   <!--
     The franchise timeline. An entry hangs off the line, so it settles against it from
     whichever side it is on rather than being centred in its half.
@@ -198,79 +370,5 @@
     <Setter Property="CornerRadius" Value="6" />
     <Setter Property="Padding" Value="7,2" />
     <Setter Property="BorderBrush" Value="{DynamicResource CodecPrimaryLineBrush}" />
-  </Style>
-
-  <!--
-    The three page widths.
-
-    The page carries an inset, a column of copy and a column of meta. Below the comfortable
-    width the insets close up; below the compact one the meta rows drop under the copy rather
-    than squeezing it to nothing. Positions are set here rather than in the markup because a
-    local value outranks a style setter and the tight layout would never take.
-  -->
-  <Style Selector="Grid.detail-page Grid.hero-copy">
-    <Setter Property="Margin" Value="48,0,48,40" />
-    <Setter Property="ColumnSpacing" Value="56" />
-  </Style>
-  <Style Selector="Grid.detail-page StackPanel.hero-text">
-    <Setter Property="MaxWidth" Value="520" />
-  </Style>
-  <Style Selector="Grid.detail-page StackPanel.hero-meta">
-    <Setter Property="Grid.Row" Value="0" />
-    <Setter Property="Grid.Column" Value="1" />
-    <Setter Property="Grid.ColumnSpan" Value="1" />
-  </Style>
-  <Style Selector="Grid.detail-page StackPanel.page-lower">
-    <Setter Property="Margin" Value="48,34,48,52" />
-  </Style>
-  <Style Selector="Grid.detail-page Grid.lower-split">
-    <Setter Property="ColumnSpacing" Value="44" />
-  </Style>
-  <Style Selector="Grid.detail-page StackPanel.lower-links">
-    <Setter Property="Grid.Row" Value="0" />
-    <Setter Property="Grid.Column" Value="1" />
-    <Setter Property="Grid.ColumnSpan" Value="1" />
-  </Style>
-
-  <Style Selector="Grid.detail-page.compact Grid.hero-copy">
-    <Setter Property="Margin" Value="34,0,34,32" />
-    <Setter Property="ColumnSpacing" Value="40" />
-  </Style>
-  <Style Selector="Grid.detail-page.compact StackPanel.hero-text">
-    <Setter Property="MaxWidth" Value="480" />
-  </Style>
-  <Style Selector="Grid.detail-page.compact StackPanel.page-lower">
-    <Setter Property="Margin" Value="34,26,34,44" />
-  </Style>
-  <Style Selector="Grid.detail-page.compact Grid.lower-split">
-    <Setter Property="ColumnSpacing" Value="32" />
-  </Style>
-
-  <!--
-    With the meta rows stacked under the copy the lower third outgrows the band and starts at
-    its top, so the top inset is what keeps the factline out from under the caption strip.
-  -->
-  <Style Selector="Grid.detail-page.tight Grid.hero-copy">
-    <Setter Property="Margin" Value="22,52,22,26" />
-    <Setter Property="ColumnSpacing" Value="0" />
-  </Style>
-  <Style Selector="Grid.detail-page.tight StackPanel.hero-text">
-    <Setter Property="MaxWidth" Value="620" />
-  </Style>
-  <Style Selector="Grid.detail-page.tight StackPanel.hero-meta">
-    <Setter Property="Grid.Row" Value="1" />
-    <Setter Property="Grid.Column" Value="0" />
-    <Setter Property="Grid.ColumnSpan" Value="2" />
-  </Style>
-  <Style Selector="Grid.detail-page.tight StackPanel.page-lower">
-    <Setter Property="Margin" Value="22,22,22,36" />
-  </Style>
-  <Style Selector="Grid.detail-page.tight Grid.lower-split">
-    <Setter Property="ColumnSpacing" Value="0" />
-  </Style>
-  <Style Selector="Grid.detail-page.tight StackPanel.lower-links">
-    <Setter Property="Grid.Row" Value="1" />
-    <Setter Property="Grid.Column" Value="0" />
-    <Setter Property="Grid.ColumnSpan" Value="2" />
   </Style>
 </Styles>
