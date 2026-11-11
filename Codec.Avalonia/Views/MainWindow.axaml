@@ -85,26 +85,24 @@
           </Button>
         </Grid>
 
-        <Border Grid.Row="1"
-                Classes="rail-search-row"
-                Margin="16,0,16,6"
-                Padding="0,0,0,8"
-                IsVisible="{Binding HasGames}"
-                BorderThickness="0,0,0,1">
-          <Grid ColumnDefinitions="13,9,*">
-            <LucideIcon VerticalAlignment="Center"
-                        Foreground="{DynamicResource CodecTextMutedBrush}"
-                        Kind="Search"
-                        Size="13"
-                        StrokeWidth="1.75" />
-            <TextBox x:Name="SearchBox"
-                     Grid.Column="2"
-                     Classes="rail-search"
-                     IsEnabled="{Binding IsUiEnabled}"
-                     PlaceholderText="Search"
-                     Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-          </Grid>
-        </Border>
+        <Panel Grid.Row="1"
+               Margin="10,0,10,6"
+               IsVisible="{Binding HasGames}">
+          <TextBox x:Name="SearchBox"
+                   Classes="rail-search"
+                   IsEnabled="{Binding IsUiEnabled}"
+                   PlaceholderText="Search"
+                   Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+          <!-- Over the box rather than in it, so a click on the glyph still lands in the field. -->
+          <LucideIcon Margin="11,0,0,0"
+                      HorizontalAlignment="Left"
+                      VerticalAlignment="Center"
+                      IsHitTestVisible="False"
+                      Foreground="{DynamicResource CodecTextMutedBrush}"
+                      Kind="Search"
+                      Size="13"
+                      StrokeWidth="1.75" />
+        </Panel>
 
         <Grid Grid.Row="2">
           <!--
@@ -324,21 +322,27 @@
                 chrome:WindowDecorationProperties.ElementRole="MinimizeButton"
                 AutomationProperties.Name="Minimize"
                 ToolTip.Tip="Minimize">
-          <LucideIcon Kind="Minus" Size="13" StrokeWidth="1.5" />
+          <Border Classes="chrome-pad">
+            <LucideIcon HorizontalAlignment="Center" VerticalAlignment="Center" Kind="Minus" Size="13" StrokeWidth="1.5" />
+          </Border>
         </Button>
         <Button Classes="chrome"
                 Click="MaximizeWindow_Click"
                 chrome:WindowDecorationProperties.ElementRole="MaximizeButton"
                 AutomationProperties.Name="Maximize or restore"
                 ToolTip.Tip="Maximize or restore">
-          <LucideIcon x:Name="MaximizeGlyph" Kind="Square" Size="11" StrokeWidth="1.5" />
+          <Border Classes="chrome-pad">
+            <LucideIcon x:Name="MaximizeGlyph" HorizontalAlignment="Center" VerticalAlignment="Center" Kind="Square" Size="11" StrokeWidth="1.5" />
+          </Border>
         </Button>
         <Button Classes="chrome close"
                 Click="CloseWindow_Click"
                 chrome:WindowDecorationProperties.ElementRole="CloseButton"
                 AutomationProperties.Name="Close"
                 ToolTip.Tip="Close">
-          <LucideIcon Kind="X" Size="13" StrokeWidth="1.5" />
+          <Border Classes="chrome-pad">
+            <LucideIcon HorizontalAlignment="Center" VerticalAlignment="Center" Kind="X" Size="13" StrokeWidth="1.5" />
+          </Border>
         </Button>
       </StackPanel>
     </Grid>

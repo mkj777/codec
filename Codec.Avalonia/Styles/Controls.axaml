@@ -247,36 +247,55 @@
 
   <!-- window caption -->
   <!--
-    Caption buttons follow Windows metrics rather than Codec's own button language: 46 wide,
-    the full height of the strip, square, and flush into the corner. The flushness matters more
-    than it looks. Maximized, the close button has to be hittable by throwing the pointer at the
-    top-right of the screen, and any inset breaks that.
+    Caption buttons: the button itself is the hit area, the full height of the strip and flush
+    into the corner. The flushness matters more than it looks. Maximized, the close button has
+    to be hittable by throwing the pointer at the top-right of the screen, and any inset breaks
+    that. What lights up is only the rounded pad inside, so the inset is visual and the gap
+    between pads and to the window edge stays clickable.
   -->
   <Style Selector="Button.chrome">
-    <Setter Property="Width" Value="46" />
+    <Setter Property="Width" Value="38" />
     <Setter Property="Height" Value="44" />
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="CornerRadius" Value="0" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="Foreground" Value="{DynamicResource CodecTextMutedBrush}" />
   </Style>
   <Style Selector="Button.chrome:pointerover">
-    <Setter Property="Background" Value="{DynamicResource CodecCaptionHoverBrush}" />
+    <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
   </Style>
   <Style Selector="Button.chrome:pressed">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.chrome Border.chrome-pad">
+    <Setter Property="Width" Value="34" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.chrome:pointerover Border.chrome-pad">
+    <Setter Property="Background" Value="{DynamicResource CodecCaptionHoverBrush}" />
+  </Style>
+  <Style Selector="Button.chrome:pressed Border.chrome-pad">
     <Setter Property="Background" Value="{DynamicResource CodecPressWashBrush}" />
   </Style>
   <!-- The red close is a Windows convention, not a Codec colour. Orange would read as an action. -->
   <Style Selector="Button.chrome.close:pointerover">
-    <Setter Property="Background" Value="#C42B1C" />
     <Setter Property="Foreground" Value="#FFFFFF" />
   </Style>
+  <Style Selector="Button.chrome.close:pointerover Border.chrome-pad">
+    <Setter Property="Background" Value="#C42B1C" />
+  </Style>
   <Style Selector="Button.chrome.close:pressed">
-    <Setter Property="Background" Value="#B4261A" />
     <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+  <Style Selector="Button.chrome.close:pressed Border.chrome-pad">
+    <Setter Property="Background" Value="#B4261A" />
   </Style>
 
   <!--
@@ -483,12 +502,22 @@
   <Style Selector="TextBox:focus">
     <Setter Property="BorderBrush" Value="{DynamicResource CodecPrimaryBrush}" />
   </Style>
+  <!--
+    The rail search is a filled field with the glyph laid over its left edge, so the text starts
+    clear of it. Every state keeps the same 1px edge, so nothing moves between idle, hover and
+    focus. The base theme recolours the template's border on hover and focus, which a setter on
+    the box alone cannot override, so those states name the part as well.
+  -->
   <Style Selector="TextBox.rail-search">
+    <Setter Property="Height" Value="28" />
     <Setter Property="MinHeight" Value="0" />
-    <Setter Property="Padding" Value="0" />
-    <Setter Property="CornerRadius" Value="0" />
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="30,0,10,0" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Background" Value="{DynamicResource CodecSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CodecFieldLineBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
     <Setter Property="FontSize" Value="13.5" />
     <Setter Property="FontWeight" Value="600" />
     <Setter Property="WatermarkForeground" Value="{DynamicResource CodecTextMutedBrush}" />
@@ -497,26 +526,20 @@
   <Style Selector="TextBox.rail-search /template/ TextBlock">
     <Setter Property="FontWeight" Value="600" />
   </Style>
-  <Style Selector="TextBox.rail-search:focus">
-    <Setter Property="BorderThickness" Value="0" />
-  </Style>
   <Style Selector="TextBox.rail-search:pointerover">
-    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Background" Value="{DynamicResource CodecSurfaceHoverBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CodecFieldLineHoverBrush}" />
   </Style>
-  <!--
-    The search box draws no border of its own, so focus has to show on the rule beneath it.
-    The rail answers in orange everywhere else; it answers here too, rather than leaving the
-    one control in the app that gives no sign it has the keyboard.
-  -->
-  <Style Selector="Border.rail-search-row">
-    <Setter Property="BorderBrush" Value="{DynamicResource CodecLine2Brush}" />
-    <Setter Property="Transitions">
-      <Transitions>
-        <BrushTransition Property="BorderBrush" Duration="0:0:0.14" />
-      </Transitions>
-    </Setter>
+  <Style Selector="TextBox.rail-search:pointerover /template/ Border#border">
+    <Setter Property="Background" Value="{DynamicResource CodecSurfaceHoverBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CodecFieldLineHoverBrush}" />
   </Style>
-  <Style Selector="Border.rail-search-row:focus-within">
+  <Style Selector="TextBox.rail-search:focus">
+    <Setter Property="Background" Value="{DynamicResource CodecSurfaceHoverBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CodecPrimaryBrush}" />
+  </Style>
+  <Style Selector="TextBox.rail-search:focus /template/ Border#border">
+    <Setter Property="Background" Value="{DynamicResource CodecSurfaceHoverBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource CodecPrimaryBrush}" />
   </Style>
 
@@ -544,7 +567,9 @@
   </Style>
 
   <!-- The wordmark is a control, but it should read as the brand, not as a button. -->
+  <!-- Its own foreground, or it inherits the quiet button grey from the base Button style. -->
   <Style Selector="Button.wordmark-home">
+    <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="Background" Value="Transparent" />

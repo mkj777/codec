@@ -37,6 +37,9 @@
     <Color x:Key="CodecPrimarySelectedColor">#2BE76C2B</Color>
     <!-- The cinema veils sit on #181613, one step below the canvas. -->
     <Color x:Key="CodecVeilColor">#181613</Color>
+    <!-- A filled field draws a solid edge, since an alpha line over its own fill reads too faint. -->
+    <Color x:Key="CodecFieldLineColor">#3E3830</Color>
+    <Color x:Key="CodecFieldLineHoverColor">#5E5346</Color>
     <Color x:Key="CodecNoticeColor">#F0141210</Color>
 
     <SolidColorBrush x:Key="CodecBackgroundBrush" Color="{StaticResource CodecBackgroundColor}" />
@@ -67,6 +70,8 @@
     <SolidColorBrush x:Key="CodecPrimaryWashHoverBrush" Color="{StaticResource CodecPrimaryWashHoverColor}" />
     <SolidColorBrush x:Key="CodecPrimarySelectedBrush" Color="{StaticResource CodecPrimarySelectedColor}" />
     <SolidColorBrush x:Key="CodecNoticeBrush" Color="{StaticResource CodecNoticeColor}" />
+    <SolidColorBrush x:Key="CodecFieldLineBrush" Color="{StaticResource CodecFieldLineColor}" />
+    <SolidColorBrush x:Key="CodecFieldLineHoverBrush" Color="{StaticResource CodecFieldLineHoverColor}" />
     <SolidColorBrush x:Key="CodecScrollThumbBrush" Color="#26F3EDC9" />
     <SolidColorBrush x:Key="CodecScrollThumbHoverBrush" Color="#3DF3EDC9" />
     <SolidColorBrush x:Key="CodecScrollThumbDragBrush" Color="#52F3EDC9" />
