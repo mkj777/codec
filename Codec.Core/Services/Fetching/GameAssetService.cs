@@ -1,5 +1,6 @@
 using Codec.Services.Storage;
 using System;
+using System.Linq;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
@@ -142,6 +143,25 @@ namespace Codec.Services.Fetching
             await assetGate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
+                string? path = await DownloadSteamLibraryCoverCoreAsync(steamId, force, cancellationToken).ConfigureAwait(false);
+
+                // A newer cover, or another variant, supersedes whatever this game had before.
+                if (path != null)
+                {
+                    PruneSuperseded("Capsules", path, name => name.StartsWith($"steam_{steamId}_", StringComparison.OrdinalIgnoreCase));
+                }
+
+                return path;
+            }
+            finally
+            {
+                assetGate.Release();
+            }
+        }
+
+        private async Task<string?> DownloadSteamLibraryCoverCoreAsync(int steamId, bool force, CancellationToken cancellationToken)
+        {
+            {
                 try
                 {
                     string dir = GetCapsulesDir();
@@ -266,10 +286,6 @@ namespace Codec.Services.Fetching
                     return null;
                 }
             }
-            finally
-            {
-                assetGate.Release();
-            }
         }
 
         /// <summary>
@@ -322,6 +338,7 @@ namespace Codec.Services.Fetching
 
                 if (File.Exists(filePath) && !force)
                 {
+                    PruneGridDbCovers(gridDbId, filePath);
                     return filePath;
                 }
 
@@ -334,6 +351,7 @@ namespace Codec.Services.Fetching
 
                 await using var remoteStream = await downloadResponse.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
                 await WriteStreamAtomicallyAsync(remoteStream, filePath, cancellationToken).ConfigureAwait(false);
+                PruneGridDbCovers(gridDbId, filePath);
 
                 return filePath;
                 }
@@ -352,6 +370,11 @@ namespace Codec.Services.Fetching
                 assetGate.Release();
             }
         }
+
+        private void PruneGridDbCovers(int gridDbId, string keepPath) =>
+            PruneSuperseded("GridDb", keepPath, name =>
+                name.StartsWith($"griddb_{gridDbId}_", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith($"griddb_{gridDbId}.", StringComparison.OrdinalIgnoreCase));
 
         public async Task<string?> FetchSteamHeaderImageUrlAsync(int steamId, CancellationToken cancellationToken = default)
         {
@@ -461,6 +484,10 @@ namespace Codec.Services.Fetching
 
                 await using var remoteStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
                 await WriteStreamAtomicallyAsync(remoteStream, filePath, cancellationToken).ConfigureAwait(false);
+
+                // The same asset under another source address is the old version of this one.
+                string keyPrefix = safeKey + "_";
+                PruneSuperseded(assetType, filePath, name => IsVersionOf(name, keyPrefix));
                 return new AssetFetchResult(AssetFetchOutcome.Cached, filePath);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -477,6 +504,92 @@ namespace Codec.Services.Fetching
             {
                 assetGate.Release();
             }
+        }
+
+        /// <summary>
+        /// Removes every file in an asset folder that <paramref name="isSuperseded"/> picks out,
+        /// except the one just stored, so a newer download does not leave the old ones behind.
+        /// Only the app's own cache is touched, files still being written are left alone, and a
+        /// file that cannot be deleted (in use) is simply tried again on the next refresh.
+        /// </summary>
+        public void PruneSuperseded(string assetType, string keepPath, Func<string, bool> isSuperseded)
+        {
+            try
+            {
+                string dir = assetType switch
+                {
+                    "Heroes" => GetHeroesDir(),
+                    "Logos" => GetLogosDir(),
+                    "Icons" => GetIconsDir(),
+                    "GridDb" => GetGridDbDir(),
+                    _ => GetCapsulesDir()
+                };
+
+                string keep = Path.GetFullPath(keepPath);
+                if (!string.Equals(Path.GetDirectoryName(keep), Path.GetFullPath(dir), StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
+
+                foreach (string file in Directory.EnumerateFiles(dir))
+                {
+                    string name = Path.GetFileName(file);
+                    if (name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(Path.GetFullPath(file), keep, StringComparison.OrdinalIgnoreCase) ||
+                        !isSuperseded(name))
+                    {
+                        continue;
+                    }
+
+                    try { File.Delete(file); } catch { }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Pruning old {assetType} files failed: {ex.Message}");
+            }
+        }
+
+        /// <summary>Prune helper for icons and other families named by a shared prefix.</summary>
+        public void PruneSupersededByPrefix(string assetType, string keepPath, string prefix) =>
+            PruneSuperseded(assetType, keepPath, name => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>
+        /// Deletes a file from the app's asset cache. Anything outside it, such as the art that
+        /// ships with the app, is never touched.
+        /// </summary>
+        public void DeleteCachedAsset(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return;
+            }
+
+            try
+            {
+                string full = Path.GetFullPath(path);
+                string root = Path.GetFullPath(_assetsRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                if (full.StartsWith(root, StringComparison.OrdinalIgnoreCase) && File.Exists(full))
+                {
+                    File.Delete(full);
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Deleting cached asset failed: {ex.Message}");
+            }
+        }
+
+        // "{key}_{12 hex}.{ext}" is how CacheImageAsync names a file, whatever the address was.
+        private static bool IsVersionOf(string fileName, string keyPrefix)
+        {
+            if (!fileName.StartsWith(keyPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            string rest = Path.GetFileNameWithoutExtension(fileName)[keyPrefix.Length..];
+            return rest.Length == 12 && rest.All(Uri.IsHexDigit);
         }
 
         private static async Task WriteStreamAtomicallyAsync(Stream source, string destinationPath, CancellationToken cancellationToken = default)

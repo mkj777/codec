@@ -65,9 +65,13 @@ namespace Codec.Services.Fetching
                 return new DisplayedAssetHydrationResult(null, null, false, null, null, false, null, null);
             }
 
-            var bundled = TryResolveBundledRiotAssets(game);
+            var bundled = ResolveBundledRiotAssets(game);
             if (bundled != null)
             {
+                // The app ships this art, so a copy downloaded earlier is only clutter.
+                _gameAssets.DeleteCachedAsset(game.LibraryCapsuleCache);
+                _gameAssets.DeleteCachedAsset(game.LibraryHeroCache);
+                _gameAssets.DeleteCachedAsset(game.LibraryLogoCache);
                 return bundled;
             }
 
@@ -275,7 +279,8 @@ namespace Codec.Services.Fetching
             return File.Exists(icon) ? icon : null;
         }
 
-        private static DisplayedAssetHydrationResult? TryResolveBundledRiotAssets(Game game)
+        /// <summary>The art Codec ships for a Riot game, or null when it has none or the files are missing.</summary>
+        public static DisplayedAssetHydrationResult? ResolveBundledRiotAssets(Game game)
         {
             if (string.IsNullOrWhiteSpace(game.Name))
                 return null;

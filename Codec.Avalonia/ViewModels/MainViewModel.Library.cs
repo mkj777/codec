@@ -190,7 +190,14 @@ namespace Codec.ViewModels
                 int processed = 0;
                 foreach (var g in games)
                 {
-                    if (g.SteamID.HasValue)
+                    if (DisplayedAssetService.ResolveBundledRiotAssets(g) is { CapsuleCachePath: { } bundledCover })
+                    {
+                        // The app ships this cover; nothing is downloaded, and an old download goes.
+                        string? downloaded = g.LibraryCapsuleCache;
+                        SetLibraryCoverPath(g, bundledCover);
+                        _services.GameAssets.DeleteCachedAsset(downloaded);
+                    }
+                    else if (g.SteamID.HasValue)
                     {
                         var cover = await _services.GameAssets.DownloadSteamLibraryCoverAsync(g.SteamID.Value, force: true);
                         if (!string.IsNullOrEmpty(cover))

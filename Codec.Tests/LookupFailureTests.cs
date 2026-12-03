@@ -151,6 +151,62 @@ namespace Codec.Tests
         }
 
         [Fact]
+        public async Task CoverRefresh_RemovesOlderCoversOfTheSameGame_AndNoOtherGames()
+        {
+            string current = SeedCover(123, new byte[] { 1 });
+            string dir = Path.GetDirectoryName(current)!;
+            string older = Path.Combine(dir, "steam_123_library_capsule_3b9ff9df9cd3.jpg");
+            string otherGame = Path.Combine(dir, "steam_1234_library_600x900.jpg");
+            File.WriteAllBytes(older, new byte[] { 2 });
+            File.WriteAllBytes(otherGame, new byte[] { 3 });
+            var assets = CreateAssetService(_ => Bytes(new byte[] { 9 }));
+
+            string? result = await assets.DownloadSteamLibraryCoverAsync(123, force: true);
+
+            Assert.Equal(current, result);
+            Assert.False(File.Exists(older));
+            Assert.True(File.Exists(otherGame));
+        }
+
+        [Fact]
+        public async Task ImageCache_RemovesTheOlderVersion_WhenTheSourceAddressChanges()
+        {
+            var assets = CreateAssetService(_ => Bytes(new byte[] { 1 }));
+            var first = await assets.CacheImageWithOutcomeAsync("Heroes", "steam_5_library_hero", "https://cdn.example/a/hero.jpg");
+            var other = await assets.CacheImageWithOutcomeAsync("Heroes", "steam_5_library_hero_extra", "https://cdn.example/x/hero.jpg");
+
+            var second = await assets.CacheImageWithOutcomeAsync("Heroes", "steam_5_library_hero", "https://cdn.example/b/hero.jpg");
+
+            Assert.NotEqual(first.Path, second.Path);
+            Assert.False(File.Exists(first.Path));
+            Assert.True(File.Exists(second.Path));
+            Assert.True(File.Exists(other.Path));
+        }
+
+        [Fact]
+        public async Task ImageCache_KeepsTheOlderVersion_WhenTheNewDownloadFails()
+        {
+            var good = CreateAssetService(_ => Bytes(new byte[] { 1 }));
+            var first = await good.CacheImageWithOutcomeAsync("Heroes", "steam_5_library_hero", "https://cdn.example/a/hero.jpg");
+            var failing = CreateAssetService(_ => SteamAnswer("503"));
+
+            await failing.CacheImageWithOutcomeAsync("Heroes", "steam_5_library_hero", "https://cdn.example/b/hero.jpg");
+
+            Assert.True(File.Exists(first.Path));
+        }
+
+        [Fact]
+        public void DeleteCachedAsset_NeverTouchesFilesOutsideTheAssetCache()
+        {
+            var assets = CreateAssetService(_ => Bytes(new byte[] { 1 }));
+            string outside = WriteFile("shipped.png");
+
+            assets.DeleteCachedAsset(outside);
+
+            Assert.True(File.Exists(outside));
+        }
+
+        [Fact]
         public async Task ImageCache_ReportsFailedNotMissing_WhenTheSourceIsUnreachable()
         {
             var assets = CreateAssetService(_ => SteamAnswer("503"));

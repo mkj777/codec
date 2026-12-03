@@ -314,6 +314,8 @@ namespace Codec.Services.Fetching
                     cancellationToken: cancellationToken).ConfigureAwait(false);
                 if (download.Outcome == GameAssetService.AssetFetchOutcome.Cached && download.Path != null)
                 {
+                    // An icon under an older hash is the previous version of this one.
+                    _assets.PruneSupersededByPrefix("Icons", download.Path, $"steam_{id}_");
                     return IconResult.Found(download.Path);
                 }
 
@@ -413,12 +415,24 @@ namespace Codec.Services.Fetching
                 : await DownloadAsync($"griddb_{gridDbId.Value}_icon_{lookup.ImageId}", lookup.Url, cancellationToken).ConfigureAwait(false);
         }
 
+        private IconResult FoundAndPruned(string key, string path)
+        {
+            // griddb_{id}_icon_{image}: an icon with another image id is the older one.
+            int cut = key.LastIndexOf('_');
+            if (key.StartsWith("griddb_", StringComparison.OrdinalIgnoreCase) && cut > 0)
+            {
+                _assets.PruneSupersededByPrefix("Icons", path, key[..(cut + 1)]);
+            }
+
+            return IconResult.Found(path);
+        }
+
         private async Task<IconResult> DownloadAsync(string key, string url, CancellationToken cancellationToken)
         {
             var download = await _assets.CacheImageWithOutcomeAsync("Icons", key, url, cancellationToken: cancellationToken).ConfigureAwait(false);
             return download.Outcome switch
             {
-                GameAssetService.AssetFetchOutcome.Cached when download.Path != null => IconResult.Found(download.Path),
+                GameAssetService.AssetFetchOutcome.Cached when download.Path != null => FoundAndPruned(key, download.Path),
                 GameAssetService.AssetFetchOutcome.Failed => IconResult.Failed,
                 _ => IconResult.NotAvailable
             };
