@@ -1069,7 +1069,12 @@ namespace Codec.ViewModels
 
                 int currentIndex = IndexOfDisplayedGame(game, index);
                 if (currentIndex >= 0)
-                    DisplayedGames.Move(currentIndex, index);
+                {
+                    // Not Move: the shelf's UniformGridLayout throws NotImplementedException
+                    // on a Move notification.
+                    DisplayedGames.RemoveAt(currentIndex);
+                    DisplayedGames.Insert(index, game);
+                }
                 else
                     DisplayedGames.Insert(index, game);
             }
@@ -1114,7 +1119,8 @@ namespace Codec.ViewModels
         {
             var filteredGames = Games
                 .Where(MatchesActiveFilters)
-                .OrderByDescending(game => game.IsFavorite)
+                .OrderBy(SearchRank)
+                .ThenByDescending(game => game.IsFavorite)
                 .ThenBy(game => game.Name ?? string.Empty, GameNameComparer)
                 .ThenBy(game => game.Id)
                 .ToList();
@@ -1147,7 +1153,18 @@ namespace Codec.ViewModels
                 return true;
 
             string normalizedName = NormalizeSearchText(game.Name);
-            return _appliedSearchTokens.All(token => normalizedName.Contains(token, StringComparison.Ordinal));
+            return _appliedSearchTokens.All(token => FuzzySearch.Matches(normalizedName, token));
+        }
+
+        // A game found only through a slip of the keys sits below the ones typed correctly,
+        // since the first result is the one that opens.
+        private int SearchRank(Game game)
+        {
+            if (_appliedSearchTokens.Length == 0)
+                return 0;
+
+            string normalizedName = NormalizeSearchText(game.Name);
+            return _appliedSearchTokens.All(token => FuzzySearch.ContainsExactly(normalizedName, token)) ? 0 : 1;
         }
 
         private bool MatchesActiveFilters(Game game)
