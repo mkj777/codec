@@ -1,4 +1,5 @@
 using Codec.Services.Fetching;
+using Codec.Services.Importing;
 using Codec.Services.Logging;
 using Codec.Services.Resolving;
 using Codec.Services.Scanning.Scanners;
@@ -47,11 +48,16 @@ namespace Codec.Services.Scanning
         /// Called with a source name whenever a source could not be checked, so a scanner that
         /// failed is not mistaken for one that found nothing. May be called from any thread.
         /// </param>
+        /// <param name="candidateFailed">
+        /// Called for a game the scan found but could not check or read, so the player can be
+        /// told which ones are missing. May be called from any thread.
+        /// </param>
         IAsyncEnumerable<ValidatedScanCandidate> ScanIncrementallyAsync(
             CancellationToken cancellationToken = default,
             IProgress<string>? progress = null,
             Stopwatch? clickStopwatch = null,
-            Action<string>? sourceFailed = null);
+            Action<string>? sourceFailed = null,
+            Action<ImportIssue>? candidateFailed = null);
     }
 
     public class GameScanner : IGameScanSource
@@ -112,7 +118,8 @@ namespace Codec.Services.Scanning
             [EnumeratorCancellation] CancellationToken cancellationToken = default,
             IProgress<string>? progress = null,
             Stopwatch? clickStopwatch = null,
-            Action<string>? sourceFailed = null)
+            Action<string>? sourceFailed = null,
+            Action<ImportIssue>? candidateFailed = null)
         {
             bool ownStopwatch = clickStopwatch is null;
             var totalStopwatch = clickStopwatch ?? Stopwatch.StartNew();
@@ -184,44 +191,59 @@ namespace Codec.Services.Scanning
                         cancellationToken.ThrowIfCancellationRequested();
 
                         var batch = new ScanLogBatch(candidate.Name, candidate.Source);
+                        ValidatedScanCandidate early;
 
-                        if (NonGameSoftwareCatalog.IsNonGameCandidate(candidate) ||
-                            GameContentHeuristics.ShouldIgnoreCandidate(candidate.Name, candidate.FolderPath, candidate.Source, candidate.SteamAppId.HasValue))
+                        // Fenced off per game: an iterator cannot catch around its yield, so the
+                        // work is done here and the yield follows. One bad install folder must not
+                        // end the scan for every game after it.
+                        try
                         {
-                            batch.Flush("– SKIPPED", "utility/non-game heuristic");
-                            skippedUtility++;
+                            if (NonGameSoftwareCatalog.IsNonGameCandidate(candidate) ||
+                                GameContentHeuristics.ShouldIgnoreCandidate(candidate.Name, candidate.FolderPath, candidate.Source, candidate.SteamAppId.HasValue))
+                            {
+                                batch.Flush("– SKIPPED", "utility/non-game heuristic");
+                                skippedUtility++;
+                                continue;
+                            }
+
+                            var exeSw = Stopwatch.StartNew();
+                            string executablePath = TryGetSteamGameExe(candidate.FolderPath);
+                            exeSw.Stop();
+                            exeDetectionTotalMs += exeSw.ElapsedMilliseconds;
+                            exeDetectionCount++;
+
+                            if (string.IsNullOrEmpty(executablePath))
+                            {
+                                batch.Log($"STEAM-EARLY queued via steam URI (no root exe, {exeSw.ElapsedMilliseconds}ms)");
+                            }
+                            else
+                            {
+                                batch.Log($"STEAM-EARLY -> {Path.GetFileName(executablePath)} ({exeSw.ElapsedMilliseconds}ms)");
+                            }
+
+                            scanCache.Upsert(candidate, candidate.Name, executablePath, candidate.SteamAppId, null, candidate.LaunchScriptPath);
+                            early = new ValidatedScanCandidate(
+                                candidate.SteamAppId,
+                                candidate.Name,
+                                null,
+                                candidate.Source,
+                                executablePath,
+                                candidate.FolderPath,
+                                candidate.LaunchScriptPath,
+                                IgdbId: null,
+                                EpicAppId: candidate.EpicAppId,
+                                LogBatch: batch,
+                                MetadataLookupName: candidate.MetadataLookupName);
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+                        {
+                            batch.Flush("✗ FAILED", $"steam candidate error: {ex.GetType().Name}: {ex.Message}");
+                            candidateFailed?.Invoke(new ImportIssue(DisplayName(candidate), GameImportPipeline.ClassifyFailure(ex)));
                             continue;
                         }
 
-                        var exeSw = Stopwatch.StartNew();
-                        string executablePath = TryGetSteamGameExe(candidate.FolderPath);
-                        exeSw.Stop();
-                        exeDetectionTotalMs += exeSw.ElapsedMilliseconds;
-                        exeDetectionCount++;
-
-                        if (string.IsNullOrEmpty(executablePath))
-                        {
-                            batch.Log($"STEAM-EARLY queued via steam URI (no root exe, {exeSw.ElapsedMilliseconds}ms)");
-                        }
-                        else
-                        {
-                            batch.Log($"STEAM-EARLY -> {Path.GetFileName(executablePath)} ({exeSw.ElapsedMilliseconds}ms)");
-                        }
-
                         earlySteamYielded++;
-                        scanCache.Upsert(candidate, candidate.Name, executablePath, candidate.SteamAppId, null, candidate.LaunchScriptPath);
-                        yield return new ValidatedScanCandidate(
-                            candidate.SteamAppId,
-                            candidate.Name,
-                            null,
-                            candidate.Source,
-                            executablePath,
-                            candidate.FolderPath,
-                            candidate.LaunchScriptPath,
-                            IgdbId: null,
-                            EpicAppId: candidate.EpicAppId,
-                            LogBatch: batch,
-                            MetadataLookupName: candidate.MetadataLookupName);
+                        yield return early;
                     }
                 }
 
@@ -314,7 +336,7 @@ namespace Codec.Services.Scanning
                 };
 
                 await foreach (var validated in ValidateCandidatesInParallelAsync(
-                    allCandidates, scanCache, metrics, progress, sourceFailed, cancellationToken).ConfigureAwait(false))
+                    allCandidates, scanCache, metrics, progress, sourceFailed, candidateFailed, cancellationToken).ConfigureAwait(false))
                 {
                     yield return validated;
                 }
@@ -393,6 +415,7 @@ namespace Codec.Services.Scanning
             ValidationMetrics metrics,
             IProgress<string>? progress,
             Action<string>? sourceFailed,
+            Action<ImportIssue>? candidateFailed,
             [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             var output = Channel.CreateBounded<ValidatedScanCandidate>(new BoundedChannelOptions(_concurrency.ValidationBufferCapacity)
@@ -422,7 +445,7 @@ namespace Codec.Services.Scanning
                     {
                         int current = Interlocked.Increment(ref processed);
                         progress?.Report($"Validating {current}/{candidates.Count}: {candidate.Name}");
-                        var result = await ValidateCandidateAsync(candidate, scanCache, metrics, sourceFailed, ct).ConfigureAwait(false);
+                        var result = await ValidateCandidateSafelyAsync(candidate, scanCache, metrics, sourceFailed, candidateFailed, ct).ConfigureAwait(false);
                         if (result != null)
                         {
                             await output.Writer.WriteAsync(result, ct).ConfigureAwait(false);
@@ -472,11 +495,50 @@ namespace Codec.Services.Scanning
             }
         }
 
+        /// <summary>
+        /// One candidate's validation, fenced off from the rest. Left alone, an exception here
+        /// faulted Parallel.ForEachAsync, which cancelled every other candidate and ended the
+        /// whole scan as failed.
+        /// </summary>
+        private async Task<ValidatedScanCandidate?> ValidateCandidateSafelyAsync(
+            GameCandidate candidate,
+            ScanCache scanCache,
+            ValidationMetrics metrics,
+            Action<string>? sourceFailed,
+            Action<ImportIssue>? candidateFailed,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                return await ValidateCandidateAsync(candidate, scanCache, metrics, sourceFailed, candidateFailed, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                LogSession($"  Validation FAILED for '{candidate.Name}' ({candidate.FolderPath}): {ex.GetType().Name}: {ex.Message}");
+                candidateFailed?.Invoke(new ImportIssue(DisplayName(candidate), GameImportPipeline.ClassifyFailure(ex)));
+                return null;
+            }
+        }
+
+        private static string DisplayName(GameCandidate candidate)
+        {
+            if (!string.IsNullOrWhiteSpace(candidate.Name))
+                return candidate.Name.Trim();
+
+            string folder = Path.GetFileName(candidate.FolderPath?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) ?? string.Empty);
+            return string.IsNullOrWhiteSpace(folder) ? "Unknown game" : folder;
+        }
+
         private async Task<ValidatedScanCandidate?> ValidateCandidateAsync(
             GameCandidate candidate,
             ScanCache scanCache,
             ValidationMetrics metrics,
             Action<string>? sourceFailed,
+            Action<ImportIssue>? candidateFailed,
             CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -737,6 +799,8 @@ namespace Codec.Services.Scanning
                 Interlocked.Increment(ref metrics.RejectedMetadata);
                 // Rejected because a lookup failed, not because it is not a game: the scan
                 // could not check this folder, and must not read as a clean result.
+                // Not listed for the player: without the lookup this folder is not known to be
+                // a game at all, and offline that would list every unconfirmed folder.
                 if (lookupFailed)
                     sourceFailed?.Invoke(GameLookupSourceName);
                 return null;

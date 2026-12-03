@@ -53,6 +53,9 @@ namespace Codec.Services.Importing
         private bool _scanCancelled;
         private bool _scanSourceFailed;
 
+        // What the session found but could not add, for the player. Reset with the counters.
+        private readonly List<ImportIssue> _issues = new();
+
         public string? DetectedSteamClientPath => _scanner.DetectedSteamClientPath;
         public string? DetectedEpicLauncherPath => _scanner.DetectedEpicLauncherPath;
 
@@ -169,9 +172,27 @@ namespace Codec.Services.Importing
                     await foreach (var candidate in _scanner.ScanIncrementallyAsync(
                         linkedCts.Token,
                         clickStopwatch: clickSw,
-                        sourceFailed: MarkScanSourceFailed).ConfigureAwait(false))
+                        sourceFailed: MarkScanSourceFailed,
+                        candidateFailed: RecordIssue).ConfigureAwait(false))
                     {
-                        await TryEnqueueScanCandidateAsync(candidate, linkedCts.Token).ConfigureAwait(false);
+                        try
+                        {
+                            await TryEnqueueScanCandidateAsync(candidate, linkedCts.Token).ConfigureAwait(false);
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException || !linkedCts.IsCancellationRequested)
+                        {
+                            // One candidate that cannot be queued is that candidate's problem,
+                            // not the end of the scan for every game after it.
+                            candidate.LogBatch?.Flush("✗ FAILED", $"enqueue error: {ex.GetType().Name}: {ex.Message}");
+                            GameScanner.LogSession($"Could not queue '{candidate.GameName}': {ex.Message}");
+                            lock (_stateGate)
+                            {
+                                _failedCount++;
+                            }
+
+                            RecordIssue(new ImportIssue(DisplayName(candidate.GameName, candidate.FolderLocation, candidate.ExecutablePath), ImportIssueReason.Unexpected));
+                            PublishStatus();
+                        }
                     }
                 }).ConfigureAwait(false);
             }
@@ -280,6 +301,47 @@ namespace Codec.Services.Importing
             return new ImportEnqueueResult(ImportEnqueueResultStatus.Accepted, "Game queued for background import.");
         }
 
+        /// <summary>
+        /// A launcher owns its install folder, so an executable anywhere beneath it belongs to
+        /// that game. The heuristic scan otherwise finds a second binary of the same game
+        /// (Fortnite's shipping client beside its launcher) and tries to add it again.
+        /// </summary>
+        private static bool IsInsideLauncherInstall(string executablePath, IEnumerable<Game> library)
+        {
+            string exe;
+            try
+            {
+                exe = Path.GetFullPath(executablePath);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+
+            foreach (Game game in library)
+            {
+                if ((game.SteamID is not > 0 && string.IsNullOrWhiteSpace(game.EpicAppId)) ||
+                    string.IsNullOrWhiteSpace(game.FolderLocation))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    string root = Path.GetFullPath(game.FolderLocation).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                        + Path.DirectorySeparatorChar;
+                    if (exe.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+                catch (Exception)
+                {
+                    // A malformed stored path simply cannot match.
+                }
+            }
+
+            return false;
+        }
+
         private async Task TryEnqueueScanCandidateAsync(ValidatedScanCandidate candidate, CancellationToken cancellationToken)
         {
             if (_drainQueue)
@@ -298,6 +360,13 @@ namespace Codec.Services.Importing
             if (hasExe && librarySnapshot.Any(g => string.Equals(g.Executable, candidate.ExecutablePath, StringComparison.OrdinalIgnoreCase)))
             {
                 batch?.Flush("✗ DENIED", "already in library (exe match)");
+                IncrementSkipped();
+                return;
+            }
+
+            if (hasExe && IsInsideLauncherInstall(candidate.ExecutablePath, librarySnapshot))
+            {
+                batch?.Flush("✗ DENIED", "inside the install folder of a game already in library");
                 IncrementSkipped();
                 return;
             }
@@ -434,6 +503,8 @@ namespace Codec.Services.Importing
                                     _failedCount++;
                                 }
 
+                                RecordIssue(request, ImportIssueReason.ArtworkMissing);
+
                                 RaiseNotification(new ImportNotification(
                                     "Library Import",
                                     request.IsManual
@@ -450,6 +521,11 @@ namespace Codec.Services.Importing
                                     _skippedCount++;
                                 }
 
+                                // A duplicate or something that is not a game is no problem to
+                                // report; a game whose files went missing is.
+                                if (result.Status == GameImportResultStatus.Invalid && result.Issue is { } invalidIssue)
+                                    RecordIssue(request, invalidIssue);
+
                                 if (request.IsManual)
                                 {
                                     RaiseNotification(new ImportNotification(
@@ -465,6 +541,8 @@ namespace Codec.Services.Importing
                                 {
                                     _failedCount++;
                                 }
+
+                                RecordIssue(request, result.Issue ?? ImportIssueReason.Unexpected);
 
                                 RaiseNotification(new ImportNotification(
                                     "Library Import",
@@ -486,6 +564,8 @@ namespace Codec.Services.Importing
                         {
                             _failedCount++;
                         }
+
+                        RecordIssue(request, ImportIssueReason.Unexpected);
 
                         RaiseNotification(new ImportNotification(
                             "Library Import",
@@ -726,16 +806,44 @@ namespace Codec.Services.Importing
             _scanStopped = false;
             _scanCancelled = false;
             _scanSourceFailed = false;
+            _issues.Clear();
         }
 
         private void MarkScanSourceFailed(string source)
         {
             lock (_stateGate)
             {
+                // Marks the scan incomplete, but adds no row: the list names games that were
+                // found, and a launcher that could not be read found none.
                 _scanSourceFailed = true;
             }
 
             GameScanner.LogSession($"  Source could not be checked: {source}");
+        }
+
+        private void RecordIssue(GameImportRequest request, ImportIssueReason reason)
+            => RecordIssue(new ImportIssue(DisplayName(request.NameHint, request.FolderLocation, request.ExecutablePath), reason));
+
+        private void RecordIssue(ImportIssue issue)
+        {
+            lock (_stateGate)
+            {
+                _issues.Add(issue);
+            }
+        }
+
+        /// <summary>The best name a person would recognise: the game's, else its folder's, else its file's.</summary>
+        internal static string DisplayName(string? name, string? folder, string? executable)
+        {
+            if (!string.IsNullOrWhiteSpace(name))
+                return name.Trim();
+
+            string folderName = Path.GetFileName(folder?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) ?? string.Empty);
+            if (!string.IsNullOrWhiteSpace(folderName))
+                return folderName;
+
+            string fileName = Path.GetFileNameWithoutExtension(executable ?? string.Empty);
+            return string.IsNullOrWhiteSpace(fileName) ? "Unknown game" : fileName;
         }
 
         private ScanOutcome GetScanOutcome_NoLock()
@@ -746,7 +854,7 @@ namespace Codec.Services.Importing
                 return ScanOutcome.Cancelled;
             if (_scanStopped)
                 return ScanOutcome.Stopped;
-            if (_scanSourceFailed || _failedCount > 0)
+            if (_scanSourceFailed || _failedCount > 0 || _issues.Count > 0)
                 return ScanOutcome.Incomplete;
 
             return ScanOutcome.Completed;
@@ -771,7 +879,8 @@ namespace Codec.Services.Importing
                     AddedCount: _addedCount,
                     SkippedCount: _skippedCount,
                     FailedCount: _failedCount,
-                    Outcome: GetScanOutcome_NoLock());
+                    Outcome: GetScanOutcome_NoLock(),
+                    Issues: _issues.ToArray());
             }
         }
 

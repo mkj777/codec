@@ -30,7 +30,7 @@
                 IsVisible="False"
                 controls:Reveal.IsOpen="{Binding IsShown}">
           <Grid ColumnDefinitions="16,*,Auto"
-                RowDefinitions="Auto,Auto"
+                RowDefinitions="Auto,Auto,Auto"
                 ColumnSpacing="12">
             <!-- The icon sits on the first line, not in the middle of a two-line card. -->
             <LucideIcon Classes="notice-icon"
@@ -61,6 +61,19 @@
                         VerticalAlignment="Top"
                         Margin="0,-2,-6,-2"
                         Spacing="4">
+              <!-- Only a card with rows to show has this; it opens the list below the text. -->
+              <Button Classes="icon-quiet notice-expand"
+                      Classes.expanded="{Binding IsExpanded}"
+                      Width="22"
+                      Height="22"
+                      VerticalAlignment="Center"
+                      Foreground="{DynamicResource CodecTextMutedBrush}"
+                      IsVisible="{Binding HasItems}"
+                      Command="{Binding ToggleExpandedCommand}"
+                      AutomationProperties.Name="Show details"
+                      ToolTip.Tip="Show details">
+                <LucideIcon Kind="ChevronDown" Size="13" StrokeWidth="1.75" />
+              </Button>
               <Button Classes="text-btn notice-action"
                       VerticalAlignment="Center"
                       IsVisible="{Binding HasAction}"
@@ -94,6 +107,40 @@
                                IsIndeterminate="{Binding IsIndeterminate}"
                                Value="{Binding Progress}"
                                Maximum="100" />
+
+            <!--
+              The rows behind the card's count, opened in place. Capped, so a long list scrolls
+              inside the card instead of pushing the stack off the window.
+            -->
+            <Border Grid.Row="2"
+                    Grid.Column="1"
+                    Grid.ColumnSpan="2"
+                    Classes="reveal notice-details"
+                    IsVisible="False"
+                    controls:Reveal.IsOpen="{Binding IsExpanded}">
+              <ScrollViewer MaxHeight="220"
+                            HorizontalScrollBarVisibility="Disabled"
+                            VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding Items}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <StackPanel Spacing="8" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <StackPanel Spacing="1">
+                        <TextBlock Classes="notice-row-name" Text="{Binding Name}" />
+                        <TextBlock Classes="caption"
+                                   TextTrimming="CharacterEllipsis"
+                                   MaxLines="1"
+                                   Text="{Binding Reason}" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </Border>
           </Grid>
         </Border>
       </DataTemplate>

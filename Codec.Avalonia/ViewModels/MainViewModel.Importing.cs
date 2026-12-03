@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Codec.Models;
 using Codec.Helpers;
+using Codec.Notices;
 using Codec.Services.Importing;
 using System;
 using System.Collections.Generic;
@@ -15,7 +16,7 @@ namespace Codec.ViewModels
 {
     public partial class MainViewModel
     {
-        internal const string ScanCompleteText = "Scan complete";
+        internal const string ScanCompleteText = "Library updated";
         internal const string ScanIncompleteText = "Scan incomplete";
         internal const string ScanFailedText = "Scan failed";
         internal const string GameAddFailedText = "Could not add that game";
@@ -24,6 +25,12 @@ namespace Codec.ViewModels
 
         /// <summary>The line the pill shows once a scan has ended.</summary>
         [ObservableProperty] private string _scanResultText = ScanCompleteText;
+
+        /// <summary>
+        /// The games the last scan the player started found but could not add. Always empty
+        /// after the quiet scan at app start.
+        /// </summary>
+        [ObservableProperty] private IReadOnlyList<NoticeDetailItem> _scanProblems = [];
 
         /// <summary>A manual add that failed for a reason other than the file.</summary>
         [ObservableProperty] private bool _isGameAddFailedToastVisible;
@@ -97,23 +104,15 @@ namespace Codec.ViewModels
         }
 
         /// <summary>
-        /// One activity and one percentage, never a raw count or an internal stage.
-        /// Without this the notice pill had nothing to say for the whole of a scan.
+        /// The second line of the import card, as 0.8.0 showed it: how many are in and how
+        /// many are still being worked on.
         /// </summary>
         private static string DescribeImport(GameImportStatusSnapshot snapshot)
         {
             if (!snapshot.IsActive)
                 return string.Empty;
 
-            if (snapshot.IsScanning)
-                return "Looking for games";
-
-            int remaining = snapshot.QueuedCount + snapshot.ProcessingCount;
-            int total = snapshot.AddedCount + remaining;
-            if (total <= 0 || remaining <= 0)
-                return "Adding games";
-
-            return WithPercent("Adding games", (double)snapshot.AddedCount / total * 100d);
+            return $"{snapshot.AddedCount} added · {snapshot.QueuedCount + snapshot.ProcessingCount} processing";
         }
 
         private void ImportCoordinator_StatusChanged(object? sender, GameImportStatusSnapshot snapshot)
@@ -203,6 +202,9 @@ namespace Codec.ViewModels
             // How long the line stays is the notice's call: a stopped scan waits to be closed,
             // anything else hides by itself.
             ScanCompleteAddedCount = snapshot.AddedCount;
+            ScanProblems = isStopped || snapshot.Outcome == ScanOutcome.Incomplete
+                ? ScanResultNotice.ProblemsToShow(snapshot.Issues, startedByUser: !wasBackgroundStartupScan)
+                : [];
             ScanResultText = text;
             IsScanCompleteVisible = true;
             RenewNotice(NoticeIds.ScanResult);

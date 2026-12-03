@@ -37,6 +37,34 @@
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     <Setter Property="MaxLines" Value="1" />
   </Style>
+  <!-- the opened list of a notice: a hairline above, rows in the text colours below -->
+  <Style Selector="Border.notice-card Border.notice-details">
+    <Setter Property="Margin" Value="0,12,0,0" />
+    <Setter Property="Padding" Value="0,12,0,0" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CodecLine2Brush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+  </Style>
+  <Style Selector="Border.notice-card TextBlock.notice-row-name">
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    <Setter Property="MaxLines" Value="1" />
+  </Style>
+  <!-- the expand chevron turns to point up while the list is open -->
+  <Style Selector="Border.notice-card Button.notice-expand LucideIcon">
+    <Setter Property="RenderTransform" Value="rotate(0deg)" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <TransformOperationsTransition Property="RenderTransform"
+                                       Duration="0:0:0.22"
+                                       Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Border.notice-card Button.notice-expand.expanded LucideIcon">
+    <Setter Property="RenderTransform" Value="rotate(180deg)" />
+  </Style>
+
   <Style Selector="Border.notice-card Button.notice-action">
     <Setter Property="Foreground" Value="{DynamicResource CodecPrimaryBrush}" />
     <Setter Property="FontWeight" Value="600" />

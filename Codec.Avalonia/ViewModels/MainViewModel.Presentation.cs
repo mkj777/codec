@@ -286,7 +286,7 @@ public partial class MainViewModel
         }
 
         if (IsImportStatusVisible)
-            notices.Add(NoticeSpec.Working(NoticeIds.Import, ImportStatusMessage));
+            notices.Add(NoticeSpec.Working(NoticeIds.Import, "Adding games") with { Detail = ImportStatusMessage });
 
         if (IsScanProgressVisible)
         {
@@ -327,12 +327,15 @@ public partial class MainViewModel
         if (IsScanCompleteVisible)
         {
             // A stopped scan waits to be closed, as the coordinator's failure always asked
-            // (AutoHide: false). Everything else clears on its own.
+            // (AutoHide: false), and so does one the player started that left games behind,
+            // since it carries the list of them. Everything else clears on its own.
             notices.Add(ScanResultText switch
             {
-                ScanFailedText => NoticeSpec.Standing(NoticeIds.ScanResult, NoticeKind.Error, ScanResultText),
-                ScanIncompleteText => NoticeSpec.Result(NoticeIds.ScanResult, NoticeKind.Warning, ScanResultText),
-                _ => NoticeSpec.Result(NoticeIds.ScanResult, NoticeKind.Done, ScanResultText),
+                ScanFailedText => ScanResultNotice.WithProblems(
+                    NoticeSpec.Standing(NoticeIds.ScanResult, NoticeKind.Error, ScanResultText), ScanProblems),
+                ScanIncompleteText => ScanResultNotice.WithProblems(
+                    NoticeSpec.Result(NoticeIds.ScanResult, NoticeKind.Warning, ScanResultText), ScanProblems),
+                _ => NoticeSpec.Result(NoticeIds.ScanResult, NoticeKind.Done, ScanResultText, $"{ScanCompleteAddedCount} games added"),
             });
         }
 
@@ -424,6 +427,8 @@ public partial class MainViewModel
         nameof(IsGameAlreadyAddedToastVisible),
         nameof(IsScanCompleteVisible),
         nameof(ScanResultText),
+        nameof(ScanCompleteAddedCount),
+        nameof(ScanProblems),
         nameof(IsAdminWarningVisible),
     ];
 

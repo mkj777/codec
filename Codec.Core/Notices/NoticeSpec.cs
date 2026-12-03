@@ -25,6 +25,9 @@ public enum NoticeKind
     Error,
 }
 
+/// <summary>One row of an opened notice: what it is about, and one plain line on why.</summary>
+public sealed record NoticeDetailItem(string Name, string Reason);
+
 /// <summary>
 /// One active notice as the view model sees it right now. The board turns a list of these,
 /// most important first, into the cards on screen.
@@ -50,6 +53,12 @@ public sealed record NoticeSpec
     public bool IsDismissible { get; init; }
 
     public bool AutoHides { get; init; }
+
+    /// <summary>
+    /// Rows the card can be opened to show, below its text. Empty for nearly every notice;
+    /// a card with rows stays collapsed until the player opens it.
+    /// </summary>
+    public IReadOnlyList<NoticeDetailItem> Items { get; init; } = [];
 
     /// <summary>In progress: no close button, stays until the work ends.</summary>
     public static NoticeSpec Working(string id, string text, double? progress = null, NoticeKind kind = NoticeKind.Busy) => new()

@@ -296,5 +296,84 @@ namespace Codec.Tests
             Assert.Same(card, harness.Board.Items.Single());
             Assert.True(card.IsShown);
         }
+
+        private static readonly NoticeDetailItem[] TwoProblems =
+        [
+            new("Alpha", "Artwork could not be downloaded"),
+            new("Beta", "This game could not be read"),
+        ];
+
+        private static NoticeSpec IncompleteScan(IReadOnlyList<NoticeDetailItem> problems) =>
+            ScanResultNotice.WithProblems(NoticeSpec.Result("scan-result", NoticeKind.Warning, "Scan incomplete"), problems);
+
+        [Fact]
+        public void AResultWithProblems_StaysUntilClosed_AndCarriesTheList()
+        {
+            var harness = new Harness();
+            harness.Set(IncompleteScan(TwoProblems));
+
+            harness.Clock.Advance(AutoHide * 3);
+
+            NoticeItem card = harness.Board.Shown.Single();
+            Assert.Empty(harness.Cleared);
+            Assert.True(card.IsDismissible);
+            Assert.Equal("Scan incomplete", card.Text);
+            Assert.Equal("2 games could not be added", card.Detail);
+            Assert.Equal(TwoProblems, card.Items);
+            Assert.True(card.HasItems);
+        }
+
+        [Fact]
+        public void AResultWithoutProblems_IsLeftAsItWas()
+        {
+            NoticeSpec plain = NoticeSpec.Result("scan-result", NoticeKind.Warning, "Scan incomplete");
+
+            NoticeSpec spec = ScanResultNotice.WithProblems(plain, []);
+
+            Assert.Same(plain, spec);
+            Assert.True(spec.AutoHides);
+            Assert.Empty(spec.Items);
+        }
+
+        [Fact]
+        public void TheCount_ReadsInTheSingularForOne()
+        {
+            Assert.Equal("1 game could not be added", ScanResultNotice.CountText(1));
+            Assert.Equal("3 games could not be added", ScanResultNotice.CountText(3));
+        }
+
+        [Fact]
+        public void ACardWithRows_OpensOnlyWhenToggled_AndClosesWhenTheRowsGo()
+        {
+            var harness = new Harness();
+            harness.Set(IncompleteScan(TwoProblems));
+            NoticeItem card = harness.Board.Shown.Single();
+
+            Assert.False(card.IsExpanded);
+            card.ToggleExpandedCommand.Execute(null);
+            Assert.True(card.IsExpanded);
+
+            // The same rows again must not rebuild or close the open list.
+            IReadOnlyList<NoticeDetailItem> rows = card.Items;
+            harness.Set(IncompleteScan(TwoProblems.ToArray()));
+            Assert.Same(rows, card.Items);
+            Assert.True(card.IsExpanded);
+
+            harness.Set(NoticeSpec.Standing("scan-result", NoticeKind.Warning, "Scan incomplete"));
+            Assert.False(card.HasItems);
+            Assert.False(card.IsExpanded);
+        }
+
+        [Fact]
+        public void ACardWithoutRows_CannotBeOpened()
+        {
+            var harness = new Harness();
+            harness.Set(Standing("a"));
+            NoticeItem card = harness.Board.Shown.Single();
+
+            card.ToggleExpandedCommand.Execute(null);
+
+            Assert.False(card.IsExpanded);
+        }
     }
 }

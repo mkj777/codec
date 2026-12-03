@@ -297,8 +297,15 @@ namespace Codec.Tests
             CancellationToken cancellationToken = default,
             IProgress<string>? progress = null,
             Stopwatch? clickStopwatch = null,
-            Action<string>? sourceFailed = null) =>
-            _scan(sourceFailed, cancellationToken);
+            Action<string>? sourceFailed = null,
+            Action<ImportIssue>? candidateFailed = null)
+        {
+            CandidateFailed = candidateFailed;
+            return _scan(sourceFailed, cancellationToken);
+        }
+
+        /// <summary>The scan's per-game failure report, for a test to call mid-scan.</summary>
+        public Action<ImportIssue>? CandidateFailed { get; private set; }
 
         public static async IAsyncEnumerable<ValidatedScanCandidate> Yield(
             IReadOnlyList<ValidatedScanCandidate> candidates,

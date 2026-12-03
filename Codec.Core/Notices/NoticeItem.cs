@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 namespace Codec.Notices;
 
@@ -42,6 +43,18 @@ public sealed partial class NoticeItem : ObservableObject
 
     [ObservableProperty] private bool _isDismissible;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasItems))]
+    private IReadOnlyList<NoticeDetailItem> _items = [];
+
+    /// <summary>Whether the card shows its rows. Only the player opens it.</summary>
+    [ObservableProperty] private bool _isExpanded;
+
+    public bool HasItems => Items.Count > 0;
+
+    [RelayCommand]
+    private void ToggleExpanded() => IsExpanded = HasItems && !IsExpanded;
+
     /// <summary>False while the card plays its exit, just before it leaves the list.</summary>
     [ObservableProperty] private bool _isShown;
 
@@ -58,7 +71,8 @@ public sealed partial class NoticeItem : ObservableObject
     /// <summary>Copies the spec in and says whether what the card reads changed.</summary>
     internal bool Apply(NoticeSpec spec)
     {
-        bool contentChanged = Kind != spec.Kind || Text != spec.Text || Detail != spec.Detail;
+        bool itemsChanged = !Items.SequenceEqual(spec.Items);
+        bool contentChanged = Kind != spec.Kind || Text != spec.Text || Detail != spec.Detail || itemsChanged;
 
         Kind = spec.Kind;
         Text = spec.Text;
@@ -71,6 +85,12 @@ public sealed partial class NoticeItem : ObservableObject
         ActionText = spec.ActionText;
         IsDismissible = spec.IsDismissible && !spec.IsBusy;
         AutoHides = spec.AutoHides && !spec.IsBusy;
+
+        // Swapped only when the rows differ, so an open list is not rebuilt under the pointer.
+        if (itemsChanged)
+            Items = spec.Items;
+        if (!HasItems)
+            IsExpanded = false;
 
         return contentChanged;
     }

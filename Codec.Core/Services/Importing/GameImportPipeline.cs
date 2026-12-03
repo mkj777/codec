@@ -77,7 +77,7 @@ namespace Codec.Services.Importing
                     if (!allowsMissingExecutable)
                     {
                         batch.Flush("✗ INVALID", $"bad path: '{request.ExecutablePath}'");
-                        return GameImportResult.Invalid("The selected executable path is invalid.");
+                        return GameImportResult.Invalid("The selected executable path is invalid.", ImportIssueReason.FilesMissing);
                     }
                     batch.Log($"PIPELINE WARN (bad exe path ignored due to launcher target): '{request.ExecutablePath}'");
                     normalizedExePath = string.Empty;
@@ -86,7 +86,7 @@ namespace Codec.Services.Importing
             else if (!allowsMissingExecutable)
             {
                 batch.Flush("✗ INVALID", $"empty exe (name='{request.NameHint}')");
-                return GameImportResult.Invalid("No executable was selected.");
+                return GameImportResult.Invalid("No executable was selected.", ImportIssueReason.FilesMissing);
             }
 
             if (!string.IsNullOrEmpty(normalizedExePath) && !File.Exists(normalizedExePath))
@@ -94,7 +94,7 @@ namespace Codec.Services.Importing
                 if (!allowsMissingExecutable)
                 {
                     batch.Flush("✗ INVALID", $"exe missing: '{normalizedExePath}'");
-                    return GameImportResult.Invalid("The selected executable no longer exists.");
+                    return GameImportResult.Invalid("The selected executable no longer exists.", ImportIssueReason.FilesMissing);
                 }
                 batch.Log($"PIPELINE WARN (exe missing, launcher target will be used): '{normalizedExePath}'");
                 normalizedExePath = string.Empty;
@@ -437,7 +437,7 @@ namespace Codec.Services.Importing
                 if (!displayedAssets.AreRequiredAssetsReady && !isFromPlatformScanner)
                 {
                     batch.Flush("✗ FAILED", $"assets not ready (cover={displayedAssets.IsCoverCached} hero={displayedAssets.IsHeroCached}/{displayedAssets.HasHeroSource} logo={displayedAssets.IsLogoCached}/{displayedAssets.HasLogoSource})");
-                    return GameImportResult.Failed($"Codec could not finish downloading the required artwork for {game.Name}.");
+                    return GameImportResult.Failed($"Codec could not finish downloading the required artwork for {game.Name}.", ImportIssueReason.ArtworkMissing);
                 }
 
                 await ResolveIconAsync(game, batch, cancellationToken).ConfigureAwait(false);
@@ -456,9 +456,17 @@ namespace Codec.Services.Importing
                 batch.Log($"PIPELINE EXCEPTION {ex.GetType().Name}: {ex.Message}");
                 batch.Log(ex.StackTrace ?? string.Empty);
                 batch.Flush("✗ FAILED", $"exception: {ex.GetType().Name}: {ex.Message}");
-                return GameImportResult.Failed("Codec could not finish importing this game.");
+                return GameImportResult.Failed("Codec could not finish importing this game.", ClassifyFailure(ex));
             }
         }
+
+        /// <summary>The player-facing reason for an import that threw; the log keeps the exception.</summary>
+        internal static ImportIssueReason ClassifyFailure(Exception ex) => ex switch
+        {
+            System.Net.Http.HttpRequestException or TimeoutException or TaskCanceledException => ImportIssueReason.CouldNotCheckOnline,
+            IOException or UnauthorizedAccessException => ImportIssueReason.Unreadable,
+            _ => ImportIssueReason.Unexpected,
+        };
 
         // An icon is a nicety: a game without one is still added, and the backfill tries again.
         private Task ResolveIconAsync(Game game, ScanLogBatch batch, CancellationToken cancellationToken)
