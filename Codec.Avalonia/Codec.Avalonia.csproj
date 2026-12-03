@@ -4,6 +4,7 @@
     <TargetFramework>net9.0-windows10.0.19041.0</TargetFramework>
     <RootNamespace>Codec</RootNamespace>
     <AssemblyName>Codec</AssemblyName>
+    <Version>0.9.0</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <PlatformTarget>x64</PlatformTarget>

@@ -29,6 +29,8 @@
     <Color x:Key="CodecSinkColor">#38000000</Color>
     <Color x:Key="CodecHoverWashColor">#14F3EDC9</Color>
     <Color x:Key="CodecPressWashColor">#1FF3EDC9</Color>
+    <!-- A chosen row in a menu: the hover wash, a step stronger, so it reads as held rather than lit. -->
+    <Color x:Key="CodecSelectedWashColor">#1CF3EDC9</Color>
     <Color x:Key="CodecCaptionHoverColor">#17F3EDC9</Color>
     <Color x:Key="CodecPrimaryWashColor">#1AE76C2B</Color>
     <Color x:Key="CodecPrimaryLineColor">#52E76C2B</Color>
@@ -40,7 +42,6 @@
     <!-- A filled field draws a solid edge, since an alpha line over its own fill reads too faint. -->
     <Color x:Key="CodecFieldLineColor">#3E3830</Color>
     <Color x:Key="CodecFieldLineHoverColor">#5E5346</Color>
-    <Color x:Key="CodecNoticeColor">#F0141210</Color>
 
     <SolidColorBrush x:Key="CodecBackgroundBrush" Color="{StaticResource CodecBackgroundColor}" />
     <SolidColorBrush x:Key="CodecSurfaceBrush" Color="{StaticResource CodecSurfaceColor}" />
@@ -63,13 +64,13 @@
     <SolidColorBrush x:Key="CodecSinkBrush" Color="{StaticResource CodecSinkColor}" />
     <SolidColorBrush x:Key="CodecHoverWashBrush" Color="{StaticResource CodecHoverWashColor}" />
     <SolidColorBrush x:Key="CodecPressWashBrush" Color="{StaticResource CodecPressWashColor}" />
+    <SolidColorBrush x:Key="CodecSelectedWashBrush" Color="{StaticResource CodecSelectedWashColor}" />
     <SolidColorBrush x:Key="CodecCaptionHoverBrush" Color="{StaticResource CodecCaptionHoverColor}" />
     <SolidColorBrush x:Key="CodecPrimaryWashBrush" Color="{StaticResource CodecPrimaryWashColor}" />
     <SolidColorBrush x:Key="CodecPrimaryLineBrush" Color="{StaticResource CodecPrimaryLineColor}" />
     <SolidColorBrush x:Key="CodecPrimaryLineHoverBrush" Color="{StaticResource CodecPrimaryLineHoverColor}" />
     <SolidColorBrush x:Key="CodecPrimaryWashHoverBrush" Color="{StaticResource CodecPrimaryWashHoverColor}" />
     <SolidColorBrush x:Key="CodecPrimarySelectedBrush" Color="{StaticResource CodecPrimarySelectedColor}" />
-    <SolidColorBrush x:Key="CodecNoticeBrush" Color="{StaticResource CodecNoticeColor}" />
     <SolidColorBrush x:Key="CodecFieldLineBrush" Color="{StaticResource CodecFieldLineColor}" />
     <SolidColorBrush x:Key="CodecFieldLineHoverBrush" Color="{StaticResource CodecFieldLineHoverColor}" />
     <SolidColorBrush x:Key="CodecScrollThumbBrush" Color="#26F3EDC9" />
@@ -118,5 +119,15 @@
     <SolidColorBrush x:Key="CodecBorderBrush" Color="{StaticResource CodecLineColor}" />
     <!-- The rail's own depth: half the sink, which lands near #191715 over the canvas. -->
     <SolidColorBrush x:Key="CodecSidebarBrush" Color="#1C000000" />
+
+    <!--
+      Skeletons: the empty shape of something on its way. Warm alpha, so the same fill reads
+      on the rail's sink, the canvas and overlay surfaces; the on-art one sits over pictures.
+      Cover-shaped tiles keep CodecSurface as theirs.
+    -->
+    <Color x:Key="CodecSkeletonColor">#17F3EDC9</Color>
+    <Color x:Key="CodecSkeletonOnArtColor">#29F3EDC9</Color>
+    <SolidColorBrush x:Key="CodecSkeletonBrush" Color="{StaticResource CodecSkeletonColor}" />
+    <SolidColorBrush x:Key="CodecSkeletonOnArtBrush" Color="{StaticResource CodecSkeletonOnArtColor}" />
   </Styles.Resources>
 </Styles>

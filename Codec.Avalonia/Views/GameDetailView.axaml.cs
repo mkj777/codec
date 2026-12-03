@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Codec.Controls;
 using Codec.Media;
@@ -23,6 +24,11 @@ public sealed partial class GameDetailView : UserControl
     // they get; above the second there is nothing left to gain from more type.
     private const double MetricMinWidth = 520d;
     private const double MetricMaxWidth = 1180d;
+
+    // Game Settings is 300 px wide up to a 1200 px page and reaches 420 px at 1680 px.
+    private const double SettingsPanelMinWidth = 300d;
+    private const double SettingsPanelMaxWidth = 420d;
+    private const double SettingsPanelWidthFraction = 0.25;
 
     private MainViewModel? _viewModel;
 
@@ -93,6 +99,7 @@ public sealed partial class GameDetailView : UserControl
         PageRoot.Classes.Set("comfortable", !tight && !compact);
 
         // The settings panel follows the window rather than the facts.
+        SettingsPanel.Width = Math.Clamp(size.Width * SettingsPanelWidthFraction, SettingsPanelMinWidth, SettingsPanelMaxWidth);
         bool settingsTight = size.Width <= 1100 || size.Height <= 690;
         PageRoot.Classes.Set("settings-tight", settingsTight);
         PageRoot.Classes.Set("settings-compact", !settingsTight && (size.Width <= 1320 || size.Height <= 820));
@@ -127,11 +134,11 @@ public sealed partial class GameDetailView : UserControl
             return;
 
         double inset = Math.Clamp(width * 0.03, 20, 64);
-        double height = Math.Clamp(width * 0.18, 170, 320);
+        double height = Math.Clamp(width * 0.14, 140, 240);
 
         HeroLogoBox.Margin = new Thickness(inset, inset, 0, 0);
         HeroLogoBox.Height = height;
-        HeroLogoBox.MaxWidth = Math.Clamp(height * 2.2, 360, 640);
+        HeroLogoBox.MaxWidth = Math.Clamp(height * 2.2, 300, 520);
     }
 
     private static double Scale(double width, double min, double max)
@@ -257,8 +264,19 @@ public sealed partial class GameDetailView : UserControl
             await _viewModel.ChangeExecutableCommand.ExecuteAsync(null);
     }
 
+    /// <summary>
+    /// The confirmation hangs above its buttons and the panel scrolls, so with the buttons near
+    /// the top of the view it would open cut off. Once it is laid out it is scrolled into view.
+    /// </summary>
     private void ShowHideConfirmation_Click(object? sender, RoutedEventArgs e)
-        => Reveal.SetIsOpen(HideConfirmation, true);
+    {
+        Reveal.SetIsOpen(HideConfirmation, true);
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (Reveal.GetIsOpen(HideConfirmation))
+                HideConfirmation.BringIntoView();
+        }, DispatcherPriority.Loaded);
+    }
 
     private void CancelHideConfirmation_Click(object? sender, RoutedEventArgs e)
         => Reveal.SetIsOpen(HideConfirmation, false);

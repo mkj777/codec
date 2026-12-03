@@ -20,10 +20,7 @@ namespace Codec.ViewModels
         internal const string ScanFailedText = "Scan failed";
         internal const string GameAddFailedText = "Could not add that game";
 
-        private const int ImportNoticeDismissDelayMs = 4000;
-
         private bool _wasImportActive;
-        private int _scanResultVersion;
 
         /// <summary>The line the pill shows once a scan has ended.</summary>
         [ObservableProperty] private string _scanResultText = ScanCompleteText;
@@ -203,26 +200,12 @@ namespace Codec.ViewModels
             if (!isStopped && wasBackgroundStartupScan && snapshot.AddedCount <= 0)
                 return;
 
+            // How long the line stays is the notice's call: a stopped scan waits to be closed,
+            // anything else hides by itself.
             ScanCompleteAddedCount = snapshot.AddedCount;
             ScanResultText = text;
             IsScanCompleteVisible = true;
-
-            int version = ++_scanResultVersion;
-            // A stopped scan waits to be dismissed, as the coordinator's failure always asked
-            // (AutoHide: false). Everything else clears on its own.
-            if (!isStopped)
-                _ = DismissScanResultAsync(version);
-        }
-
-        private async Task DismissScanResultAsync(int version)
-        {
-            await Task.Delay(ImportNoticeDismissDelayMs).ConfigureAwait(false);
-            _uiDispatcher.Post(() =>
-            {
-                // A newer result owns the line now; this timer belonged to the old one.
-                if (version == _scanResultVersion)
-                    IsScanCompleteVisible = false;
-            });
+            RenewNotice(NoticeIds.ScanResult);
         }
 
         private void ImportCoordinator_NotificationRaised(object? sender, ImportNotification notification)
@@ -236,26 +219,20 @@ namespace Codec.ViewModels
                 {
                     case GameImportResultStatus.Duplicate:
                         IsGameAlreadyAddedToastVisible = true;
-                        _ = DismissGameAlreadyAddedToastAsync();
+                        RenewNotice(NoticeIds.GameAlreadyAdded);
                         break;
                     case GameImportResultStatus.Invalid:
                         IsGameNotAddedToastVisible = true;
-                        _ = DismissGameNotAddedToastAsync();
+                        RenewNotice(NoticeIds.GameNotAdded);
                         break;
                     default:
                         // Network, artwork or commit trouble: the file was fine, so do not
                         // say it is not a game.
                         IsGameAddFailedToastVisible = true;
-                        _ = DismissGameAddFailedToastAsync();
+                        RenewNotice(NoticeIds.GameAddFailed);
                         break;
                 }
             }), "Showing an import notice");
-        }
-
-        private async Task DismissGameAddFailedToastAsync()
-        {
-            await Task.Delay(ImportNoticeDismissDelayMs).ConfigureAwait(false);
-            _uiDispatcher.Post(() => IsGameAddFailedToastVisible = false);
         }
 
         /// <summary>

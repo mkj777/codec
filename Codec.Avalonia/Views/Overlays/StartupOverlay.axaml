@@ -49,7 +49,7 @@
 
     <Style Selector="Border.startup-tile">
       <Setter Property="Margin" Value="5" />
-      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusMedium}" />
       <Setter Property="ClipToBounds" Value="True" />
       <Setter Property="Opacity" Value="0" />
       <Setter Property="RenderTransform" Value="translateY(18px)" />
@@ -240,7 +240,6 @@
              Source="/Assets/iconHigh.png" />
       <TextBlock HorizontalAlignment="Center"
                  Text="CODEC"
-                 FontFamily="{StaticResource CodecDisplayFontFamily}"
                  FontSize="18"
                  FontWeight="700"
                  LetterSpacing="5.4"

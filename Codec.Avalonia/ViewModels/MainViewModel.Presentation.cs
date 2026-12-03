@@ -1,12 +1,15 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Codec.Models;
+using Codec.Infrastructure;
+using Codec.Notices;
 using Codec.Services.Importing;
+using System.Collections.ObjectModel;
 
 namespace Codec.ViewModels;
 
 /// <summary>
-/// Codec v2 presentation state: the library tabs, the single notice pill, the
+/// Codec v2 presentation state: the library tabs, the notices, the
 /// first-run scan screen, and the details disclosure. Nothing here reaches past
 /// the view layer.
 /// </summary>
@@ -22,7 +25,7 @@ public partial class MainViewModel
     [NotifyPropertyChangedFor(nameof(IsAllTabActive))]
     [NotifyPropertyChangedFor(nameof(IsInstalledTabActive))]
     [NotifyPropertyChangedFor(nameof(IsRecentTabActive))]
-    private int _libraryTab;
+    private int _libraryTab = 1; // Installed, every launch; the tab is not remembered.
 
     public bool IsAllTabActive => LibraryTab == 0;
     public bool IsInstalledTabActive => LibraryTab == 1;
@@ -65,9 +68,9 @@ public partial class MainViewModel
     // -----------------------------------------------------------------------------
 
     /// <summary>
-    /// True while any modal owns the screen. The notice pill stays visible over
-    /// them so background work still reports itself, but stops taking clicks:
-    /// its Restart action must not answer a question the user has not.
+    /// True while any modal owns the screen. The notices stay visible over
+    /// them so background work still reports itself, but stop taking clicks:
+    /// the Restart action must not answer a question the user has not.
     /// </summary>
     public bool IsAnyModalOpen =>
         IsSettingsVisible ||
@@ -199,163 +202,181 @@ public partial class MainViewModel
     [ObservableProperty] private bool _isActionResultVisible;
     [ObservableProperty] private string _actionResultTitle = string.Empty;
     [ObservableProperty] private string _actionResultDetail = string.Empty;
+    [ObservableProperty] private bool _isActionResultFailure;
 
     /// <summary>
     /// Reports the outcome of something the player asked for and that has nowhere else to
-    /// land. v2 has no dialogs, so the pill carries it: the title is the line, the detail is
-    /// the quieter second one beneath it.
+    /// land. v2 has no dialogs, so a notice carries it: the title is the line, the detail is
+    /// the quieter second one beneath it. A failure stays until it is closed; anything else
+    /// hides by itself like every finished notice.
     /// </summary>
-    internal void ShowActionResult(string title, string? detail)
+    internal void ShowActionResult(string title, string? detail, bool failed)
     {
         ActionResultTitle = title;
         ActionResultDetail = detail ?? string.Empty;
+        IsActionResultFailure = failed;
         IsActionResultVisible = true;
+        _noticeBoard.Renew(NoticeIds.ActionResult);
     }
 
     // -----------------------------------------------------------------------------
-    // Notice pill
+    // Notices
     // -----------------------------------------------------------------------------
-    // One line at a time. The most urgent state wins; the rest wait their turn.
+    // Every flag below is one notice. They stack in the bottom right corner, the most
+    // important few at a time; the rest wait their turn.
 
-    public bool IsNoticeVisible => NoticeText.Length > 0;
-
-    public string NoticeText
+    private static class NoticeIds
     {
-        get
-        {
-            if (IsUpdateErrorVisible)
-                return "Update failed";
-            if (IsUpdateBannerVisible)
-                return "Update ready";
-            if (IsUpdateDownloadingVisible)
-                return WithPercent("Downloading update", UpdateDownloadProgress);
-            if (IsUpdateCheckingVisible)
-                return "Checking for updates";
-            if (IsSteamSyncProgressVisible)
-                return IsSteamSyncProgressIndeterminate
-                    ? SteamSyncProgressTitle
-                    : WithPercent(SteamSyncProgressTitle, NoticeProgress);
-            if (IsImportStatusVisible)
-                return ImportStatusMessage;
-            if (IsScanProgressVisible)
-                return ScanProgressMessage;
-            if (IsResetErrorVisible)
-                return ResetErrorMessage;
-            if (IsLibraryUnreadableVisible)
-                return LibraryUnreadableText;
-            if (IsSteamSignInNeededVisible)
-                return SteamSignInNeededText;
-            if (IsLibraryRestoredVisible)
-                return LibraryRestoredText;
-            if (IsActionResultVisible)
-                return ActionResultTitle;
-            if (IsGameMissingToastVisible)
-                return "That file no longer exists";
-            if (IsGameNotAddedToastVisible)
-                return "That file is not a game";
-            if (IsGameAddFailedToastVisible)
-                return GameAddFailedText;
-            if (IsGameAlreadyAddedToastVisible)
-                return "Already in your library";
-            if (IsScanCompleteEffectiveVisible)
-                return ScanResultText;
-            if (IsUpdateNoUpdateVisible)
-                return "Codec is up to date";
-            if (IsUpdateDevModeVisible)
-                return "Dev mode";
-            if (IsAdminWarningVisible)
-                return AdminWarningTitle;
-
-            return string.Empty;
-        }
+        public const string Update = "update";
+        public const string SteamSync = "steam-sync";
+        public const string Import = "import";
+        public const string ScanProgress = "scan-progress";
+        public const string ResetError = "reset-error";
+        public const string LibraryUnreadable = "library-unreadable";
+        public const string SteamSignIn = "steam-sign-in";
+        public const string LibraryRestored = "library-restored";
+        public const string ActionResult = "action-result";
+        public const string GameMissing = "game-missing";
+        public const string GameNotAdded = "game-not-added";
+        public const string GameAddFailed = "game-add-failed";
+        public const string GameAlreadyAdded = "game-already-added";
+        public const string ScanResult = "scan-result";
+        public const string Admin = "admin";
     }
-
-    /// <summary>
-    /// The quieter second line, for the few notices that genuinely need one. The admin
-    /// warning is the standing case: the title alone says what Codec is, not what it means.
-    /// </summary>
-    public string NoticeDetail
-    {
-        get
-        {
-            // Only under its own title: a line that outranks it must not borrow its detail.
-            if (IsActionResultVisible && NoticeText == ActionResultTitle)
-                return ActionResultDetail;
-            if (IsAdminWarningVisible && NoticeText == AdminWarningTitle)
-                return "Some features may not work correctly.";
-
-            return string.Empty;
-        }
-    }
-
-    public bool HasNoticeDetail => NoticeDetail.Length > 0;
 
     private const string AdminWarningTitle = "Running as Administrator";
+    private const string AdminWarningDetail = "Some features may not work correctly.";
 
-    public bool IsNoticeBusy =>
-        IsUpdateCheckingVisible ||
-        IsUpdateDownloadingVisible ||
-        IsImportStatusVisible ||
-        IsScanProgressVisible ||
-        IsSteamSyncProgressVisible;
+    private NoticeBoard _noticeBoard = null!;
 
-    public bool IsNoticeProgressVisible => IsNoticeBusy;
+    /// <summary>The cards on screen, oldest first, including any still leaving.</summary>
+    public ObservableCollection<NoticeItem> Notices => _noticeBoard.Items;
 
-    public bool IsNoticeIndeterminate
+    /// <summary>
+    /// The active notices, most important first: the order the single pill used to pick its
+    /// one line by. The update states share one card, so checking, downloading and ready
+    /// follow each other in place instead of swapping cards.
+    /// </summary>
+    private List<NoticeSpec> BuildNotices()
     {
-        get
-        {
-            if (IsUpdateDownloadingVisible)
-                return false;
-            if (IsSteamSyncProgressVisible)
-                return IsSteamSyncProgressIndeterminate;
-            if (IsScanProgressVisible)
-                return ScanProgressIsIndeterminate;
+        var notices = new List<NoticeSpec>();
 
-            return true;
+        if (IsUpdateErrorVisible)
+            notices.Add(NoticeSpec.Standing(NoticeIds.Update, NoticeKind.Error, "Update failed"));
+        else if (IsUpdateBannerVisible)
+            notices.Add(NoticeSpec.Awaiting(NoticeIds.Update, NoticeKind.UpdateReady, "Update ready", "Restart"));
+        else if (IsUpdateDownloadingVisible)
+            notices.Add(NoticeSpec.Working(
+                NoticeIds.Update,
+                WithPercent("Downloading update", UpdateDownloadProgress),
+                UpdateDownloadProgress,
+                NoticeKind.Download));
+        else if (IsUpdateCheckingVisible)
+            notices.Add(NoticeSpec.Working(NoticeIds.Update, "Checking for updates"));
+
+        if (IsSteamSyncProgressVisible)
+        {
+            double? progress = IsSteamSyncProgressIndeterminate || SteamSyncProgressMaximum <= 0
+                ? null
+                : (double)SteamSyncProgressValue / SteamSyncProgressMaximum * 100d;
+            string text = IsSteamSyncProgressIndeterminate
+                ? SteamSyncProgressTitle
+                : WithPercent(SteamSyncProgressTitle, progress ?? 0d);
+            notices.Add(NoticeSpec.Working(NoticeIds.SteamSync, text, progress));
         }
+
+        if (IsImportStatusVisible)
+            notices.Add(NoticeSpec.Working(NoticeIds.Import, ImportStatusMessage));
+
+        if (IsScanProgressVisible)
+        {
+            double? progress = ScanProgressIsIndeterminate
+                ? null
+                : ScanProgressMaximum > ScanProgressMinimum
+                    ? (ScanProgressValue - ScanProgressMinimum) / (ScanProgressMaximum - ScanProgressMinimum) * 100d
+                    : 0d;
+            notices.Add(NoticeSpec.Working(NoticeIds.ScanProgress, ScanProgressMessage, progress));
+        }
+
+        if (IsResetErrorVisible)
+            notices.Add(NoticeSpec.Standing(NoticeIds.ResetError, NoticeKind.Error, ResetErrorMessage));
+        if (IsLibraryUnreadableVisible)
+            notices.Add(NoticeSpec.Standing(NoticeIds.LibraryUnreadable, NoticeKind.Error, LibraryUnreadableText));
+        if (IsSteamSignInNeededVisible)
+            notices.Add(NoticeSpec.Standing(NoticeIds.SteamSignIn, NoticeKind.Warning, SteamSignInNeededText));
+        if (IsLibraryRestoredVisible)
+            notices.Add(NoticeSpec.Standing(NoticeIds.LibraryRestored, NoticeKind.Info, LibraryRestoredText));
+
+        if (IsActionResultVisible)
+        {
+            notices.Add(IsActionResultFailure
+                ? NoticeSpec.Standing(NoticeIds.ActionResult, NoticeKind.Error, ActionResultTitle, ActionResultDetail)
+                : NoticeSpec.Result(NoticeIds.ActionResult, NoticeKind.Done, ActionResultTitle, ActionResultDetail));
+        }
+
+        // A manual add answers straight away, so these keep hiding by themselves as they did.
+        if (IsGameMissingToastVisible)
+            notices.Add(NoticeSpec.Result(NoticeIds.GameMissing, NoticeKind.Error, "That file no longer exists"));
+        if (IsGameNotAddedToastVisible)
+            notices.Add(NoticeSpec.Result(NoticeIds.GameNotAdded, NoticeKind.Error, "That file is not a game"));
+        if (IsGameAddFailedToastVisible)
+            notices.Add(NoticeSpec.Result(NoticeIds.GameAddFailed, NoticeKind.Error, GameAddFailedText));
+        if (IsGameAlreadyAddedToastVisible)
+            notices.Add(NoticeSpec.Result(NoticeIds.GameAlreadyAdded, NoticeKind.Done, "Already in your library"));
+
+        if (IsScanCompleteVisible)
+        {
+            // A stopped scan waits to be closed, as the coordinator's failure always asked
+            // (AutoHide: false). Everything else clears on its own.
+            notices.Add(ScanResultText switch
+            {
+                ScanFailedText => NoticeSpec.Standing(NoticeIds.ScanResult, NoticeKind.Error, ScanResultText),
+                ScanIncompleteText => NoticeSpec.Result(NoticeIds.ScanResult, NoticeKind.Warning, ScanResultText),
+                _ => NoticeSpec.Result(NoticeIds.ScanResult, NoticeKind.Done, ScanResultText),
+            });
+        }
+
+        if (IsUpdateNoUpdateVisible)
+            notices.Add(NoticeSpec.Result(NoticeIds.Update, NoticeKind.Done, "Codec is up to date"));
+        else if (IsUpdateDevModeVisible)
+            notices.Add(NoticeSpec.Result(NoticeIds.Update, NoticeKind.Info, "Dev mode"));
+
+        if (IsAdminWarningVisible)
+            notices.Add(NoticeSpec.Standing(NoticeIds.Admin, NoticeKind.Warning, AdminWarningTitle, AdminWarningDetail));
+
+        return notices;
     }
 
-    public double NoticeProgress
+    /// <summary>Clears the one flag behind a notice, and nothing else.</summary>
+    private void ClearNotice(string id)
     {
-        get
+        switch (id)
         {
-            if (IsUpdateDownloadingVisible)
-                return UpdateDownloadProgress;
-            if (IsSteamSyncProgressVisible && SteamSyncProgressMaximum > 0)
-                return (double)SteamSyncProgressValue / SteamSyncProgressMaximum * 100d;
-            if (IsScanProgressVisible && ScanProgressMaximum > ScanProgressMinimum)
-                return (ScanProgressValue - ScanProgressMinimum)
-                    / (ScanProgressMaximum - ScanProgressMinimum) * 100d;
-
-            return 0d;
+            case NoticeIds.Update:
+                // Checking, downloading and ready are never closed; the update service moves them on.
+                IsUpdateErrorVisible = false;
+                IsUpdateNoUpdateVisible = false;
+                IsUpdateDevModeVisible = false;
+                break;
+            case NoticeIds.ResetError: IsResetErrorVisible = false; break;
+            case NoticeIds.LibraryUnreadable: IsLibraryUnreadableVisible = false; break;
+            case NoticeIds.SteamSignIn: IsSteamSignInNeededVisible = false; break;
+            case NoticeIds.LibraryRestored: IsLibraryRestoredVisible = false; break;
+            case NoticeIds.ActionResult: IsActionResultVisible = false; break;
+            case NoticeIds.GameMissing: IsGameMissingToastVisible = false; break;
+            case NoticeIds.GameNotAdded: IsGameNotAddedToastVisible = false; break;
+            case NoticeIds.GameAddFailed: IsGameAddFailedToastVisible = false; break;
+            case NoticeIds.GameAlreadyAdded: IsGameAlreadyAddedToastVisible = false; break;
+            case NoticeIds.ScanResult: IsScanCompleteVisible = false; break;
+            case NoticeIds.Admin: IsAdminWarningVisible = false; break;
         }
     }
-
-    public bool HasNoticeAction => IsUpdateBannerVisible;
-
-    public string NoticeActionText => "Restart";
-
-    public bool IsNoticeDismissible =>
-        !IsNoticeBusy && !IsUpdateBannerVisible && NoticeText.Length > 0;
 
     [RelayCommand]
-    private void DismissNotice()
+    private void DismissNotice(NoticeItem? notice)
     {
-        IsAdminWarningVisible = false;
-        IsUpdateErrorVisible = false;
-        IsUpdateNoUpdateVisible = false;
-        IsUpdateDevModeVisible = false;
-        IsGameMissingToastVisible = false;
-        IsScanCompleteVisible = false;
-        IsGameNotAddedToastVisible = false;
-        IsGameAddFailedToastVisible = false;
-        IsGameAlreadyAddedToastVisible = false;
-        IsActionResultVisible = false;
-        IsLibraryRestoredVisible = false;
-        IsLibraryUnreadableVisible = false;
-        IsSteamSignInNeededVisible = false;
-        NotifyNoticeChanged();
+        if (notice is { IsDismissible: true })
+            _noticeBoard.Dismiss(notice.Id);
     }
 
     /// <summary>Appends a percentage without ever exposing a raw count.</summary>
@@ -363,9 +384,8 @@ public partial class MainViewModel
         => $"{activity}, {Math.Clamp(Math.Round(percent), 0, 100):0}%";
 
     /// <summary>
-    /// The pill is derived from a dozen independent flags, so it re-reads itself
-    /// whenever any of them moves. Notice properties are not in the trigger set,
-    /// which keeps the notification from feeding back into itself.
+    /// The notices are derived from a dozen independent flags, so they are rebuilt whenever
+    /// any of them moves.
     /// </summary>
     private static readonly HashSet<string> NoticeTriggers =
     [
@@ -398,6 +418,7 @@ public partial class MainViewModel
         nameof(IsActionResultVisible),
         nameof(ActionResultTitle),
         nameof(ActionResultDetail),
+        nameof(IsActionResultFailure),
         nameof(IsGameNotAddedToastVisible),
         nameof(IsGameAddFailedToastVisible),
         nameof(IsGameAlreadyAddedToastVisible),
@@ -419,30 +440,54 @@ public partial class MainViewModel
 
     private void InitializeNoticeTracking()
     {
+        _noticeBoard = new NoticeBoard(new DispatcherNoticeScheduler(_uiDispatcher), ClearNotice);
+
         PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == null)
                 return;
 
             if (NoticeTriggers.Contains(e.PropertyName))
-                NotifyNoticeChanged();
+                RefreshNotices();
 
             if (ModalTriggers.Contains(e.PropertyName))
                 OnPropertyChanged(nameof(IsAnyModalOpen));
         };
+
+        RefreshNotices();
     }
 
-    internal void NotifyNoticeChanged()
+    private void RefreshNotices() => _noticeBoard.Update(BuildNotices());
+
+    /// <summary>Restarts a finished notice's clock when the same thing happens again.</summary>
+    private void RenewNotice(string id) => _noticeBoard.Renew(id);
+
+    /// <summary>Runs the board's clocks on the UI thread, where the flags they clear live.</summary>
+    private sealed class DispatcherNoticeScheduler(IUiDispatcher dispatcher) : INoticeScheduler
     {
-        OnPropertyChanged(nameof(IsNoticeVisible));
-        OnPropertyChanged(nameof(NoticeText));
-        OnPropertyChanged(nameof(NoticeDetail));
-        OnPropertyChanged(nameof(HasNoticeDetail));
-        OnPropertyChanged(nameof(IsNoticeBusy));
-        OnPropertyChanged(nameof(IsNoticeProgressVisible));
-        OnPropertyChanged(nameof(IsNoticeIndeterminate));
-        OnPropertyChanged(nameof(NoticeProgress));
-        OnPropertyChanged(nameof(HasNoticeAction));
-        OnPropertyChanged(nameof(IsNoticeDismissible));
+        public IDisposable Schedule(TimeSpan delay, Action action)
+        {
+            var cancellation = new CancellationTokenSource();
+            _ = RunAsync(delay, action, cancellation.Token);
+            return cancellation;
+        }
+
+        private async Task RunAsync(TimeSpan delay, Action action, CancellationToken token)
+        {
+            try
+            {
+                await Task.Delay(delay, token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            dispatcher.Post(() =>
+            {
+                if (!token.IsCancellationRequested)
+                    action();
+            });
+        }
     }
 }

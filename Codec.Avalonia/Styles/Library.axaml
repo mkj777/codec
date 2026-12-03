@@ -1,5 +1,7 @@
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:Codec.Controls"
+        xmlns:media="using:Codec.Media">
   <Styles.Resources>
     <!--
       The rail row draws nothing itself. Every state lives on the button inside it, so the base
@@ -45,8 +47,12 @@
   <Style Selector="ListBox.rail-list">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
-    <!-- The bottom matches the list's edge fade, so the last row can come to rest above it. -->
-    <Setter Property="Padding" Value="9,8,9,40" />
+    <!--
+      The bottom matches the list's edge fade, so the last row can come to rest above it. The
+      right is the left less the scroll gutter, so the rows sit where they always did and the
+      bar runs along the rail's edge.
+    -->
+    <Setter Property="Padding" Value="9,8,3,40" />
   </Style>
   <Style Selector="ListBox.rail-list ListBoxItem">
     <Setter Property="Padding" Value="0" />
@@ -76,7 +82,7 @@
   <Style Selector="Button.rail-item">
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="Padding" Value="9,4" />
-    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusSmall}" />
     <Setter Property="HorizontalContentAlignment" Value="Left" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
@@ -112,7 +118,10 @@
     <Setter Property="Height" Value="16" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <!-- Stands in when a game has neither icon nor cover. Provisional look. -->
+  <!--
+    Stands in when a game has neither icon nor cover. Provisional look. Its 3 px corner sits
+    below the radius scale on purpose: on a 16 px square the small radius would read as a dot.
+  -->
   <Style Selector="Border.rail-icon-placeholder">
     <Setter Property="CornerRadius" Value="3" />
     <Setter Property="Background" Value="{DynamicResource CodecLineBrush}" />
@@ -121,7 +130,7 @@
   <!-- The selection bar slides in from the left rather than blinking on. -->
   <Style Selector="Border.rail-marker">
     <Setter Property="Width" Value="2" />
-    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusPill}" />
     <Setter Property="HorizontalAlignment" Value="Left" />
     <Setter Property="IsHitTestVisible" Value="False" />
     <Setter Property="Background" Value="{DynamicResource CodecPrimaryBrush}" />
@@ -170,10 +179,15 @@
     <Setter Property="Background" Value="{DynamicResource CodecPressWashBrush}" />
   </Style>
 
-  <!-- covers -->
+  <!--
+    covers
+
+    A Border that clips also clips its own shadow, and the shadow lies wholly outside the
+    rounded box. The card therefore casts its shadow from the outer border, which does not
+    clip, and the art is cut to the corners by the inner one.
+  -->
   <Style Selector="Border.cover">
-    <Setter Property="CornerRadius" Value="10" />
-    <Setter Property="ClipToBounds" Value="True" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusMedium}" />
     <Setter Property="Background" Value="{DynamicResource CodecSurfaceBrush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="BorderBrush" Value="Transparent" />
@@ -185,12 +199,18 @@
     </Setter>
   </Style>
 
+  <!-- Inside the cover's 1 px border, so its radius is one less. -->
+  <Style Selector="Border.cover-clip">
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusMediumInset}" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+
   <Style Selector="Button.cover-hitbox">
     <Setter Property="Padding" Value="0" />
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusMedium}" />
   </Style>
   <Style Selector="Button.cover-hitbox:pointerover">
     <Setter Property="Background" Value="Transparent" />
@@ -206,15 +226,19 @@
   <!--
     The shelf's scroller spans the content host and the repeater sits inset within it by its
     own margin (LibraryView.axaml). The presenter's clip therefore lies on the host edges,
-    where a hovered card's growth has room; the repeater itself does not clip. The bar is
-    lifted off the layout and held at the inset, out of the window's resize border, so its
-    hover growth cannot re-column the shelf.
+    where a hovered card's growth and its shadow have room; the repeater itself does not clip.
+
+    That is also why the presenter runs on under the scroll gutter here, where every other
+    viewer stops beside it: stopping short would cut the right column's hover shadow. The bar
+    behaves as everywhere else. Its gutter sits in the shelf's own right inset, 12 px in from
+    the window's edge and its resize border, and 14 px clear of the cards, which a hovered card
+    does not reach; it spans the rows' band, not the whole height.
   -->
   <Style Selector="ScrollViewer.shelf /template/ ScrollContentPresenter#PART_ContentPresenter">
     <Setter Property="Grid.ColumnSpan" Value="2" />
   </Style>
-  <Style Selector="ScrollViewer.shelf /template/ ScrollBar#PART_VerticalScrollBar">
-    <Setter Property="Margin" Value="0,14,24,46" />
+  <Style Selector="ScrollViewer.shelf /template/ Panel#PART_VerticalGutter">
+    <Setter Property="Margin" Value="0,14,12,46" />
   </Style>
 
   <!--
@@ -241,6 +265,10 @@
   <Style Selector="Grid.cover-card:pointerover Border.cover">
     <Setter Property="BoxShadow" Value="0 16 38 -6 #8C000000" />
   </Style>
+  <!-- A grey cover takes its colour back while the card is under the pointer. CodecImage eases it. -->
+  <Style Selector="Grid.cover-card:pointerover media|CodecImage">
+    <Setter Property="RevealColor" Value="True" />
+  </Style>
   <!--
     Pressing settles the card most of the way back down. The state has to come from
     Interaction.PressClass: the pointer events belong to the hitbox, the movement belongs to
@@ -255,7 +283,7 @@
     on hover while carrying a per-game brush set by ArtTint.
   -->
   <Style Selector="Border.cover-ring">
-    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusMedium}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="IsHitTestVisible" Value="False" />
     <Setter Property="Opacity" Value="0" />
@@ -273,63 +301,63 @@
     <Setter Property="Opacity" Value="1" />
   </Style>
 
-  <Style Selector="Button.favorite">
-    <Setter Property="Width" Value="32" />
-    <Setter Property="Height" Value="32" />
+  <!--
+    The favourite ribbon. The button only carries the command, the tooltip and focus, and
+    draws nothing itself: without a background it takes no pointer, and FavoriteRibbon
+    decides where the target is. Disabled while the save runs, it keeps its look.
+  -->
+  <Style Selector="Button.ribbon">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="Margin" Value="0,14,0,0" />
+    <Setter Property="Height" Value="28" />
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="Padding" Value="0" />
-    <Setter Property="CornerRadius" Value="16" />
-    <Setter Property="Background" Value="#B81C1A17" />
-    <Setter Property="BorderBrush" Value="#52D4A832" />
-    <Setter Property="Foreground" Value="{DynamicResource CodecAccentBrush}" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Background" Value="{x:Null}" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="Button.ribbon:pointerover, Button.ribbon:pressed">
+    <Setter Property="Background" Value="{x:Null}" />
+  </Style>
+  <Style Selector="Button.ribbon:disabled">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <Style Selector="controls|FavoriteRibbon">
+    <Setter Property="Fill" Value="{DynamicResource CodecAccentBrush}" />
+    <Setter Property="Scrim" Value="#B81C1A17" />
+    <Setter Property="Stroke" Value="{DynamicResource CodecAccentBrush}" />
+    <Setter Property="StrokeThickness" Value="1.25" />
+    <Setter Property="RenderTransformOrigin" Value="0%,50%" />
     <Setter Property="RenderTransform" Value="none" />
     <Setter Property="Transitions">
       <Transitions>
-        <BrushTransition Property="Background" Duration="0:0:0.15" />
-        <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
-        <BrushTransition Property="Foreground" Duration="0:0:0.15" />
+        <BrushTransition Property="Fill" Duration="0:0:0.15" />
+        <BrushTransition Property="Scrim" Duration="0:0:0.15" />
+        <BrushTransition Property="Stroke" Duration="0:0:0.15" />
         <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.15" />
       </Transitions>
     </Setter>
   </Style>
-  <Style Selector="Button.favorite:pointerover">
-    <Setter Property="Background" Value="#D91C1A17" />
-    <Setter Property="BorderBrush" Value="{DynamicResource CodecAccentBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource CodecAccentBrush}" />
+  <Style Selector="Button.ribbon:pointerover controls|FavoriteRibbon">
+    <Setter Property="Fill" Value="#E8BC46" />
+    <Setter Property="Scrim" Value="#D91C1A17" />
+    <Setter Property="Stroke" Value="#E8BC46" />
   </Style>
-  <Style Selector="Button.favorite:pressed">
-    <Setter Property="RenderTransform" Value="scale(0.94)" />
+  <Style Selector="Button.ribbon:pressed controls|FavoriteRibbon">
+    <Setter Property="RenderTransform" Value="scale(0.96)" />
   </Style>
-  <!-- A favorited game reads as marked, not merely as slightly less faded. -->
-  <Style Selector="Button.favorite.on">
-    <Setter Property="Background" Value="{DynamicResource CodecAccentBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource CodecAccentBrush}" />
-    <Setter Property="Foreground" Value="#221E19" />
-  </Style>
-  <Style Selector="Button.favorite.on:pointerover">
-    <Setter Property="Background" Value="#E8BC46" />
-    <Setter Property="BorderBrush" Value="#E8BC46" />
-    <Setter Property="Foreground" Value="#221E19" />
-  </Style>
-
-  <!-- restored from the WinUI covers: an uninstalled game says so on its own card -->
-  <Style Selector="Border.cover-flag">
-    <Setter Property="Background" Value="#E61C1A17" />
-    <Setter Property="BorderBrush" Value="#90D4A832" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="5" />
-    <Setter Property="Padding" Value="7,3" />
-  </Style>
-  <Style Selector="Border.cover-flag TextBlock">
-    <Setter Property="FontSize" Value="9" />
-    <Setter Property="FontWeight" Value="700" />
-    <Setter Property="LetterSpacing" Value="0.41" />
-    <Setter Property="Foreground" Value="{DynamicResource CodecAccentBrush}" />
+  <Style Selector="Button.ribbon:focus-visible controls|FavoriteRibbon">
+    <Setter Property="Stroke" Value="{DynamicResource CodecPrimaryBrush}" />
+    <Setter Property="StrokeThickness" Value="2" />
   </Style>
 
   <Style Selector="Border.cover-tag">
     <Setter Property="Background" Value="#D91C1A17" />
-    <Setter Property="CornerRadius" Value="6" />
-    <Setter Property="Padding" Value="7,3" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusSmall}" />
+    <Setter Property="Padding" Value="8,4" />
   </Style>
 </Styles>

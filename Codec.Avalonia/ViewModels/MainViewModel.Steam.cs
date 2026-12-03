@@ -35,8 +35,22 @@ public partial class MainViewModel
     [NotifyPropertyChangedFor(nameof(SteamSyncButtonText))]
     [NotifyPropertyChangedFor(nameof(AreSteamActionsEnabled))]
     private bool _isSteamSyncing;
-    [ObservableProperty] private bool _isSteamQrVisible;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSteamQrPanelOpen))]
+    private bool _isSteamQrVisible;
+
+    /// <summary>
+    /// A QR sign-in has started and its code has not arrived yet. Steam takes a few seconds to
+    /// hand one out; the panel opens on the click and holds a skeleton in the code's place.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSteamQrPanelOpen))]
+    private bool _isSteamQrPending;
+
     [ObservableProperty] private byte[]? _steamQrCodePng;
+
+    /// <summary>The QR panel is open from the moment Connect is pressed until sign-in ends.</summary>
+    public bool IsSteamQrPanelOpen => IsSteamQrPending || IsSteamQrVisible;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SteamStatusCaption))]
     [NotifyPropertyChangedFor(nameof(HasSteamStatusCaption))]
@@ -78,8 +92,13 @@ public partial class MainViewModel
     {
         _uiDispatcher.Post(() =>
         {
+            // A code posted just before the sign-in ended must not reopen the panel after it.
+            if (!IsSteamQrPending && !IsSteamQrVisible)
+                return;
+
             SteamQrCodePng = png;
             IsSteamQrVisible = true;
+            IsSteamQrPending = false;
         });
     }
 
@@ -106,6 +125,13 @@ public partial class MainViewModel
         SteamSyncProgressMessage = "Looking for new owned games";
         SteamSyncProgressValue = 0;
         SteamSyncProgressMaximum = 1;
+        if (useQr)
+        {
+            // A code from an earlier attempt is stale; the skeleton holds its place instead.
+            IsSteamQrVisible = false;
+            SteamQrCodePng = null;
+            IsSteamQrPending = true;
+        }
 
         PauseSilentImageUpdate();
         try
@@ -182,6 +208,10 @@ public partial class MainViewModel
         }
         finally
         {
+            // Success, cancel and failure all end the sign-in, and with it any wait for a code.
+            // The cancel path never hid a code that was already showing.
+            IsSteamQrPending = false;
+            IsSteamQrVisible = false;
             IsSteamSyncing = false;
             _steamLoginCts.Dispose();
             _steamLoginCts = null;
@@ -229,6 +259,7 @@ public partial class MainViewModel
             _appSettings.SteamAccountName = accountName;
             _appSettings.SteamId64 = steamId64;
             IsSteamQrVisible = false;
+            IsSteamQrPending = false;
             OnPropertyChanged(nameof(IsSteamConnected));
             OnPropertyChanged(nameof(SteamAccountDisplay));
             OnPropertyChanged(nameof(SteamStatusCaption));

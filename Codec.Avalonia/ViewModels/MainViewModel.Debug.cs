@@ -47,7 +47,7 @@ namespace Codec.ViewModels
             catch (Exception exception)
             {
                 Debug.WriteLine($"[Debug] dump failed: {exception}");
-                ShowActionResult("Debug dump failed", exception.Message);
+                ShowActionResult("Debug dump failed", exception.Message, failed: true);
             }
         });
 
@@ -65,12 +65,12 @@ namespace Codec.ViewModels
                 string name = steamName ?? _services.GameName.GetBestName(executablePath) ?? "Unknown";
                 string id = steamId.HasValue ? $"Steam id {steamId.Value}" : "no Steam id";
 
-                ShowActionResult("Check IDs", $"{name}: {id}");
+                ShowActionResult("Check IDs", $"{name}: {id}", failed: false);
             }
             catch (Exception exception)
             {
                 Debug.WriteLine($"[Debug] id lookup failed: {exception}");
-                ShowActionResult("Check IDs failed", exception.Message);
+                ShowActionResult("Check IDs failed", exception.Message, failed: true);
             }
         });
 
@@ -81,7 +81,8 @@ namespace Codec.ViewModels
             string? error = TryLaunchSteamSilent();
             ShowActionResult(
                 error == null ? "Steam started quietly" : "Steam did not start",
-                error);
+                error,
+                failed: error != null);
         }
     }
 }

@@ -3,7 +3,8 @@
              xmlns:controls="using:Codec.Controls"
              xmlns:converters="using:Codec.Converters"
              x:Class="Codec.Views.SettingsView"
-             x:CompileBindings="False">
+             x:CompileBindings="False"
+             ClipToBounds="False">
   <UserControl.Resources>
     <converters:PngBytesToBitmapConverter x:Key="PngConverter" />
     <converters:BooleanNegationConverter x:Key="NotConverter" />
@@ -14,18 +15,23 @@
     <Style Selector="Button.hidden-games:focus-visible">
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="BorderBrush" Value="{DynamicResource CodecPrimaryLineHoverBrush}" />
-      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusSmall}" />
     </Style>
   </UserControl.Styles>
 
   <!--
     One surface, rows inside it. No cards within cards. The host gives this view a fixed
     height and the surface hangs from its top, so a row that opens grows the surface downward
-    instead of re-centring it under the pointer.
+    instead of re-centring it under the pointer. The view does not clip, so the surface's
+    shadow can spread past the fixed box.
+
+    The scroller reaches 10 px into the right padding and pads its content by 4, so the rows
+    keep the surface's 24 px inset and line up with the close button, and the bar runs in the
+    padding beside them.
   -->
-  <Border Classes="overlay" Width="440" MaxHeight="560" Padding="22" VerticalAlignment="Top">
+  <Border Classes="overlay" Width="440" MaxHeight="560" Padding="24" VerticalAlignment="Top">
     <Grid RowDefinitions="Auto,*,Auto">
-      <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,18">
+      <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,16">
         <StackPanel Spacing="2">
           <TextBlock Classes="title" Text="Settings" />
           <TextBlock Classes="caption" Text="{Binding AppVersion}" />
@@ -33,8 +39,8 @@
         <Button Grid.Column="1" Classes="icon-quiet" Click="Close_Click" ToolTip.Tip="Close settings"><LucideIcon Kind="X" Size="16" StrokeWidth="1.75" /></Button>
       </Grid>
 
-      <ScrollViewer Grid.Row="1">
-        <StackPanel Spacing="22">
+      <ScrollViewer Grid.Row="1" Margin="0,0,-10,0" Padding="0,0,4,0">
+        <StackPanel Spacing="24">
           <StackPanel Spacing="0">
             <Border Classes="meta-row">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
@@ -102,14 +108,28 @@
                                  Maximum="{Binding SteamSyncProgressMaximum}" />
             </Grid>
 
+            <!--
+              Opens on Connect rather than when Steam hands over the code, a few seconds later.
+              The code's place is held by a skeleton meanwhile, and Cancel is there from the start.
+            -->
             <StackPanel Classes="reveal"
                         Width="260"
                         Spacing="12"
                         HorizontalAlignment="Left"
                         IsVisible="False"
-                        controls:Reveal.IsOpen="{Binding IsSteamQrVisible}">
+                        controls:Reveal.IsOpen="{Binding IsSteamQrPanelOpen}">
 
-              <Image Width="220" Height="220" Source="{Binding SteamQrCodePng, Converter={StaticResource PngConverter}}" />
+              <Grid Width="220" Height="220">
+                <Panel Classes="reveal-soft"
+                       IsVisible="False"
+                       controls:Reveal.IsOpen="{Binding IsSteamQrPending}">
+                  <Border Classes="skeleton breathing" CornerRadius="{DynamicResource CodecRadiusMedium}" />
+                </Panel>
+                <Image Classes="reveal-soft"
+                       IsVisible="False"
+                       controls:Reveal.IsOpen="{Binding IsSteamQrVisible}"
+                       Source="{Binding SteamQrCodePng, Converter={StaticResource PngConverter}}" />
+              </Grid>
               <TextBlock Classes="caption" HorizontalAlignment="Center" Text="Scan with the Steam mobile app." />
               <Button Classes="text-btn" HorizontalAlignment="Center" Content="Cancel" Command="{Binding CancelSteamSignInCommand}" />
             </StackPanel>
@@ -118,7 +138,7 @@
               <Border Classes="rule" />
               <TextBlock Classes="meta-value" Text="Disconnect Steam?" />
               <TextBlock Classes="caption" Text="Steam-owned games will be hidden until you connect again." TextWrapping="Wrap" />
-              <StackPanel Orientation="Horizontal" Spacing="14">
+              <StackPanel Orientation="Horizontal" Spacing="12">
                 <Button Classes="play" Click="ConfirmDisconnect_Click" Content="Disconnect" />
                 <Button Classes="text-btn" Click="HideDisconnect_Click" Content="Cancel" />
               </StackPanel>
@@ -136,7 +156,7 @@
               <Border Classes="rule" />
               <TextBlock Classes="meta-value" Text="Reset Codec?" />
               <TextBlock Classes="caption" Text="Library, artwork, settings, logs, and Steam sign-in will be removed." TextWrapping="Wrap" />
-              <StackPanel Orientation="Horizontal" Spacing="14">
+              <StackPanel Orientation="Horizontal" Spacing="12">
                 <Button Classes="play" Content="Reset" Command="{Binding ResetApplicationCommand}" IsEnabled="{Binding IsUiEnabled}" />
                 <Button Classes="text-btn" Click="HideReset_Click" Content="Cancel" />
               </StackPanel>
@@ -156,7 +176,7 @@
                       Classes.open="{Binding IsHiddenGamesExpanded}"
                       HorizontalAlignment="Stretch"
                       HorizontalContentAlignment="Stretch"
-                      Padding="0,11"
+                      Padding="0,12"
                       Command="{Binding ToggleHiddenGamesCommand}">
                 <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
                   <TextBlock Classes="meta-value" VerticalAlignment="Center" Text="Hidden and ignored" />
@@ -208,12 +228,12 @@
 
       <Button Grid.Row="2"
               Classes="text-btn"
-              Margin="0,22,0,0"
+              Margin="0,24,0,0"
               HorizontalAlignment="Left"
               Foreground="{DynamicResource CodecTextMutedBrush}"
               Command="{Binding OpenExternalLinkCommand}"
               CommandParameter="https://github.com/mkj777/codec">
-        <StackPanel Orientation="Horizontal" Spacing="7">
+        <StackPanel Orientation="Horizontal" Spacing="8">
           <TextBlock Text="GitHub" FontSize="13.5" />
           <LucideIcon Kind="ExternalLink" Size="13" StrokeWidth="1.75" />
         </StackPanel>

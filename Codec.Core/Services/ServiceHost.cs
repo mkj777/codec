@@ -40,13 +40,13 @@ namespace Codec.Services
         public UpdateService Updates { get; }
         public ScanConcurrencyOptions ScanConcurrency { get; }
         public ScanResourceLimiter ScanResources { get; }
-        public HeuristicInstallStateService HeuristicInstallState { get; }
+        public InstallStateService InstallState { get; }
 
         public ServiceHost()
         {
             ScanConcurrency = ScanConcurrencyOptions.CreateAdaptive();
             ScanResources = new ScanResourceLimiter(ScanConcurrency);
-            HeuristicInstallState = new HeuristicInstallStateService(ScanResources);
+            InstallState = new InstallStateService(ScanResources);
             Cache = new MetadataCache(ScanResources);
             LibraryStorage = new LibraryStorageService();
             AppSettings = new AppSettingsService();

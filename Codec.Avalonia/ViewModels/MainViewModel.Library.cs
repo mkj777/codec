@@ -324,42 +324,72 @@ namespace Codec.ViewModels
         /// </summary>
         private async Task BackfillGameIconsAsync(CancellationToken cancellationToken)
         {
-            await _importCoordinator.WaitForIdleAsync().ConfigureAwait(false);
+            int applied = 0;
+            try
+            {
+                await _importCoordinator.WaitForIdleAsync().ConfigureAwait(false);
 
-            var candidates = await RunOnUiThreadAsync(() => Games
-                .Where(game => !game.IsHidden)
-                .Select(game => game.CreateHydrationSnapshot())
-                .ToList()).ConfigureAwait(false);
+                var candidates = await RunOnUiThreadAsync(() => Games
+                    .Where(game => !game.IsHidden)
+                    .Select(game => game.CreateHydrationSnapshot())
+                    .ToList()).ConfigureAwait(false);
 
-            var updates = await _services.GameIcons.BackfillAsync(
-                candidates,
-                _services.ScanConcurrency.BackgroundWorkers,
-                WaitForSilentImageUpdateResumeAsync,
-                cancellationToken).ConfigureAwait(false);
-            if (updates.Count == 0)
+                // Each game takes its icon, or leaves the skeleton, the moment its own lookup
+                // ends rather than when the whole pass does.
+                await _services.GameIcons.BackfillAsync(
+                    candidates,
+                    _services.ScanConcurrency.BackgroundWorkers,
+                    WaitForSilentImageUpdateResumeAsync,
+                    cancellationToken,
+                    (gameId, path) => RunOnUiThreadAsync(() =>
+                    {
+                        if (ApplyIconLookup(gameId, path))
+                            applied++;
+                    })).ConfigureAwait(false);
+            }
+            finally
+            {
+                // A pass that ended early, or failed, leaves nobody waiting on it.
+                await RunOnUiThreadAsync(() =>
+                {
+                    foreach (Game game in Games)
+                        game.IsIconLookupPending = false;
+                }).ConfigureAwait(false);
+            }
+
+            if (applied == 0)
             {
                 return;
             }
 
-            List<Game> library = await RunOnUiThreadAsync(() =>
-            {
-                foreach (var update in updates)
-                {
-                    Game? game = Games.FirstOrDefault(item => item.Id == update.GameId);
-                    if (game == null)
-                        continue;
-
-                    string? previousPath = game.LibraryIconCache;
-                    game.LibraryIconCache = update.Path;
-                    // A file that came back under the path the game already had changes no value.
-                    if (string.Equals(previousPath, update.Path, StringComparison.OrdinalIgnoreCase))
-                        game.NotifyLibraryIconChanged();
-                }
-
-                return Games.ToList();
-            }).ConfigureAwait(false);
-
+            List<Game> library = await RunOnUiThreadAsync(() => Games.ToList()).ConfigureAwait(false);
             await _services.LibraryStorage.SaveAsync(library).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Ends one game's icon lookup on the bound game: takes the icon when one was found and
+        /// clears the waiting state either way. Says whether the library changed.
+        /// </summary>
+        private bool ApplyIconLookup(Guid gameId, string? path)
+        {
+            Game? game = Games.FirstOrDefault(item => item.Id == gameId);
+            if (game == null)
+                return false;
+
+            bool changed = false;
+            if (path != null)
+            {
+                string? previousPath = game.LibraryIconCache;
+                game.LibraryIconCache = path;
+                // A file that came back under the path the game already had changes no value.
+                if (string.Equals(previousPath, path, StringComparison.OrdinalIgnoreCase))
+                    game.NotifyLibraryIconChanged();
+                changed = true;
+            }
+
+            // After the icon, so the row goes from skeleton straight to the icon, never via the cover.
+            game.IsIconLookupPending = false;
+            return changed;
         }
 
         // ---------------------------------------------------------------------------------

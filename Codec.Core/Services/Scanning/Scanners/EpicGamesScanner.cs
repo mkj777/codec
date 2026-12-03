@@ -11,6 +11,15 @@ using System.Threading.Tasks;
 
 namespace Codec.Services.Scanning.Scanners
 {
+    /// <summary>Where Epic installed one app, and whether that folder still holds files.</summary>
+    public sealed record EpicInstall(string InstallLocation, bool IsPopulated);
+
+    /// <summary>
+    /// Epic's installed apps by app name. A manifest that could not be read leaves its app
+    /// unknown, so its absence from the list is no proof of an uninstall.
+    /// </summary>
+    public sealed record EpicInstalls(IReadOnlyDictionary<string, EpicInstall> ByAppName, bool HasUnreadableManifests);
+
     /// <summary>
     /// Epic Games launcher integration - JSON manifest parsing.
     /// </summary>
@@ -150,6 +159,60 @@ namespace Codec.Services.Scanning.Scanners
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// The games Epic has installed on this machine, read from its manifests the way a scan
+        /// reads them. Null when there is no manifest folder to read.
+        /// </summary>
+        public static Task<EpicInstalls?> ReadInstallsAsync(CancellationToken cancellationToken = default)
+            => ReadInstallsAsync(DiscoverManifestsPath(), cancellationToken);
+
+        internal static async Task<EpicInstalls?> ReadInstallsAsync(string? manifestsPath, CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(manifestsPath) || !Directory.Exists(manifestsPath))
+            {
+                return null;
+            }
+
+            string[] manifestFiles;
+            try
+            {
+                manifestFiles = Directory.GetFiles(manifestsPath, "*.item");
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[EpicGamesScanner] Manifest folder unreadable: {ex.Message}");
+                return null;
+            }
+
+            var installs = new Dictionary<string, EpicInstall>(StringComparer.OrdinalIgnoreCase);
+            bool hasUnreadableManifests = false;
+            foreach (string manifestFile in manifestFiles)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    EpicManifestInfo? manifest = await ReadManifestAsync(manifestFile, cancellationToken).ConfigureAwait(false);
+                    if (manifest == null ||
+                        !manifest.IsApplication ||
+                        string.IsNullOrWhiteSpace(manifest.AppName) ||
+                        string.IsNullOrWhiteSpace(manifest.InstallLocation))
+                    {
+                        continue;
+                    }
+
+                    string installPath = NormalizePath(manifest.InstallLocation);
+                    installs[manifest.AppName.Trim()] = new EpicInstall(installPath, IsInstallFolderPopulated(installPath));
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+                {
+                    Debug.WriteLine($"[EpicGamesScanner] Reading {Path.GetFileName(manifestFile)} failed: {ex.Message}");
+                    hasUnreadableManifests = true;
+                }
+            }
+
+            return new EpicInstalls(installs, hasUnreadableManifests);
         }
 
         private static async Task<EpicManifestInfo?> ReadManifestAsync(string manifestFile, CancellationToken cancellationToken)

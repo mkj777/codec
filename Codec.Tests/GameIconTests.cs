@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using Codec.Models;
 using Codec.Services.Fetching;
+using Codec.Services.Importing;
 using Codec.Services.Storage;
 using SteamKit2;
 using Xunit;
@@ -314,6 +315,183 @@ namespace Codec.Tests
 
             Assert.Empty(updates);
             Assert.Empty(_requests);
+        }
+
+        // ---------------------------------------------------------------- pending lookups
+
+        [Fact]
+        public void MarkPending_TakesExactlyTheVisibleGamesWithoutAnIconFile()
+        {
+            Game missing = SteamGame();
+            Game gone = SteamGame(Path.Combine(_root, "gone.ico"));
+            Game present = SteamGame(WriteIcon("present.ico"));
+            Game hidden = SteamGame();
+            hidden.IsHidden = true;
+
+            int marked = GameIconService.MarkPendingLookups([missing, gone, present, hidden]);
+
+            Assert.Equal(2, marked);
+            Assert.True(missing.IsIconLookupPending);
+            Assert.True(gone.IsIconLookupPending);
+            Assert.False(present.IsIconLookupPending);
+            Assert.False(hidden.IsIconLookupPending);
+        }
+
+        [Fact]
+        public void PendingLookup_ShowsTheSkeleton_NotTheCover_UntilItEnds()
+        {
+            Directory.CreateDirectory(_root);
+            string cover = Path.Combine(_root, "cover.jpg");
+            File.WriteAllBytes(cover, [1]);
+            var game = new Game { Name = "Terraria", LibraryCapsuleCache = cover, IsIconLookupPending = true };
+
+            Assert.True(game.ShowsRailIconSkeleton);
+            Assert.Null(game.RailIconCover);
+            Assert.False(game.ShowsRailIconPlaceholder);
+
+            game.IsIconLookupPending = false;
+
+            Assert.False(game.ShowsRailIconSkeleton);
+            Assert.NotNull(game.RailIconCover);
+        }
+
+        [Fact]
+        public void PendingLookup_NeverHidesAnIconThatIsThere()
+        {
+            var game = SteamGame(WriteIcon("present.ico"));
+            game.IsIconLookupPending = true;
+
+            Assert.False(game.ShowsRailIconSkeleton);
+            Assert.Null(game.RailIconCover);
+        }
+
+        [Fact]
+        public void PendingLookup_IsNotSaved()
+        {
+            var game = new Game { Name = "Terraria", IsIconLookupPending = true };
+
+            string json = JsonSerializer.Serialize(game);
+
+            Assert.DoesNotContain("IconLookupPending", json);
+        }
+
+        [Fact]
+        public async Task Backfill_ReportsTheEndOfEveryVisibleGamesLookup_WhateverItsOutcome()
+        {
+            var service = CreateService(Steam(ClientIconHash, null), _ => Image());
+            Game found = SteamGame();
+            Game alreadyHasOne = SteamGame(WriteIcon($"steam_105600_clienticon_{ClientIconHash[..12]}_x.ico"));
+            Game hidden = SteamGame();
+            hidden.IsHidden = true;
+            var ended = new ConcurrentDictionary<Guid, string?>();
+
+            await service.BackfillAsync(
+                [found, alreadyHasOne, hidden],
+                2,
+                cancellationToken: Ct,
+                lookupEnded: (id, path) =>
+                {
+                    ended[id] = path;
+                    return Task.CompletedTask;
+                });
+
+            Assert.Equal(2, ended.Count);
+            Assert.NotNull(ended[found.Id]);
+            Assert.Null(ended[alreadyHasOne.Id]);
+            Assert.False(ended.ContainsKey(hidden.Id));
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task Backfill_ReportsAFailedOrEmptyLookup_WithoutAPath(bool lookupFails)
+        {
+            var steam = lookupFails ? new FakeSteam { LookupFailed = true } : new FakeSteam();
+            var service = CreateService(steam, _ => Status(HttpStatusCode.NotFound));
+            Game game = SteamGame();
+            var ended = new ConcurrentDictionary<Guid, string?>();
+
+            var updates = await service.BackfillAsync(
+                [game],
+                1,
+                cancellationToken: Ct,
+                lookupEnded: (id, path) =>
+                {
+                    ended[id] = path;
+                    return Task.CompletedTask;
+                });
+
+            Assert.Empty(updates);
+            Assert.True(ended.ContainsKey(game.Id));
+            Assert.Null(ended[game.Id]);
+        }
+
+        [Fact]
+        public async Task PipelineIconStep_IsPendingOnlyWhileTheLookupRuns()
+        {
+            var game = new Game { Name = "Terraria" };
+            bool pendingDuringLookup = false;
+
+            await GameImportPipeline.ResolveIconAsync(
+                game,
+                (g, _) =>
+                {
+                    pendingDuringLookup = g.IsIconLookupPending;
+                    return Task.FromResult(GameIconService.IconResult.Found(@"C:\icons\terraria.ico"));
+                },
+                _ => { },
+                Ct);
+
+            Assert.True(pendingDuringLookup);
+            Assert.False(game.IsIconLookupPending);
+            Assert.Equal(@"C:\icons\terraria.ico", game.LibraryIconCache);
+        }
+
+        [Fact]
+        public async Task PipelineIconStep_ClearsPending_WhenNothingIsFound()
+        {
+            var game = new Game { Name = "Terraria" };
+
+            await GameImportPipeline.ResolveIconAsync(
+                game,
+                (_, _) => Task.FromResult(GameIconService.IconResult.NotAvailable),
+                _ => { },
+                Ct);
+
+            Assert.False(game.IsIconLookupPending);
+            Assert.Null(game.LibraryIconCache);
+        }
+
+        [Fact]
+        public async Task PipelineIconStep_ClearsPending_WhenTheLookupThrows()
+        {
+            var game = new Game { Name = "Terraria" };
+            var log = new List<string>();
+
+            await GameImportPipeline.ResolveIconAsync(
+                game,
+                (_, _) => throw new InvalidOperationException("down"),
+                log.Add,
+                Ct);
+
+            Assert.False(game.IsIconLookupPending);
+            Assert.Single(log);
+        }
+
+        [Fact]
+        public async Task PipelineIconStep_ClearsPending_WhenCancelled()
+        {
+            var game = new Game { Name = "Terraria" };
+            using var cancellation = new CancellationTokenSource();
+            cancellation.Cancel();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => GameImportPipeline.ResolveIconAsync(
+                game,
+                (_, ct) => Task.FromCanceled<GameIconService.IconResult>(ct),
+                _ => { },
+                cancellation.Token));
+
+            Assert.False(game.IsIconLookupPending);
         }
 
         // ---------------------------------------------------------------- exe icons

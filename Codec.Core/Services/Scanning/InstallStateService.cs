@@ -1,0 +1,312 @@
+using Codec.Models;
+using Codec.Services.Scanning.Scanners;
+using Codec.Services.Storage;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Codec.Services.Scanning
+{
+    /// <summary>
+    /// What the local check found wrong about one stored game. A null size, location or
+    /// executable stays as it is.
+    /// </summary>
+    public sealed record InstallStateUpdate(
+        Guid GameId,
+        bool IsInstalled,
+        long? FolderSize,
+        string? FolderLocation,
+        string? Executable)
+    {
+        public void ApplyTo(Game game)
+        {
+            game.IsInstalled = IsInstalled;
+            if (FolderSize.HasValue)
+                game.FolderSize = FolderSize.Value;
+            if (FolderLocation != null)
+                game.FolderLocation = FolderLocation;
+            // A player-chosen executable outranks wherever the install moved to.
+            if (Executable != null && !game.UseExecutableOverride)
+                game.Executable = Executable;
+        }
+    }
+
+    /// <summary>What the disk says about one game. A null location means it is where it was stored.</summary>
+    internal readonly record struct InstallState(bool IsInstalled, long? InstalledSize = null, string? FolderLocation = null);
+
+    /// <summary>
+    /// Checks the installed state of every game against the disk, using what each launcher's
+    /// scanner reads: Steam manifests across all libraries, Epic manifests, and the folder or
+    /// executable for Riot, heuristic and manually added games. No sign-in is needed.
+    /// </summary>
+    /// <remarks>
+    /// A drive or Steam library that cannot be reached is not an uninstall: a game whose install
+    /// could only live there keeps the state it has until the location can be read again.
+    /// </remarks>
+    public sealed class InstallStateService
+    {
+        private const long MaximumUninstallRemainderBytes = 500L * 1024L * 1024L;
+        private readonly ScanResourceLimiter _resourceLimiter;
+        private readonly Func<CancellationToken, Task<IReadOnlyList<SteamLibraryInstalls>?>> _readSteamLibraries;
+        private readonly Func<CancellationToken, Task<EpicInstalls?>> _readEpicInstalls;
+
+        public InstallStateService(ScanResourceLimiter resourceLimiter)
+            : this(
+                resourceLimiter,
+                ct => new SteamScanner().ReadLibraryInstallsAsync(ct),
+                ct => EpicGamesScanner.ReadInstallsAsync(ct))
+        {
+        }
+
+        internal InstallStateService(ScanResourceLimiter resourceLimiter, string steamLibraryListPath, string epicManifestsPath)
+            : this(
+                resourceLimiter,
+                ct => new SteamScanner(steamLibraryListPath).ReadLibraryInstallsAsync(ct),
+                ct => EpicGamesScanner.ReadInstallsAsync(epicManifestsPath, ct))
+        {
+        }
+
+        internal InstallStateService(
+            ScanResourceLimiter resourceLimiter,
+            Func<CancellationToken, Task<IReadOnlyList<SteamLibraryInstalls>?>> readSteamLibraries,
+            Func<CancellationToken, Task<EpicInstalls?>> readEpicInstalls)
+        {
+            _resourceLimiter = resourceLimiter;
+            _readSteamLibraries = readSteamLibraries;
+            _readEpicInstalls = readEpicInstalls;
+        }
+
+        /// <summary>
+        /// Returns an update for each game whose stored state no longer matches the disk, and
+        /// nothing for the rest. <paramref name="games"/> must be detached copies: this runs off
+        /// the UI thread and only reads them. Hidden games are left out.
+        /// </summary>
+        public async Task<IReadOnlyList<InstallStateUpdate>> CheckAsync(IReadOnlyList<Game> games, CancellationToken cancellationToken = default)
+        {
+            List<Game> visible = games.Where(game => !game.IsHidden).ToList();
+            IReadOnlyList<SteamLibraryInstalls>? steamLibraries = visible.Any(game => game.IsSteamLaunchTarget)
+                ? await _readSteamLibraries(cancellationToken).ConfigureAwait(false)
+                : null;
+            EpicInstalls? epicInstalls = visible.Any(game => game.IsEpicLaunchTarget)
+                ? await _readEpicInstalls(cancellationToken).ConfigureAwait(false)
+                : null;
+
+            var updates = new List<InstallStateUpdate>();
+            foreach (Game game in visible)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                InstallState? state;
+                if (game.IsSteamLaunchTarget)
+                    state = EvaluateSteam(game, steamLibraries);
+                else if (game.IsEpicLaunchTarget)
+                    state = EvaluateEpic(game, epicInstalls);
+                else if (game.IsHeuristicScan)
+                    state = await EvaluateHeuristicAsync(game, cancellationToken).ConfigureAwait(false);
+                else
+                    state = EvaluateByPath(game);
+
+                InstallStateUpdate? update = state.HasValue ? CreateUpdate(game, state.Value) : null;
+                if (update != null)
+                    updates.Add(update);
+            }
+
+            return updates;
+        }
+
+        /// <summary>
+        /// A Steam game is installed when a reachable library has its manifest and a populated
+        /// install folder, the same test a scan applies. Null when the answer is not known: no
+        /// Steam library list, or the game could be in a library that cannot be read right now.
+        /// </summary>
+        internal static InstallState? EvaluateSteam(Game game, IReadOnlyList<SteamLibraryInstalls>? libraries)
+        {
+            if (libraries == null || !game.SteamID.HasValue)
+                return null;
+
+            int appId = game.SteamID.Value;
+            string? foundElsewhere = null;
+            foreach (SteamLibraryInstalls library in libraries)
+            {
+                if (!library.IsReachable || !library.InstalledFolders.TryGetValue(appId, out string? folder))
+                    continue;
+                if (PathsEqual(folder, game.FolderLocation))
+                    return new InstallState(true);
+                foundElsewhere ??= folder;
+            }
+
+            if (foundElsewhere != null)
+                return new InstallState(true, FolderLocation: foundElsewhere);
+
+            foreach (SteamLibraryInstalls library in libraries)
+            {
+                if (!library.IsReachable &&
+                    (library.ListedAppIds.Contains(appId) || IsUnder(game.FolderLocation, library.LibraryPath)))
+                {
+                    return null;
+                }
+            }
+
+            return IsDriveReachable(game.FolderLocation) ? new InstallState(false) : null;
+        }
+
+        private static InstallState? EvaluateEpic(Game game, EpicInstalls? installs)
+        {
+            if (installs == null)
+                return null;
+
+            if (installs.ByAppName.TryGetValue(game.EpicAppId!.Trim(), out EpicInstall? install))
+            {
+                if (install.IsPopulated)
+                {
+                    return PathsEqual(install.InstallLocation, game.FolderLocation)
+                        ? new InstallState(true)
+                        : new InstallState(true, FolderLocation: install.InstallLocation);
+                }
+
+                return IsDriveReachable(install.InstallLocation) ? new InstallState(false) : null;
+            }
+
+            // Epic removes the manifest on uninstall, but an unreadable one may be this game's.
+            return installs.HasUnreadableManifests ? null : new InstallState(false);
+        }
+
+        private async Task<InstallState?> EvaluateHeuristicAsync(Game game, CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(game.FolderLocation))
+                return new InstallState(false);
+
+            if (!Directory.Exists(game.FolderLocation))
+                return IsDriveReachable(game.FolderLocation) ? new InstallState(false) : null;
+
+            FolderSizeResult result = await _resourceLimiter.RunFolderSizeAsync(
+                ct => FolderSizeService.TryCalculateAsync(game.FolderLocation, ct), cancellationToken).ConfigureAwait(false);
+            if (!result.Success)
+                return null;
+
+            bool isDrasticallyReduced = game.FolderSize > 0 &&
+                result.Size <= MaximumUninstallRemainderBytes &&
+                result.Size <= game.FolderSize / 10;
+            bool isInstalled = result.Size > 0 && !isDrasticallyReduced;
+            return new InstallState(isInstalled, isInstalled ? result.Size : null);
+        }
+
+        /// <summary>
+        /// Riot games live in their folder under Riot Games; manually added games are their
+        /// executable, or their folder when there is none.
+        /// </summary>
+        private static InstallState? EvaluateByPath(Game game)
+        {
+            bool checksExecutable = !game.IsRiotLaunchTarget && !string.IsNullOrWhiteSpace(game.Executable);
+            string? target = checksExecutable ? game.Executable : game.FolderLocation;
+            if (string.IsNullOrWhiteSpace(target) || !IsDriveReachable(target))
+                return null;
+
+            bool isInstalled;
+            try
+            {
+                isInstalled = checksExecutable
+                    ? File.Exists(target)
+                    : SteamScanner.IsInstallFolderPopulated(target);
+            }
+            catch
+            {
+                return null;
+            }
+
+            return new InstallState(isInstalled);
+        }
+
+        private static InstallStateUpdate? CreateUpdate(Game game, InstallState state)
+        {
+            string? movedTo = state.FolderLocation != null && !PathsEqual(state.FolderLocation, game.FolderLocation)
+                ? state.FolderLocation
+                : null;
+            string? executable = movedTo != null ? RebaseExecutable(game, movedTo) : null;
+            long? folderSize = state.InstalledSize.HasValue && state.InstalledSize.Value != game.FolderSize
+                ? state.InstalledSize
+                : null;
+
+            if (game.IsInstalled == state.IsInstalled && movedTo == null && folderSize == null)
+                return null;
+
+            return new InstallStateUpdate(game.Id, state.IsInstalled, folderSize, movedTo, executable);
+        }
+
+        /// <summary>The stored executable at the same place inside the moved install, when it is there.</summary>
+        private static string? RebaseExecutable(Game game, string movedTo)
+        {
+            if (game.UseExecutableOverride ||
+                string.IsNullOrWhiteSpace(game.Executable) ||
+                string.IsNullOrWhiteSpace(game.FolderLocation))
+            {
+                return null;
+            }
+
+            try
+            {
+                string relative = Path.GetRelativePath(game.FolderLocation, game.Executable);
+                if (Path.IsPathRooted(relative) || relative.StartsWith("..", StringComparison.Ordinal))
+                    return null;
+
+                string moved = Path.Combine(movedTo, relative);
+                return File.Exists(moved) ? moved : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// False only when the drive or share the path is on is not there. A path with no
+        /// readable root gives no evidence of a missing drive.
+        /// </summary>
+        private static bool IsDriveReachable(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return true;
+
+            try
+            {
+                string? root = Path.GetPathRoot(Path.GetFullPath(path));
+                return string.IsNullOrEmpty(root) || Directory.Exists(root);
+            }
+            catch
+            {
+                return true;
+            }
+        }
+
+        private static bool IsUnder(string? path, string folder)
+        {
+            string? normalizedPath = Normalize(path);
+            string? normalizedFolder = Normalize(folder);
+            return normalizedPath != null && normalizedFolder != null &&
+                normalizedPath.StartsWith(normalizedFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool PathsEqual(string? left, string? right)
+        {
+            string? normalizedLeft = Normalize(left);
+            return normalizedLeft != null && string.Equals(normalizedLeft, Normalize(right), StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string? Normalize(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return null;
+
+            try
+            {
+                return Path.GetFullPath(path.Trim()).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            }
+            catch
+            {
+                return path.Trim().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            }
+        }
+    }
+}

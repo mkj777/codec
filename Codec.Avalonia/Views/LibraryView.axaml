@@ -36,7 +36,7 @@
       <!-- a single source needs no chips, so the row is absent entirely -->
       <StackPanel Grid.Column="1"
                   Orientation="Horizontal"
-                  Spacing="7"
+                  Spacing="8"
                   VerticalAlignment="Center"
                   IsVisible="{Binding HasMultipleImportSources}">
         <Button Classes="ghost"
@@ -45,7 +45,7 @@
         <ItemsControl ItemsSource="{Binding AvailableImportSources}">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>
-              <StackPanel Orientation="Horizontal" Spacing="7" />
+              <StackPanel Orientation="Horizontal" Spacing="8" />
             </ItemsPanelTemplate>
           </ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
@@ -67,10 +67,14 @@
              Placement="BottomEdgeAlignedLeft"
              VerticalOffset="6"
              IsLightDismissEnabled="True"
+             ShouldUseOverlayLayer="True"
              IsOpen="{Binding #SortToggle.IsChecked, Mode=TwoWay}">
         <!--
-          The popup itself opens and closes at once; the surface in it fades in. Fade only: a
-          rise would be cut off at the popup's own edge.
+          The popup itself opens and closes at once; the surface in it fades in.
+
+          It opens on the window's overlay layer rather than in a window of its own. A popup
+          window is exactly the size of the menu and cut its shadow off at the menu's edge; on
+          the overlay layer nothing clips the surface (Controls.axaml, OverlayPopupHost).
         -->
         <Border Classes="dropdown-popup reveal-soft"
 
@@ -128,12 +132,21 @@
           <ItemsRepeater.ItemTemplate>
             <DataTemplate>
               <Grid Classes="cover-card"
-                    controls:Interaction.PressClass="True"
-                    Opacity="{Binding LibraryCardOpacity}">
+                    controls:Interaction.PressClass="True">
+                <!--
+                  The cover's own tile is its skeleton, static like everything in a list, and the
+                  art fades in over it. A recycled card drops the last game's cover the moment it
+                  is handed a new game, rather than showing it until the new one has decoded.
+                  A game that is not installed shows its cover grey, and hover gives the colour back.
+                -->
                 <Border Classes="cover">
-                  <media:CodecImage Source="{Binding LibraryCapsule}"
-                                    Stretch="UniformToFill"
-                                    LetterboxWideArt="True" />
+                  <Border Classes="cover-clip">
+                    <media:CodecImage Source="{Binding LibraryCapsule}"
+                                      Stretch="UniformToFill"
+                                      LetterboxWideArt="True"
+                                      ClearOnRebind="True"
+                                      Grayscale="{Binding IsNotInstalled}" />
+                  </Border>
                 </Border>
 
                 <!-- hover ring and glow, lit by the cover's own colour -->
@@ -144,30 +157,22 @@
                         Command="{Binding DataContext.SelectGameCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                         CommandParameter="{Binding}" />
 
-                <Button Classes="favorite"
-                        Classes.on="{Binding IsFavorite}"
-                        HorizontalAlignment="Right"
-                        VerticalAlignment="Top"
-                        Margin="8"
-                        Opacity="{Binding FavoriteOpacity}"
+                <!--
+                  The strip spans the card, but only the ribbon in it takes the pointer, so the
+                  rest of the strip still opens the game. It sits below the cover's rounded
+                  corner, so it leaves the straight edge.
+                -->
+                <Button Classes="ribbon"
                         ToolTip.Tip="{Binding FavoriteToolTip}"
                         Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                         CommandParameter="{Binding}">
-                  <LucideIcon Kind="Star" Size="14" StrokeWidth="1.75" />
+                  <controls:FavoriteRibbon IsOn="{Binding IsFavorite}" />
                 </Button>
-
-                <Border Classes="cover-flag"
-                        HorizontalAlignment="Left"
-                        VerticalAlignment="Top"
-                        Margin="8"
-                        IsVisible="{Binding IsNotInstalled}">
-                  <TextBlock Text="NOT INSTALLED" />
-                </Border>
 
                 <StackPanel HorizontalAlignment="Left"
                             VerticalAlignment="Bottom"
                             Margin="8"
-                            Spacing="5">
+                            Spacing="4">
                   <Border Classes="cover-tag"
                           IsVisible="{Binding DataContext.ShowFolderSizeTag, RelativeSource={RelativeSource AncestorType=UserControl}}">
                     <TextBlock Classes="caption"
@@ -190,7 +195,7 @@
       <StackPanel Classes="reveal"
                   HorizontalAlignment="Center"
                   VerticalAlignment="Center"
-                  Spacing="18"
+                  Spacing="16"
                   IsVisible="False"
                   controls:Reveal.IsOpen="{Binding IsEmptyLibraryVisible}">
         <Image Width="200"
@@ -206,9 +211,9 @@
           <Button Classes="play play-lg"
                   controls:Interaction.PulseOnClick="True"
                   Command="{Binding AddGameFromPickerCommand}">
-            <StackPanel Orientation="Horizontal" Spacing="9">
+            <StackPanel Orientation="Horizontal" Spacing="8">
               <LucideIcon Kind="Plus" Size="13" StrokeWidth="2" />
-              <TextBlock Text="Add games" FontFamily="{StaticResource CodecDisplayFontFamily}" FontWeight="700" FontSize="14.5" />
+              <TextBlock Text="Add games" FontWeight="700" FontSize="14.5" />
             </StackPanel>
           </Button>
           <Button Classes="text-btn"

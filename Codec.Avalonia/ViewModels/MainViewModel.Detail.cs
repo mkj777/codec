@@ -479,8 +479,26 @@ namespace Codec.ViewModels
         // Game Selection (offline-first: show immediately, refresh in background)
         // ---------------------------------------------------------------------------------
 
+        /// <summary>
+        /// Asks the rail to bring a game's row to the top of the list. Raised whenever a game is
+        /// opened from somewhere other than the rail itself; a row that was just clicked is
+        /// already under the pointer and stays where it is.
+        /// </summary>
+        public event Action<Game>? RailRevealRequested;
+
+        /// <summary>Opens a game from the shelf, or anywhere else outside the rail.</summary>
         [RelayCommand]
         private void SelectGame(Game game)
+        {
+            OpenGame(game);
+            RequestRailReveal(game);
+        }
+
+        /// <summary>Opens a game from its rail row, which leaves the rail where it is.</summary>
+        [RelayCommand]
+        private void SelectGameFromRail(Game game) => OpenGame(game);
+
+        private void OpenGame(Game game)
         {
             SelectedGame = game;
             IsDetailsVisible = true;
@@ -490,6 +508,12 @@ namespace Codec.ViewModels
             // here also highlights games opened from the shelf, which is what the rail is for.
             if (SidebarFilteredGames.Contains(game))
                 SidebarSelectedItem = game;
+        }
+
+        private void RequestRailReveal(Game game)
+        {
+            if (SidebarFilteredGames.Contains(game))
+                RailRevealRequested?.Invoke(game);
         }
 
         private static void ApplyDisplayedAssetHydration(Game game, Services.Fetching.DisplayedAssetService.DisplayedAssetHydrationResult hydration)

@@ -21,7 +21,7 @@ public sealed class SteamIntegrationTests
         Assert.True(game.IsOwnedOnly);
         Assert.True(game.CanInstall);
         Assert.False(game.CanLaunch);
-        Assert.Equal(0.68d, game.LibraryCardOpacity);
+        Assert.Equal(0.48d, game.SidebarOpacity);
     }
 
     [Fact]
@@ -37,7 +37,30 @@ public sealed class SteamIntegrationTests
 
         Assert.True(game.CanLaunch);
         Assert.False(game.CanInstall);
-        Assert.Equal(1d, game.LibraryCardOpacity);
+        Assert.Equal(1d, game.SidebarOpacity);
+    }
+
+    [Fact]
+    public void NotInstalledGame_FromAnySource_ReadsQuieterInTheRail()
+    {
+        var local = new Game { ImportedFrom = "Epic Games", IsInstalled = false };
+
+        Assert.False(local.IsOwnedOnly);
+        Assert.Equal(0.48d, local.SidebarOpacity);
+    }
+
+    [Fact]
+    public void InstallStateChange_RaisesTheRailDim()
+    {
+        var game = new Game { IsInstalled = true };
+        var raised = new List<string?>();
+        game.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+        game.IsInstalled = false;
+
+        Assert.Contains(nameof(Game.IsNotInstalled), raised);
+        Assert.Contains(nameof(Game.SidebarOpacity), raised);
+        Assert.Equal(0.48d, game.SidebarOpacity);
     }
 
     [Fact]

@@ -29,7 +29,6 @@ namespace Codec.ViewModels
     public partial class MainViewModel : ObservableObject
     {
         private const int SidebarSearchDebounceDelayMs = 60;
-        private const int UpdateNotificationDismissDelayMs = 15000;
 
         /// <summary>Long enough to read two lines before the process is replaced.</summary>
         private const int ResetNoticeDurationMs = 2400;
@@ -41,7 +40,6 @@ namespace Codec.ViewModels
         private readonly ServiceHost _services;
         private readonly LibraryImportCoordinator _importCoordinator;
         private CancellationTokenSource? _sidebarSearchDebounceCts;
-        private int _updateNotificationDismissVersion;
         private string _appliedSearchText = string.Empty;
         private string[] _appliedSearchTokens = Array.Empty<string>();
         private AppSettings _appSettings = new();
@@ -189,23 +187,10 @@ namespace Codec.ViewModels
         [ObservableProperty] private bool _isImportStatusVisible;
         private bool _isBackgroundStartupScan;
 
-        [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(IsScanCompleteEffectiveVisible))]
-        private bool _isScanCompleteVisible;
-
-        [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(IsScanCompleteEffectiveVisible))]
-        private bool _isGameNotAddedToastVisible;
-
-        [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(IsScanCompleteEffectiveVisible))]
-        private bool _isGameAlreadyAddedToastVisible;
-
-        [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(IsScanCompleteEffectiveVisible))]
-        private bool _isGameMissingToastVisible;
-
-        public bool IsScanCompleteEffectiveVisible => IsScanCompleteVisible && !IsGameNotAddedToastVisible && !IsGameAlreadyAddedToastVisible && !IsGameMissingToastVisible;
+        [ObservableProperty] private bool _isScanCompleteVisible;
+        [ObservableProperty] private bool _isGameNotAddedToastVisible;
+        [ObservableProperty] private bool _isGameAlreadyAddedToastVisible;
+        [ObservableProperty] private bool _isGameMissingToastVisible;
         [ObservableProperty] private int _scanCompleteAddedCount;
         [ObservableProperty] private string _importStatusMessage = string.Empty;
         [ObservableProperty] private bool _isResetting;
@@ -304,35 +289,6 @@ namespace Codec.ViewModels
                 IsUpdateDevModeVisible = s.Status == UpdateStatus.DevelopmentMode;
                 UpdateDownloadProgress = s.DownloadProgress;
                 UpdateErrorMessage = s.ErrorMessage ?? string.Empty;
-
-                if (s.Status is UpdateStatus.Error or UpdateStatus.NoUpdateFound or UpdateStatus.DevelopmentMode)
-                    ScheduleUpdateNotificationDismissal(s.Status);
-                else
-                    Interlocked.Increment(ref _updateNotificationDismissVersion);
-            });
-        }
-
-        private void ScheduleUpdateNotificationDismissal(UpdateStatus status)
-        {
-            int version = Interlocked.Increment(ref _updateNotificationDismissVersion);
-            _ = DismissUpdateNotificationAsync(status, version);
-        }
-
-        private async Task DismissUpdateNotificationAsync(UpdateStatus status, int version)
-        {
-            await Task.Delay(UpdateNotificationDismissDelayMs).ConfigureAwait(false);
-
-            _uiDispatcher.Post(() =>
-            {
-                if (version != _updateNotificationDismissVersion || _services.Updates.Status != status)
-                    return;
-
-                if (status == UpdateStatus.Error)
-                    IsUpdateErrorVisible = false;
-                else if (status == UpdateStatus.NoUpdateFound)
-                    IsUpdateNoUpdateVisible = false;
-                else if (status == UpdateStatus.DevelopmentMode)
-                    IsUpdateDevModeVisible = false;
             });
         }
 
@@ -388,6 +344,11 @@ namespace Codec.ViewModels
             var sortedSavedGames = await Task.Run(() => GetSortedGames(saved, selectedSortIndex).ToList());
 
             Games.ReplaceAll(sortedSavedGames);
+
+            // The icon backfill runs last in maintenance, minutes away on a busy start. Marking
+            // its candidates now lets their rows wait as skeletons instead of showing the cover
+            // first; the backfill clears each one when its lookup ends.
+            Services.Fetching.GameIconService.MarkPendingLookups(Games);
 
             IsInitialLoading = false;
             IsOnboardingVisible = Games.Count == 0 && CanOfferOnboarding;
@@ -472,7 +433,7 @@ namespace Codec.ViewModels
 
         private async Task RunBackgroundMaintenanceCoreAsync()
         {
-            await RunMaintenanceStepAsync("install states", RefreshHeuristicInstallStatesAsync);
+            await RunMaintenanceStepAsync("install states", RefreshInstallStatesAsync);
 
             if (_appSettings.OnboardingCompleted && _appSettings.ScanOnStartup && !_isLibraryUnreadable)
                 await RunMaintenanceStepAsync("startup scan", ScanGamesOnStartupAsync);
@@ -653,7 +614,7 @@ namespace Codec.ViewModels
 
                 await _importCoordinator.StartScanAsync();
                 await _importCoordinator.WaitForIdleAsync();
-                await RefreshHeuristicInstallStatesAsync();
+                await RefreshInstallStatesAsync();
 
                 if (!IsOnboardingScanActive)
                     IsOnboardingVisible = Games.Count == 0 && !IsImportStatusVisible && CanOfferOnboarding;
@@ -672,7 +633,7 @@ namespace Codec.ViewModels
                 _isBackgroundStartupScan = true;
                 await _importCoordinator.StartScanAsync();
                 await _importCoordinator.WaitForIdleAsync();
-                await RefreshHeuristicInstallStatesAsync();
+                await RefreshInstallStatesAsync();
             }
             finally
             {
@@ -701,17 +662,17 @@ namespace Codec.ViewModels
             if (result.Status == ImportEnqueueResultStatus.Invalid)
             {
                 IsGameNotAddedToastVisible = true;
-                _ = DismissGameNotAddedToastAsync();
+                RenewNotice(NoticeIds.GameNotAdded);
             }
             else if (result.Status == ImportEnqueueResultStatus.Missing)
             {
                 IsGameMissingToastVisible = true;
-                _ = DismissGameMissingToastAsync();
+                RenewNotice(NoticeIds.GameMissing);
             }
             else if (result.Status == ImportEnqueueResultStatus.Duplicate)
             {
                 IsGameAlreadyAddedToastVisible = true;
-                _ = DismissGameAlreadyAddedToastAsync();
+                RenewNotice(NoticeIds.GameAlreadyAdded);
             }
             return result;
         }
@@ -768,7 +729,7 @@ namespace Codec.ViewModels
             catch (Exception exception)
             {
                 Debug.WriteLine($"[Add] import failed: {exception}");
-                ShowActionResult("Could not add that game", exception.Message);
+                ShowActionResult("Could not add that game", exception.Message, failed: true);
             }
         });
 
@@ -777,24 +738,6 @@ namespace Codec.ViewModels
         {
             if (Uri.TryCreate(address, UriKind.Absolute, out Uri? uri))
                 await _windowService.OpenExternalUriAsync(uri);
-        }
-
-        private async Task DismissGameNotAddedToastAsync()
-        {
-            await Task.Delay(4000).ConfigureAwait(false);
-            _uiDispatcher.Post(() => IsGameNotAddedToastVisible = false);
-        }
-
-        private async Task DismissGameMissingToastAsync()
-        {
-            await Task.Delay(4000).ConfigureAwait(false);
-            _uiDispatcher.Post(() => IsGameMissingToastVisible = false);
-        }
-
-        private async Task DismissGameAlreadyAddedToastAsync()
-        {
-            await Task.Delay(4000).ConfigureAwait(false);
-            _uiDispatcher.Post(() => IsGameAlreadyAddedToastVisible = false);
         }
 
         // ---------------------------------------------------------------------------------
@@ -859,11 +802,23 @@ namespace Codec.ViewModels
 
             // Single adds come in bursts during imports. Each used to re-sort and re-diff the
             // whole shelf; one pass per dispatcher turn shows the same result.
+            ScheduleLibraryChange();
+        }
+
+        private void ScheduleLibraryChange()
+        {
             if (_isLibraryChangePending)
                 return;
 
             _isLibraryChangePending = true;
-            _uiDispatcher.Post(ApplyLibraryChange, UiDispatchPriority.Background);
+            _uiDispatcher.Post(ApplyPendingLibraryChange, UiDispatchPriority.Background);
+        }
+
+        /// <summary>A pass that ran in the meantime has already shown what this one would.</summary>
+        private void ApplyPendingLibraryChange()
+        {
+            if (_isLibraryChangePending)
+                ApplyLibraryChange();
         }
 
         private void ApplyLibraryChange()
@@ -931,7 +886,15 @@ namespace Codec.ViewModels
                 return;
             }
 
-            if (e.PropertyName is nameof(Game.IsInstalled) or nameof(Game.FolderSize) or
+            // Installing or uninstalling moves a game in or out of the Installed tab. A re-check
+            // flips many games at once, so the shelf and the rail follow in one pass.
+            if (e.PropertyName == nameof(Game.IsInstalled))
+            {
+                ScheduleLibraryChange();
+                return;
+            }
+
+            if (e.PropertyName is nameof(Game.FolderSize) or
                 nameof(Game.IsSteamOwned) or nameof(Game.IsFullyImported) or nameof(Game.DisplayedAssetsReady))
             {
                 NotifyLibrarySummaryChanged();
@@ -1172,7 +1135,9 @@ namespace Codec.ViewModels
                 SidebarSelectedItem = firstResult;
 
                 if (IsDetailsVisible && !ReferenceEquals(SelectedGame, firstResult))
-                    SelectGame(firstResult);
+                    OpenGame(firstResult);
+
+                RequestRailReveal(firstResult);
             }
         }
 
@@ -1205,11 +1170,12 @@ namespace Codec.ViewModels
             => string.IsNullOrEmpty(SelectedImportFilter) ||
                string.Equals(game.ImportedFromDisplay, SelectedImportFilter, StringComparison.OrdinalIgnoreCase);
 
-        // The library tabs carry install filtering now; there is no separate dropdown.
+        // The library tabs carry install filtering now; there is no separate dropdown. A search
+        // looks past the Installed tab, so a game that is not installed can still be found.
         private bool MatchesInstallFilter(Game game)
             => LibraryTab switch
             {
-                1 => game.IsInstalled,
+                1 => game.IsInstalled || !string.IsNullOrEmpty(_appliedSearchText),
                 2 => IsRecentGame(game),
                 _ => true
             };

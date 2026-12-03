@@ -12,7 +12,7 @@
   </UserControl.Resources>
 
   <Grid RowDefinitions="Auto,*">
-    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,18">
+    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,16">
       <StackPanel>
         <TextBlock Classes="title" FontSize="24" Text="Franchise" />
         <TextBlock Classes="caption" Text="Games across the series" />
@@ -40,9 +40,7 @@
       says nothing about the order they came in.
     -->
     <ScrollViewer Grid.Row="1"
-                  Classes="overlay-bar"
                   HorizontalScrollBarVisibility="Auto"
-
                   VerticalScrollBarVisibility="Disabled">
       <Grid MinHeight="520" RowDefinitions="*,Auto,*">
         <Border Grid.Row="1"
@@ -79,14 +77,24 @@
                                Text="{Binding BadgeText}" />
                   </Border>
 
+                  <!--
+                    The tile is the cover's skeleton: static, since a series can run to thirty
+                    entries, and the cover fades in over it. An entry without a cover keeps the
+                    tile, which is also its final look. The outer border casts the shadow and the
+                    inner one cuts the cover to the corners: a border that clips cuts away its own
+                    shadow too.
+                  -->
                   <Border Width="140"
                           Height="190"
-                          CornerRadius="10"
-                          ClipToBounds="True"
+                          CornerRadius="{DynamicResource CodecRadiusMedium}"
                           HorizontalAlignment="Center"
                           Background="{DynamicResource CodecSurfaceBrush}"
                           BoxShadow="0 10 26 0 #5C000000">
-                    <media:CodecImage Source="{Binding Entry.CoverUrl}" Stretch="UniformToFill" />
+                    <Border CornerRadius="{DynamicResource CodecRadiusMedium}" ClipToBounds="True">
+                      <media:CodecImage Source="{Binding Entry.CoverUrl}"
+                                        Stretch="UniformToFill"
+                                        ClearOnRebind="True" />
+                    </Border>
                   </Border>
 
                   <TextBlock Classes="meta-value"
@@ -99,7 +107,7 @@
                              Text="{Binding Entry.Name}" />
 
                   <StackPanel Orientation="Horizontal"
-                              Spacing="7"
+                              Spacing="8"
                               HorizontalAlignment="Center">
                     <TextBlock Classes="caption"
                                VerticalAlignment="Center"
@@ -107,7 +115,7 @@
                     <ItemsControl VerticalAlignment="Center" ItemsSource="{Binding PlatformLogoUris}">
                       <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
-                          <StackPanel Orientation="Horizontal" Spacing="5" />
+                          <StackPanel Orientation="Horizontal" Spacing="4" />
                         </ItemsPanelTemplate>
                       </ItemsControl.ItemsPanel>
                       <ItemsControl.ItemTemplate>

@@ -144,14 +144,45 @@ namespace Codec.Services.Fetching
         }
 
         /// <summary>
+        /// Marks every visible game without an icon file as waiting for a lookup, which is exactly
+        /// the set a backfill will ask about. Call it on the bound games, on the thread that owns
+        /// them, as soon as they exist: the rail then shows a skeleton from the first frame rather
+        /// than the cover first and the skeleton after. Returns how many were marked.
+        /// </summary>
+        public static int MarkPendingLookups(IEnumerable<Game> games)
+        {
+            int marked = 0;
+            foreach (Game game in games)
+            {
+                if (game.IsHidden || HasFile(game.LibraryIconCache))
+                {
+                    continue;
+                }
+
+                game.IsIconLookupPending = true;
+                marked++;
+            }
+
+            return marked;
+        }
+
+        /// <summary>
         /// Gives each visible game that needs one an icon. Works on detached copies only and
         /// returns what changed; the caller writes it to the bound games and saves.
         /// </summary>
+        /// <param name="lookupEnded">
+        /// Called once for every visible game as soon as its own lookup is over, whatever the
+        /// outcome, with the icon's path when one was found. Lets the caller apply icons and
+        /// clear <see cref="Game.IsIconLookupPending"/> game by game instead of at the very end.
+        /// Games still waiting when the pass is cancelled are not reported; the caller clears
+        /// whatever is left.
+        /// </param>
         public async Task<IReadOnlyList<IconUpdate>> BackfillAsync(
             IReadOnlyCollection<Game> detachedGames,
             int maxDegreeOfParallelism,
             Func<Task>? waitForTurn = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            Func<Guid, string?, Task>? lookupEnded = null)
         {
             // Hidden games wait for their icon until they are restored.
             List<Game> visible = detachedGames.Where(game => !game.IsHidden).ToList();
@@ -187,17 +218,17 @@ namespace Codec.Services.Fetching
                     await waitForTurn().ConfigureAwait(false);
                 }
 
+                string? found = null;
                 try
                 {
-                    if (!NeedsIcon(game))
+                    if (NeedsIcon(game))
                     {
-                        return;
-                    }
-
-                    IconResult result = await ResolveAsync(game, ct).ConfigureAwait(false);
-                    if (result.Outcome == IconOutcome.Found && result.Path != null)
-                    {
-                        updates.Enqueue(new IconUpdate(game.Id, result.Path));
+                        IconResult result = await ResolveAsync(game, ct).ConfigureAwait(false);
+                        if (result.Outcome == IconOutcome.Found && result.Path != null)
+                        {
+                            found = result.Path;
+                            updates.Enqueue(new IconUpdate(game.Id, result.Path));
+                        }
                     }
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -207,6 +238,11 @@ namespace Codec.Services.Fetching
                 catch (Exception ex)
                 {
                     Debug.WriteLine($"[Icons] Backfill for {game.Name} failed: {ex.Message}");
+                }
+
+                if (lookupEnded != null)
+                {
+                    await lookupEnded(game.Id, found).ConfigureAwait(false);
                 }
             }).ConfigureAwait(false);
 

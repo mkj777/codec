@@ -52,11 +52,16 @@
                 Maximum="1000"
                 IsSnapToTickEnabled="False" />
 
+        <!--
+          Empty until the length is known: "0:00" there read as a clip with no length. The width
+          is held for a usual length, so the slider does not jump when it arrives.
+        -->
         <TextBlock x:Name="DurationText"
                    Grid.Column="3"
                    Classes="caption"
-                   VerticalAlignment="Center"
-                   Text="0:00" />
+                   MinWidth="32"
+                   TextAlignment="Right"
+                   VerticalAlignment="Center" />
       </Grid>
     </Border>
   </Grid>

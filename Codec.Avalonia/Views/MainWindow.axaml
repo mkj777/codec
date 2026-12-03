@@ -108,8 +108,14 @@
           <!--
             The list dissolves into the rail rather than ending on a hard line above the mascot.
             The style's bottom padding lets the last row scroll clear of the fade.
+
+            The list does not scroll to its own selection: a row clicked here is already under
+            the pointer, and a game opened elsewhere is brought to the top from code instead
+            (MainWindow.RevealRailRow), clear of the fade.
           -->
-          <ListBox Classes="rail-list"
+          <ListBox x:Name="RailList"
+                   Classes="rail-list"
+                   AutoScrollToSelectedItem="False"
                    controls:EdgeFade.Bottom="40"
                    IsEnabled="{Binding IsUiEnabled}"
                    ItemContainerTheme="{StaticResource RailItemTheme}"
@@ -121,37 +127,46 @@
                 <Grid>
                   <Button Classes="rail-item"
                           HorizontalAlignment="Stretch"
-                          Command="{Binding DataContext.SelectGameCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                          Command="{Binding DataContext.SelectGameFromRailCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                           CommandParameter="{Binding}"
                           Opacity="{Binding SidebarOpacity}">
                     <!-- A favourite is marked here too, so the rail and the shelf agree. -->
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                       <!--
                         The square is always held, so the name never moves when an icon lands.
-                        Without an icon the cover stands in, cropped to the square.
+                        While a lookup is out it waits as a skeleton; once a game is known to have
+                        no icon, the cover stands in, cropped to the square. Each image draws the
+                        same skeleton while it decodes. All of it is static: the list sits under
+                        an opacity mask, and motion here would redraw every row.
                       -->
                       <Panel Classes="rail-icon">
                         <Border Classes="rail-icon-placeholder"
                                 IsVisible="{Binding ShowsRailIconPlaceholder}" />
+                        <Border Classes="skeleton"
+                                CornerRadius="3"
+                                IsVisible="{Binding ShowsRailIconSkeleton}" />
                         <media:CodecImage Source="{Binding RailIconCover}"
                                           Stretch="UniformToFill"
                                           ClipToBounds="True"
-                                          ClearOnSourceChange="True" />
+                                          ClearOnSourceChange="True"
+                                          SkeletonBrush="{DynamicResource CodecSkeletonBrush}"
+                                          SkeletonCornerRadius="3" />
                         <media:CodecImage Source="{Binding LibraryIcon}"
                                           Stretch="Uniform"
-                                          ClearOnSourceChange="True" />
+                                          ClearOnSourceChange="True"
+                                          SkeletonBrush="{DynamicResource CodecSkeletonBrush}"
+                                          SkeletonCornerRadius="3" />
                       </Panel>
                       <TextBlock Grid.Column="1"
                                  Text="{Binding Name}"
                                  TextTrimming="CharacterEllipsis"
                                  MaxLines="1" />
-                      <LucideIcon Grid.Column="2"
-                                  VerticalAlignment="Center"
-                                  Kind="Star"
-                                  Size="11"
-                                  StrokeWidth="2"
-                                  Foreground="{DynamicResource CodecAccentBrush}"
-                                  IsVisible="{Binding IsFavorite}" />
+                      <!-- The shelf's ribbon in small: square start, swallowtail end. -->
+                      <Path Grid.Column="2"
+                            VerticalAlignment="Center"
+                            Data="M0,0 H14 L11.2,4 L14,8 H0 Z"
+                            Fill="{DynamicResource CodecAccentBrush}"
+                            IsVisible="{Binding IsFavorite}" />
                     </Grid>
                   </Button>
                   <Border Classes="rail-marker" Margin="2,7" />
@@ -179,13 +194,13 @@
 
         <Grid Grid.Row="4"
               ColumnDefinitions="*,*"
-              ColumnSpacing="7"
-              Margin="13,8,13,10">
+              ColumnSpacing="8"
+              Margin="12,8,12,8">
           <Button Grid.Column="0"
                   Classes="ghost ghost-primary"
                   IsEnabled="{Binding IsUiEnabled}"
                   Command="{Binding AddGameFromPickerCommand}">
-            <StackPanel Orientation="Horizontal" Spacing="7">
+            <StackPanel Orientation="Horizontal" Spacing="8">
               <LucideIcon Kind="Plus" Size="12" StrokeWidth="1.75" />
               <TextBlock Text="Add" FontSize="12.5" FontWeight="600" />
             </StackPanel>
@@ -194,7 +209,7 @@
                   Classes="ghost"
                   Command="{Binding ScanGamesCommand}"
                   IsEnabled="{Binding CanStartScan}">
-            <StackPanel Orientation="Horizontal" Spacing="7">
+            <StackPanel Orientation="Horizontal" Spacing="8">
               <LucideIcon Kind="Search" Size="12" StrokeWidth="1.75" />
               <TextBlock Text="Scan" FontSize="12.5" FontWeight="600" />
             </StackPanel>
@@ -208,7 +223,7 @@
                   HorizontalAlignment="Stretch"
                   IsEnabled="{Binding IsUiEnabled}"
                   Click="SettingsButton_Click">
-            <StackPanel Orientation="Horizontal" Spacing="9">
+            <StackPanel Orientation="Horizontal" Spacing="8">
               <LucideIcon Kind="Settings" Size="14" StrokeWidth="1.75" />
               <TextBlock Text="Settings" FontSize="12.5" />
             </StackPanel>
@@ -348,17 +363,20 @@
     </Grid>
 
     <!--
-      One notice at a time, centred, never blocking the shelf. It sits above
-      every overlay: work started from Settings must still report back, and the
-      pill never accepts input that an overlay should have taken.
+      The notices, stacked up from the bottom right corner, never blocking the shelf: only the
+      cards take the pointer. They sit above every overlay, since work started from Settings
+      must still report back, but never accept input that an overlay should have taken.
+
+      The right inset keeps the cards clear of the shelf's scroll bar (6 px wide, 12 px from
+      the edge) and of the window's resize border; the top one keeps them under the caption.
     -->
-    <overlays:NoticePill Grid.RowSpan="2"
-                         Grid.ColumnSpan="2"
-                         ZIndex="70"
-                         IsHitTestVisible="{Binding !IsAnyModalOpen}"
-                         HorizontalAlignment="Center"
-                         VerticalAlignment="Bottom"
-                         Margin="0,0,0,26" />
+    <overlays:NoticeStack Grid.RowSpan="2"
+                          Grid.ColumnSpan="2"
+                          ZIndex="70"
+                          IsHitTestVisible="{Binding !IsAnyModalOpen}"
+                          HorizontalAlignment="Right"
+                          VerticalAlignment="Stretch"
+                          Margin="0,56,24,24" />
 
     <Grid Classes="reveal-soft"
           Grid.RowSpan="2"
@@ -391,7 +409,7 @@
           IsVisible="False"
           controls:Reveal.IsOpen="{Binding IsResetting}">
       <Border Background="#F5141210" />
-      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="18">
+      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16">
         <TextBlock Classes="screen-title"
                    HorizontalAlignment="Center"
                    Text="Your data is being deleted" />
@@ -420,13 +438,13 @@
               IsVisible="False"
               controls:Reveal.IsOpen="{Binding IsCloseChoiceVisible}"
               Width="360"
-              Padding="22"
+              Padding="24"
               HorizontalAlignment="Center"
               VerticalAlignment="Center">
         <StackPanel Spacing="16">
           <TextBlock Classes="heading" Text="Keep Codec open?" />
           <TextBlock Classes="body" Foreground="{DynamicResource CodecTextMutedBrush}" Text="Codec can stay in the tray when you close the window." TextWrapping="Wrap" />
-          <StackPanel Orientation="Horizontal" Spacing="14" Margin="0,6,0,0">
+          <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,8,0,0">
             <Button Classes="play" Content="Keep open" Click="KeepCodecOpen_Click" />
             <Button Classes="text-btn" Content="Close Codec" Click="CloseCodec_Click" />
           </StackPanel>

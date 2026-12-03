@@ -6,7 +6,8 @@
              xmlns:media="using:Codec.Media"
              xmlns:views="using:Codec.Views"
              x:Class="Codec.Views.GameDetailView"
-             x:CompileBindings="False">
+             x:CompileBindings="False"
+             ClipToBounds="False">
   <UserControl.Resources>
     <converters:DateToStringConverter x:Key="DateConverter" />
     <converters:HasTextConverter x:Key="HasTextConverter" />
@@ -30,16 +31,34 @@
   <!--
     The WinUI page: the artwork on the upper three fifths, the facts on the lower two. The two
     halves come from the page's own height, so nothing below the art moves when it arrives.
+
+    The view itself does not clip: the media and franchise surfaces cast their shadows past
+    its left edge, over the rail. The art band clips on its own.
   -->
   <Grid x:Name="PageRoot"
         Classes="detail-page"
         RowDefinitions="3*,2*"
         Background="{DynamicResource CodecBackgroundBrush}">
     <Grid x:Name="HeroBand" ClipToBounds="True">
-      <!-- The art as it is, filling the band and anchored to its foot. -->
-      <media:CodecImage Source="{Binding SelectedGame.LibraryHero}"
+      <!--
+        The art as it is, filling the band and anchored to its foot. Each image is bound to the
+        game itself, so opening another game drops the last one's art at once instead of showing
+        it until the new art has decoded; the band keeps the canvas colour meanwhile, and the new
+        art fades in. A hero that cannot be loaded gives way to the cover.
+      -->
+      <media:CodecImage DataContext="{Binding SelectedGame}"
+                        Source="{Binding LibraryCapsule}"
                         Stretch="UniformToFill"
                         VerticalBias="1"
+                        ClearOnRebind="True"
+                        IsVisible="{Binding #HeroArt.IsFailed}"
+                        IsHitTestVisible="False" />
+      <media:CodecImage x:Name="HeroArt"
+                        DataContext="{Binding SelectedGame}"
+                        Source="{Binding LibraryHero}"
+                        Stretch="UniformToFill"
+                        VerticalBias="1"
+                        ClearOnRebind="True"
                         IsHitTestVisible="False" />
 
       <Grid x:Name="HeroOverlay" Margin="20">
@@ -51,18 +70,39 @@
               HorizontalAlignment="Left"
               VerticalAlignment="Top"
               IsHitTestVisible="False">
-          <media:CodecImage IsVisible="{Binding SelectedGame.HasLogo}"
-                            Source="{Binding SelectedGame.LibraryLogo}"
+          <media:CodecImage x:Name="HeroLogo"
+                            DataContext="{Binding SelectedGame}"
+                            IsVisible="{Binding HasLogo}"
+                            Source="{Binding LibraryLogo}"
                             IntrinsicSize="True"
+                            TrimTransparentMargin="True"
                             Stretch="Uniform"
+                            ClearOnRebind="True"
                             HorizontalAlignment="Left" />
-          <TextBlock Classes="page-title shadow-title"
-                     VerticalAlignment="Center"
-                     IsVisible="{Binding !SelectedGame.HasLogo}"
-                     Text="{Binding SelectedGame.Name}"
-                     TextTrimming="CharacterEllipsis"
-                     MaxLines="2"
-                     TextWrapping="Wrap" />
+
+          <!--
+            The name is the title until a logo is on screen: while the logo loads it sits on the
+            logo's skeleton, and when there is no logo, or it cannot be loaded, it is the title
+            for good. The block reaches past the name on every side rather than padding it, so
+            the name stays exactly where it is when the block goes.
+          -->
+          <Grid HorizontalAlignment="Left"
+                VerticalAlignment="Center"
+                MinWidth="240">
+            <Panel Classes="reveal-soft"
+                   Margin="-16,-12"
+                   IsVisible="False"
+                   controls:Reveal.IsOpen="{Binding #HeroLogo.IsLoading}">
+              <Border Classes="skeleton on-art breathing" CornerRadius="{DynamicResource CodecRadiusSmall}" />
+            </Panel>
+            <TextBlock Classes="page-title shadow-title hold"
+                       Classes.shown="{Binding !#HeroLogo.IsReady}"
+                       VerticalAlignment="Center"
+                       Text="{Binding SelectedGame.Name}"
+                       TextTrimming="CharacterEllipsis"
+                       MaxLines="2"
+                       TextWrapping="Wrap" />
+          </Grid>
         </Grid>
 
         <!--
@@ -102,42 +142,57 @@
         </Button>
       </Grid>
 
-      <!-- Game Settings, on the right edge of the art. It arrives from the edge it lives on. -->
+      <!--
+        Game Settings, on the right edge of the art. It arrives from the edge it lives on.
+
+        The whole panel scrolls as one. While everything fits, the content is held at the
+        scroller's height, so the library actions keep to the foot of the panel; once it does
+        not fit, it simply runs on and scrolls. The width follows the page (code-behind).
+
+        The scroller reaches 10 px into the panel's right padding and pads its content by 4, so
+        the content keeps the panel's 16 px inset on both sides and the bar runs 6 px in from
+        the panel's edge, clear of the window's.
+      -->
       <Border x:Name="SettingsPanel"
               Classes="settings-panel reveal-drawer"
               ZIndex="20"
               IsVisible="False"
               controls:Reveal.IsOpen="{Binding IsGameSettingsOpen}">
-        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14">
-          <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-              <LucideIcon Kind="Settings"
-                          Size="14"
-                          StrokeWidth="1.75"
-                          Foreground="{DynamicResource CodecTextMutedBrush}" />
-              <TextBlock Classes="heading" VerticalAlignment="Center" Text="Game Settings" />
-            </StackPanel>
-            <Button Grid.Column="1"
-                    Classes="icon-quiet"
-                    Command="{Binding CloseGameSettingsCommand}"
-                    AutomationProperties.Name="Close game settings"
-                    ToolTip.Tip="Close game settings">
-              <LucideIcon Kind="X" Size="15" StrokeWidth="1.75" />
-            </Button>
-          </Grid>
+        <ScrollViewer x:Name="SettingsScroller"
+                      Margin="0,0,-10,0"
+                      Padding="0,0,4,0"
+                      HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Auto">
+          <Grid RowDefinitions="Auto,*,Auto"
+                RowSpacing="12"
+                MinHeight="{Binding #SettingsScroller.Viewport.Height}">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <LucideIcon Kind="Settings"
+                            Size="14"
+                            StrokeWidth="1.75"
+                            Foreground="{DynamicResource CodecTextMutedBrush}" />
+                <TextBlock Classes="heading" VerticalAlignment="Center" Text="Game Settings" />
+              </StackPanel>
+              <Button Grid.Column="1"
+                      Classes="icon-quiet"
+                      Command="{Binding CloseGameSettingsCommand}"
+                      AutomationProperties.Name="Close game settings"
+                      ToolTip.Tip="Close game settings">
+                <LucideIcon Kind="X" Size="15" StrokeWidth="1.75" />
+              </Button>
+            </Grid>
 
-          <ScrollViewer Grid.Row="1"
-                        Classes="overlay-bar"
-                        HorizontalScrollBarVisibility="Disabled"
-                        VerticalScrollBarVisibility="Auto">
-            <Border Classes="settings-card">
+            <Border Grid.Row="1"
+                    Classes="settings-card"
+                    VerticalAlignment="Top">
               <StackPanel>
                 <!-- The same game, already in the Steam library: worth knowing before buying twice. -->
                 <Border Classes="own-badge"
                         Margin="0,8,0,0"
                         HorizontalAlignment="Left"
                         IsVisible="{Binding SelectedGame.IsAlsoOwnedOnSteam}">
-                  <StackPanel Orientation="Horizontal" Spacing="7">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
                     <LucideIcon VerticalAlignment="Center"
                                 Kind="Library"
                                 Size="12"
@@ -163,7 +218,7 @@
                           IsVisible="{Binding SelectedGame.ImportedFrom, Converter={StaticResource NullToBoolConverter}}" />
                   <StackPanel Grid.Column="2"
                               Orientation="Horizontal"
-                              Spacing="5"
+                              Spacing="4"
                               VerticalAlignment="Center"
                               IsVisible="{Binding SelectedGame.ImportedFrom, Converter={StaticResource NullToBoolConverter}}">
                     <TextBlock Classes="caption" VerticalAlignment="Center" Text="via" />
@@ -175,7 +230,7 @@
 
                 <Border Classes="rule" Background="{DynamicResource CodecLineBrush}" />
 
-                <StackPanel Margin="0,8" Spacing="6">
+                <StackPanel Margin="0,8" Spacing="8">
                   <StackPanel Spacing="1">
                     <TextBlock Classes="settings-label" Text="LAUNCH OPTIONS" />
                     <TextBlock Classes="settings-value"
@@ -202,59 +257,61 @@
                 </StackPanel>
               </StackPanel>
             </Border>
-          </ScrollViewer>
 
-          <StackPanel Grid.Row="2" Spacing="7">
-            <TextBlock Classes="settings-label" Text="LIBRARY" />
-            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-              <Button Classes="settings-btn settings-wide"
-                      Command="{Binding OpenGameFolderCommand}"
-                      Content="Open Folder" />
-              <Button Grid.Column="1"
-                      Classes="settings-btn settings-wide settings-danger"
-                      Click="ShowHideConfirmation_Click"
-                      Content="Hide and ignore" />
+            <StackPanel Grid.Row="2" Spacing="8">
+              <TextBlock Classes="settings-label" Text="LIBRARY" />
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                <Button Classes="settings-btn settings-wide"
+                        Command="{Binding OpenGameFolderCommand}"
+                        Content="Open Folder" />
+                <Button Grid.Column="1"
+                        Classes="settings-btn settings-wide settings-danger"
+                        Click="ShowHideConfirmation_Click"
+                        Content="Hide and ignore" />
 
-              <!--
-                The confirmation stands over the buttons that asked for it rather than pushing
-                anything aside. The canvas has no height, so it lends the popover no room.
-              -->
-              <Canvas Grid.ColumnSpan="2" Height="0" VerticalAlignment="Top">
-                <Border x:Name="HideConfirmation"
-                        Classes="settings-popover reveal"
-                        Canvas.Right="28"
-                        Canvas.Bottom="8"
-                        IsVisible="False">
-                  <StackPanel Spacing="10">
-                    <StackPanel Spacing="2">
-                      <TextBlock Classes="settings-value" Text="Are you sure?" />
-                      <TextBlock Classes="caption"
-                                 TextWrapping="Wrap"
-                                 Text="Hidden from your library and ignored by scans. Undo it in Settings." />
+                <!--
+                  The confirmation stands over the buttons that asked for it rather than pushing
+                  anything aside. The canvas has no height, so it lends the popover no room.
+                -->
+                <Canvas Grid.ColumnSpan="2" Height="0" VerticalAlignment="Top">
+                  <Border x:Name="HideConfirmation"
+                          Classes="settings-popover reveal"
+                          Canvas.Right="28"
+                          Canvas.Bottom="8"
+                          IsVisible="False">
+                    <StackPanel Spacing="8">
+                      <StackPanel Spacing="2">
+                        <TextBlock Classes="settings-value" Text="Are you sure?" />
+                        <TextBlock Classes="caption"
+                                   TextWrapping="Wrap"
+                                   Text="Hidden from your library and ignored by scans. Undo it in Settings." />
+                      </StackPanel>
+                      <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                        <Button Classes="settings-btn settings-wide"
+                                Click="CancelHideConfirmation_Click"
+                                Content="No" />
+                        <Button Grid.Column="1"
+                                Classes="settings-btn settings-wide settings-danger"
+                                Click="ConfirmHide_Click"
+                                Content="Yes" />
+                      </Grid>
                     </StackPanel>
-                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-                      <Button Classes="settings-btn settings-wide"
-                              Click="CancelHideConfirmation_Click"
-                              Content="No" />
-                      <Button Grid.Column="1"
-                              Classes="settings-btn settings-wide settings-danger"
-                              Click="ConfirmHide_Click"
-                              Content="Yes" />
-                    </Grid>
-                  </StackPanel>
-                </Border>
-              </Canvas>
-            </Grid>
-          </StackPanel>
-        </Grid>
+                  </Border>
+                </Canvas>
+              </Grid>
+            </StackPanel>
+          </Grid>
+        </ScrollViewer>
       </Border>
     </Grid>
 
-    <!-- The facts, in columns of label over value, with the links on the right. -->
+    <!--
+      The facts, in columns of label over value, with the links on the right. The scroller
+      stops 6 px short of the window's edge, so its bar is not lost in the resize border.
+    -->
     <Grid x:Name="DetailsLowerGrid" Grid.Row="1" Margin="18,10,0,10">
       <ScrollViewer x:Name="DetailsScroller"
-                    Classes="persistent-scroll overlay-bar"
-                    AllowAutoHide="False"
+                    Margin="0,0,6,0"
                     HorizontalScrollBarVisibility="Disabled"
                     VerticalScrollBarVisibility="Auto">
         <Grid x:Name="DetailsLowerContentGrid" RowDefinitions="Auto,Auto">
@@ -311,10 +368,10 @@
               <StackPanel>
                 <TextBlock Classes="d-label" Text="Price" />
                 <TextBlock Classes="d-value">
-                  <Run Text="{Binding SelectedGame.Price, Converter={StaticResource FallbackConverter}}" />
+                  <Run Text="{Binding SelectedGame.Price, Mode=OneWay, Converter={StaticResource FallbackConverter}}" />
                   <Run Classes="d-inline-run"
                        Foreground="{DynamicResource CodecSecondaryBrush}"
-                       Text="{Binding SelectedGame.PriceDiscount}" />
+                       Text="{Binding SelectedGame.PriceDiscount, Mode=OneWay}" />
                 </TextBlock>
               </StackPanel>
             </StackPanel>
@@ -334,10 +391,10 @@
               <StackPanel>
                 <TextBlock Classes="d-label" Text="Steam Reviews" />
                 <TextBlock Classes="d-value" Opacity="{Binding SelectedGame.SteamReviewOpacity}">
-                  <Run Text="{Binding SelectedGame.DisplaySteamReviewSummary}" />
+                  <Run Text="{Binding SelectedGame.DisplaySteamReviewSummary, Mode=OneWay}" />
                   <Run Classes="d-inline-run"
                        Foreground="{DynamicResource CodecTextMutedBrush}"
-                       Text="{Binding SelectedGame.DisplaySteamReviewCount}" />
+                       Text="{Binding SelectedGame.DisplaySteamReviewCount, Mode=OneWay}" />
                 </TextBlock>
               </StackPanel>
               <StackPanel>
@@ -414,7 +471,7 @@
                 <TextBlock Text="Website" />
               </Button>
               <Button Classes="d-link"
-                      Margin="0,4,0,0"
+                      Margin="0,6,0,0"
                       Command="{Binding OpenExternalLinkCommand}"
                       CommandParameter="{Binding SelectedGame.SteamPageUrl}"
                       IsVisible="{Binding SelectedGame.SteamPageUrl, Converter={StaticResource NullToBoolConverter}}">
@@ -467,11 +524,11 @@
       <Border Background="{DynamicResource CodecScrimBrush}" PointerPressed="MediaScrim_PointerPressed" />
       <Border Classes="overlay reveal"
               Margin="44"
-              Padding="18"
+              Padding="24"
               IsVisible="False"
               controls:Reveal.IsOpen="{Binding IsMediaOverlayOpen}">
         <Grid RowDefinitions="Auto,*">
-          <Grid ColumnDefinitions="*,Auto" Margin="4,0,0,14">
+          <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12">
             <TextBlock Classes="heading" Text="Media" />
             <Button Grid.Column="1" Classes="icon-quiet" Click="CloseMediaOverlay_Click" ToolTip.Tip="Close media"><LucideIcon Kind="X" Size="16" StrokeWidth="1.75" /></Button>
           </Grid>
@@ -497,8 +554,33 @@
                       SelectedIndex="{Binding SelectedMediaIndex, Mode=TwoWay}">
               <Carousel.DataTemplates>
                 <media:MediaTemplateSelector>
+                  <!--
+                    A screenshot is fetched in full each time, which can take seconds. Its place is
+                    held by a 16:9 skeleton, the shape nearly every screenshot has. One that cannot
+                    be loaded leaves a quiet mark instead of a skeleton that never resolves.
+                  -->
                   <DataTemplate x:Key="image">
-                    <media:CodecImage Source="{Binding}" Stretch="Uniform" />
+                    <Grid>
+                      <Panel Classes="reveal-soft"
+                             IsVisible="False"
+                             controls:Reveal.IsOpen="{Binding #MediaImage.IsLoading}">
+                        <controls:AspectFit Ratio="1.7778">
+                          <Border Classes="skeleton breathing" CornerRadius="{DynamicResource CodecRadiusMedium}" />
+                        </controls:AspectFit>
+                      </Panel>
+                      <LucideIcon HorizontalAlignment="Center"
+                                  VerticalAlignment="Center"
+                                  Kind="ImageOff"
+                                  Size="20"
+                                  StrokeWidth="1.75"
+                                  Opacity="0.6"
+                                  Foreground="{DynamicResource CodecTextMutedBrush}"
+                                  IsVisible="{Binding #MediaImage.IsFailed}" />
+                      <media:CodecImage x:Name="MediaImage"
+                                        Source="{Binding}"
+                                        Stretch="Uniform"
+                                        ClearOnRebind="True" />
+                    </Grid>
                   </DataTemplate>
                   <!-- A trailer waits to be started, the way it did before. -->
                   <DataTemplate x:Key="video">

@@ -2,14 +2,15 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <Styles.Resources>
     <!--
-      Codec v2 runs two faces: Sansation carries display type, Nunito carries UI.
+      Codec runs one face, Nunito, for everything from the wordmark to a caption. Hierarchy is
+      carried by weight and size. The bundled Nunito runs from 200 to 900, each with an italic;
+      Codec uses 500, 600 and 700.
 
       Sizes are scaled from the 1800px reference to Codec's 1280px window.
       Display type scales near 0.72 because it is proportional to the canvas.
       Body and UI type barely move: 13px is 13px at any canvas width.
       LetterSpacing is absolute in Avalonia, so -0.015em is resolved per size.
     -->
-    <FontFamily x:Key="CodecDisplayFontFamily">avares://Codec/Assets/fonts#Sansation</FontFamily>
     <FontFamily x:Key="CodecUiFontFamily">avares://Codec/Assets/fonts#Nunito</FontFamily>
   </Styles.Resources>
 
@@ -22,51 +23,43 @@
 
   <!-- display -->
   <Style Selector="TextBlock.wordmark, TextBlock.brand">
-    <Setter Property="FontFamily" Value="{StaticResource CodecDisplayFontFamily}" />
     <Setter Property="FontSize" Value="18" />
     <Setter Property="FontWeight" Value="700" />
     <Setter Property="LetterSpacing" Value="-0.27" />
   </Style>
   <Style Selector="TextBlock.page-title">
-    <Setter Property="FontFamily" Value="{StaticResource CodecDisplayFontFamily}" />
     <Setter Property="FontSize" Value="56" />
     <Setter Property="FontWeight" Value="700" />
     <Setter Property="LetterSpacing" Value="-0.84" />
     <Setter Property="LineHeight" Value="56" />
   </Style>
   <Style Selector="TextBlock.ob-title">
-    <Setter Property="FontFamily" Value="{StaticResource CodecDisplayFontFamily}" />
     <Setter Property="FontSize" Value="48" />
     <Setter Property="FontWeight" Value="700" />
     <Setter Property="LetterSpacing" Value="-0.72" />
     <Setter Property="LineHeight" Value="49" />
   </Style>
   <Style Selector="TextBlock.ob-subtitle">
-    <Setter Property="FontFamily" Value="{StaticResource CodecDisplayFontFamily}" />
     <Setter Property="FontSize" Value="28" />
     <Setter Property="FontWeight" Value="700" />
     <Setter Property="LetterSpacing" Value="-0.42" />
   </Style>
   <Style Selector="TextBlock.screen-title">
-    <Setter Property="FontFamily" Value="{StaticResource CodecDisplayFontFamily}" />
     <Setter Property="FontSize" Value="26" />
     <Setter Property="FontWeight" Value="700" />
     <Setter Property="LetterSpacing" Value="-0.39" />
   </Style>
   <Style Selector="TextBlock.empty-title">
-    <Setter Property="FontFamily" Value="{StaticResource CodecDisplayFontFamily}" />
     <Setter Property="FontSize" Value="24" />
     <Setter Property="FontWeight" Value="700" />
     <Setter Property="LetterSpacing" Value="-0.36" />
   </Style>
   <Style Selector="TextBlock.title">
-    <Setter Property="FontFamily" Value="{StaticResource CodecDisplayFontFamily}" />
     <Setter Property="FontSize" Value="21" />
     <Setter Property="FontWeight" Value="700" />
     <Setter Property="LetterSpacing" Value="-0.32" />
   </Style>
   <Style Selector="TextBlock.heading">
-    <Setter Property="FontFamily" Value="{StaticResource CodecDisplayFontFamily}" />
     <Setter Property="FontSize" Value="16" />
     <Setter Property="FontWeight" Value="700" />
     <Setter Property="LetterSpacing" Value="-0.24" />

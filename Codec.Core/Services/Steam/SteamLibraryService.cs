@@ -156,13 +156,19 @@ public sealed class SteamLibraryService
         IReadOnlyDictionary<int, DateTime> lastPlayed = await scanner
             .ReadLastPlayedAsync(snapshot.SteamId64, cancellationToken)
             .ConfigureAwait(false);
+        IReadOnlyList<SteamLibraryInstalls>? libraries = await scanner
+            .ReadLibraryInstallsAsync(cancellationToken)
+            .ConfigureAwait(false);
 
+        // The local install check reads the same manifests; where it cannot tell (a library
+        // that cannot be read), the sync does not guess either.
         SteamOwnedReconciliation reconciliation = ReconcileOwnedApps(
             library,
             snapshot.Apps,
             installed,
             SteamScanner.IsInstallFolderPopulated,
-            cancellationToken);
+            cancellationToken,
+            game => game.IsSteamLaunchTarget && InstallStateService.EvaluateSteam(game, libraries) == null);
         IReadOnlyList<(Game Game, bool IsNew)> syncedGames = reconciliation.Games;
         int updated = reconciliation.UpdatedCount;
 
@@ -283,13 +289,16 @@ public sealed class SteamLibraryService
     /// <summary>
     /// Matches owned apps against the library without touching the games it is given:
     /// existing games are copied before they change, and the change is returned as an update.
+    /// An existing game that <paramref name="isInstallStateUnknown"/> picks out keeps its
+    /// installed state unless Steam shows it installed.
     /// </summary>
     internal static SteamOwnedReconciliation ReconcileOwnedApps(
         IReadOnlyList<Game> library,
         IReadOnlyList<SteamOwnedApp> ownedApps,
         IReadOnlyDictionary<int, GameCandidate> installed,
         Func<string, bool> isInstallFolderPopulated,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<Game, bool>? isInstallStateUnknown = null)
     {
         var librarySnapshot = library.ToList();
         var bySteamId = new Dictionary<int, Game>();
@@ -313,6 +322,8 @@ public sealed class SteamLibraryService
                 !existing.IsSteamLaunchTarget &&
                 isInstallFolderPopulated(existing.FolderLocation);
             bool isInstalled = isInstalledThroughSteam || hasNonSteamInstallation;
+            if (existing != null && !isInstalled && isInstallStateUnknown?.Invoke(existing) == true)
+                isInstalled = existing.IsInstalled;
 
             if (existing == null)
             {

@@ -461,16 +461,25 @@ namespace Codec.Services.Importing
         }
 
         // An icon is a nicety: a game without one is still added, and the backfill tries again.
-        private async Task ResolveIconAsync(Game game, ScanLogBatch batch, CancellationToken cancellationToken)
-        {
-            if (_icons == null)
-            {
-                return;
-            }
+        private Task ResolveIconAsync(Game game, ScanLogBatch batch, CancellationToken cancellationToken)
+            => _icons == null
+                ? Task.CompletedTask
+                : ResolveIconAsync(game, _icons.ResolveAsync, batch.Log, cancellationToken);
 
+        /// <summary>
+        /// The icon step on its own. The game reads as waiting for its icon for exactly as long
+        /// as the lookup runs, and never past it, whatever the lookup ends in.
+        /// </summary>
+        internal static async Task ResolveIconAsync(
+            Game game,
+            Func<Game, CancellationToken, Task<GameIconService.IconResult>> resolve,
+            Action<string> log,
+            CancellationToken cancellationToken)
+        {
+            game.IsIconLookupPending = true;
             try
             {
-                var icon = await _icons.ResolveAsync(game, cancellationToken).ConfigureAwait(false);
+                var icon = await resolve(game, cancellationToken).ConfigureAwait(false);
                 if (icon.Outcome == GameIconService.IconOutcome.Found)
                 {
                     game.LibraryIconCache = icon.Path;
@@ -482,7 +491,11 @@ namespace Codec.Services.Importing
             }
             catch (Exception ex)
             {
-                batch.Log($"PIPELINE icon lookup failed: {ex.Message}");
+                log($"PIPELINE icon lookup failed: {ex.Message}");
+            }
+            finally
+            {
+                game.IsIconLookupPending = false;
             }
         }
 

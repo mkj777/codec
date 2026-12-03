@@ -37,15 +37,13 @@
     </ControlTheme>
 
     <!--
-      The thumb fills its lane, so the lane's own width is what makes the bar slim. Shape and
-      state live here rather than in an outer /template/ style: nested theme styles are the
-      part that reliably reaches a control inside another control's template.
+      The thumb fills its lane, so the lane's own width is what makes the bar slim. Its states
+      live in the plain styles below rather than here: a style outranks a theme, so a hover set
+      on the bar can reach the thumb inside it.
     -->
     <ControlTheme x:Key="CodecScrollThumbTheme" TargetType="Thumb">
       <Setter Property="Background" Value="{DynamicResource CodecScrollThumbBrush}" />
-      <Setter Property="CornerRadius" Value="5" />
-      <Setter Property="MinHeight" Value="26" />
-      <Setter Property="MinWidth" Value="26" />
+      <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusPill}" />
       <Setter Property="Template">
         <ControlTemplate>
           <Border Background="{TemplateBinding Background}"
@@ -57,25 +55,22 @@
           <BrushTransition Property="Background" Duration="0:0:0.15" />
         </Transitions>
       </Setter>
-      <Style Selector="^:pointerover">
-        <Setter Property="Background" Value="{DynamicResource CodecScrollThumbHoverBrush}" />
-      </Style>
-      <Style Selector="^:pressed">
-        <Setter Property="Background" Value="{DynamicResource CodecScrollThumbDragBrush}" />
-      </Style>
     </ControlTheme>
-    <!--
-      Overlay scrollbar. WinUI handed this shape over for free; SimpleTheme
-      ships a rail with arrow buttons that reserves layout width.
 
-      Only the ScrollBar is re-templated. SimpleTheme's own ScrollViewer keeps
-      the sizing logic that honours HorizontalScrollBarVisibility, and
-      AllowAutoHide is what lifts the bar off the layout.
+    <!--
+      One scroll bar for the whole app: a pill thumb on no track, without arrow buttons. The bar
+      fills the gutter the ScrollViewer below keeps for it, so it never changes size.
+
+      Showing and hiding: ScrollActivity marks a viewer "scrolling" while its offset moves and
+      for a second after. Hovering or dragging the bar is Avalonia's own :expanded, here with no
+      delay in and the same second out, so the bar stays while it is held.
     -->
     <ControlTheme x:Key="{x:Type ScrollBar}" TargetType="ScrollBar">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="MinWidth" Value="0" />
       <Setter Property="MinHeight" Value="0" />
+      <Setter Property="ShowDelay" Value="0:0:0" />
+      <Setter Property="HideDelay" Value="0:0:1" />
       <Setter Property="Template">
         <ControlTemplate>
           <Border Name="Root" Background="Transparent">
@@ -106,6 +101,63 @@
       </Style>
     </ControlTheme>
 
+    <!--
+      SimpleTheme's ScrollViewer with one change: each bar sits in a gutter of fixed size that
+      is kept whether the bar shows or not, and whether the content overflows or not, so nothing
+      in the content moves when a bar appears. A direction that can never show a bar (Disabled,
+      or Hidden as in a one-line text box) keeps no gutter.
+    -->
+    <ControlTheme x:Key="{x:Type ScrollViewer}" TargetType="ScrollViewer">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="AllowAutoHide" Value="True" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Grid ColumnDefinitions="*,Auto"
+                RowDefinitions="*,Auto">
+            <ScrollContentPresenter Name="PART_ContentPresenter"
+                                    Padding="{TemplateBinding Padding}"
+                                    HorizontalSnapPointsType="{TemplateBinding HorizontalSnapPointsType}"
+                                    VerticalSnapPointsType="{TemplateBinding VerticalSnapPointsType}"
+                                    HorizontalSnapPointsAlignment="{TemplateBinding HorizontalSnapPointsAlignment}"
+                                    VerticalSnapPointsAlignment="{TemplateBinding VerticalSnapPointsAlignment}"
+                                    Background="{TemplateBinding Background}"
+                                    ScrollViewer.IsScrollInertiaEnabled="{TemplateBinding IsScrollInertiaEnabled}">
+              <ScrollContentPresenter.GestureRecognizers>
+                <ScrollGestureRecognizer CanHorizontallyScroll="{Binding CanHorizontallyScroll, ElementName=PART_ContentPresenter}"
+                                         CanVerticallyScroll="{Binding CanVerticallyScroll, ElementName=PART_ContentPresenter}"
+                                         IsScrollInertiaEnabled="{Binding (ScrollViewer.IsScrollInertiaEnabled), ElementName=PART_ContentPresenter}"
+                                         Offset="{Binding Offset, ElementName=PART_ContentPresenter}"
+                                         Viewport="{Binding Viewport, ElementName=PART_ContentPresenter}"
+                                         Extent="{Binding Extent, ElementName=PART_ContentPresenter}" />
+              </ScrollContentPresenter.GestureRecognizers>
+            </ScrollContentPresenter>
+            <Panel Name="PART_VerticalGutter"
+                   Grid.Column="1"
+                   Width="6">
+              <ScrollBar Name="PART_VerticalScrollBar" Orientation="Vertical" />
+            </Panel>
+            <Panel Name="PART_HorizontalGutter"
+                   Grid.Row="1"
+                   Height="6">
+              <ScrollBar Name="PART_HorizontalScrollBar" Orientation="Horizontal" />
+            </Panel>
+          </Grid>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^[VerticalScrollBarVisibility=Disabled] /template/ Panel#PART_VerticalGutter">
+        <Setter Property="IsVisible" Value="False" />
+      </Style>
+      <Style Selector="^[VerticalScrollBarVisibility=Hidden] /template/ Panel#PART_VerticalGutter">
+        <Setter Property="IsVisible" Value="False" />
+      </Style>
+      <Style Selector="^[HorizontalScrollBarVisibility=Disabled] /template/ Panel#PART_HorizontalGutter">
+        <Setter Property="IsVisible" Value="False" />
+      </Style>
+      <Style Selector="^[HorizontalScrollBarVisibility=Hidden] /template/ Panel#PART_HorizontalGutter">
+        <Setter Property="IsVisible" Value="False" />
+      </Style>
+    </ControlTheme>
+
   </Styles.Resources>
 
   <!-- the track's paging areas are invisible but still clickable -->
@@ -121,11 +173,12 @@
     </Setter>
   </Style>
 
-  <Style Selector="ScrollViewer">
-    <Setter Property="AllowAutoHide" Value="True" />
+  <!-- A one-line text box never scrolls up or down, so it keeps no gutter for a bar. -->
+  <Style Selector="TextBox[AcceptsReturn=False]">
+    <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Hidden" />
   </Style>
 
-  <!-- the bar reserves no width and fades in only while it matters -->
+  <!-- hidden at rest; shown while scrolling, hovered or dragged -->
   <Style Selector="ScrollBar">
     <Setter Property="Opacity" Value="0" />
     <Setter Property="Transitions">
@@ -134,54 +187,29 @@
       </Transitions>
     </Setter>
   </Style>
-  <!--
-    The lane itself carries the weight: 4px at rest, 10px once the pointer is on it, with the
-    change animated. The thumb simply fills whatever lane it is given.
-  -->
-  <Style Selector="ScrollBar[Orientation=Vertical]">
-    <Setter Property="Width" Value="4" />
-    <Setter Property="Transitions">
-      <Transitions>
-        <DoubleTransition Property="Opacity" Duration="0:0:0.2" />
-        <DoubleTransition Property="Width" Duration="0:0:0.15" Easing="CubicEaseOut" />
-      </Transitions>
-    </Setter>
-  </Style>
-  <Style Selector="ScrollBar[Orientation=Horizontal]">
-    <Setter Property="Height" Value="4" />
-    <Setter Property="Transitions">
-      <Transitions>
-        <DoubleTransition Property="Opacity" Duration="0:0:0.2" />
-        <DoubleTransition Property="Height" Duration="0:0:0.15" Easing="CubicEaseOut" />
-      </Transitions>
-    </Setter>
-  </Style>
-  <Style Selector="ScrollBar[Orientation=Vertical]:pointerover">
-    <Setter Property="Width" Value="10" />
-  </Style>
-  <Style Selector="ScrollBar[Orientation=Horizontal]:pointerover">
-    <Setter Property="Height" Value="10" />
-  </Style>
-  <!--
-    SimpleTheme gives the bars their own row and column, so a bar that comes and goes, or grows
-    on hover, re-lays the content beside it. Spanning the presenter across both puts the bar
-    over the content instead. Opt-in, because over a row of controls the bar would sit on
-    their last few pixels and take their clicks.
-  -->
-  <Style Selector="ScrollViewer.overlay-bar /template/ ScrollContentPresenter#PART_ContentPresenter">
-    <Setter Property="Grid.ColumnSpan" Value="2" />
-    <Setter Property="Grid.RowSpan" Value="2" />
-  </Style>
-  <!-- A page the reader is working through keeps its bar instead of fading it away. -->
-
-  <Style Selector="ScrollViewer.persistent-scroll /template/ ScrollBar">
+  <Style Selector="ScrollViewer.scrolling /template/ ScrollBar">
     <Setter Property="Opacity" Value="1" />
   </Style>
   <Style Selector="ScrollBar:expanded">
     <Setter Property="Opacity" Value="1" />
   </Style>
-  <Style Selector="ScrollBar:pointerover">
-    <Setter Property="Opacity" Value="1" />
+
+  <!--
+    The thumb's minimum runs along the bar only. Set across it as well, it would stand wider
+    than its 6 px lane and lose its rounded ends to the bar's clip. Track reads this minimum.
+  -->
+  <Style Selector="ScrollBar:vertical /template/ Thumb#thumb">
+    <Setter Property="MinHeight" Value="24" />
+  </Style>
+  <Style Selector="ScrollBar:horizontal /template/ Thumb#thumb">
+    <Setter Property="MinWidth" Value="24" />
+  </Style>
+  <!-- The bar never grows; the thumb only brightens, on hover and further while dragged. -->
+  <Style Selector="ScrollBar:pointerover /template/ Thumb#thumb">
+    <Setter Property="Background" Value="{DynamicResource CodecScrollThumbHoverBrush}" />
+  </Style>
+  <Style Selector="ScrollBar /template/ Thumb#thumb:pressed">
+    <Setter Property="Background" Value="{DynamicResource CodecScrollThumbDragBrush}" />
   </Style>
 
   <!--

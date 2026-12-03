@@ -81,15 +81,12 @@ namespace Codec.Models
         [NotifyPropertyChangedFor(nameof(IsNotInstalled))]
         [NotifyPropertyChangedFor(nameof(CanLaunch))]
         [NotifyPropertyChangedFor(nameof(CanInstall))]
-        [NotifyPropertyChangedFor(nameof(LibraryCardOpacity))]
         [NotifyPropertyChangedFor(nameof(SidebarOpacity))]
         private bool isInstalled = true;
 
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(IsOwnedOnly))]
         [NotifyPropertyChangedFor(nameof(CanInstall))]
-        [NotifyPropertyChangedFor(nameof(LibraryCardOpacity))]
-        [NotifyPropertyChangedFor(nameof(SidebarOpacity))]
         [NotifyPropertyChangedFor(nameof(IsAlsoOwnedOnSteam))]
         private bool isSteamOwned;
 
@@ -485,6 +482,7 @@ namespace Codec.Models
         [NotifyPropertyChangedFor(nameof(IsLibraryIconReady))]
         [NotifyPropertyChangedFor(nameof(RailIconCover))]
         [NotifyPropertyChangedFor(nameof(ShowsRailIconPlaceholder))]
+        [NotifyPropertyChangedFor(nameof(ShowsRailIconSkeleton))]
         [property: JsonPropertyName("LibIconCache")]
         private string? libraryIconCache;
         [JsonIgnore]
@@ -492,12 +490,31 @@ namespace Codec.Models
         [JsonIgnore]
         public bool IsLibraryIconReady => HasLocalAsset(ref _iconFileProbe, LibraryIconCache);
 
-        /// <summary>The rail shows the cover in the icon's square while a game has no icon.</summary>
+        /// <summary>
+        /// True while an icon lookup for this game is queued or running, this session only.
+        /// It is what lets the rail tell "the icon is on its way" from "there is no icon": a
+        /// missing icon is never stored, so without it the two look the same.
+        /// </summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(RailIconCover))]
+        [NotifyPropertyChangedFor(nameof(ShowsRailIconPlaceholder))]
+        [NotifyPropertyChangedFor(nameof(ShowsRailIconSkeleton))]
+        [property: JsonIgnore]
+        private bool isIconLookupPending;
+
+        /// <summary>
+        /// The rail shows the cover in the icon's square once a game is known to have no icon.
+        /// While a lookup is still out, the square waits as a skeleton instead, so the row does
+        /// not show the cover first and then swap it for the icon.
+        /// </summary>
         [JsonIgnore]
-        public string? RailIconCover => !IsLibraryIconReady && IsLibraryCoverReady ? LibraryCapsule : null;
+        public string? RailIconCover => !IsLibraryIconReady && !IsIconLookupPending && IsLibraryCoverReady ? LibraryCapsule : null;
 
         [JsonIgnore]
-        public bool ShowsRailIconPlaceholder => !IsLibraryIconReady && !IsLibraryCoverReady;
+        public bool ShowsRailIconPlaceholder => !IsLibraryIconReady && !IsIconLookupPending && !IsLibraryCoverReady;
+
+        [JsonIgnore]
+        public bool ShowsRailIconSkeleton => !IsLibraryIconReady && IsIconLookupPending;
 
         private AssetProbe? _iconSourceProbe;
         private AssetProbe? _iconFileProbe;
@@ -518,6 +535,7 @@ namespace Codec.Models
             OnPropertyChanged(nameof(IsLibraryIconReady));
             OnPropertyChanged(nameof(RailIconCover));
             OnPropertyChanged(nameof(ShowsRailIconPlaceholder));
+            OnPropertyChanged(nameof(ShowsRailIconSkeleton));
         }
 
         // media
@@ -666,7 +684,7 @@ namespace Codec.Models
                     return true;
                 }
 
-                if ((IsSteamLaunchTarget && IsInstalled) || IsEpicLaunchTarget)
+                if ((IsSteamLaunchTarget || IsEpicLaunchTarget) && IsInstalled)
                 {
                     return true;
                 }
@@ -740,11 +758,9 @@ namespace Codec.Models
         [JsonIgnore]
         public bool CanInstall => IsOwnedOnly && IsSteamLaunchTarget;
 
+        /// <summary>A rail row of a game that is not installed reads quieter, whatever its source.</summary>
         [JsonIgnore]
-        public double LibraryCardOpacity => IsOwnedOnly ? 0.68d : 1d;
-
-        [JsonIgnore]
-        public double SidebarOpacity => IsOwnedOnly ? 0.48d : 1d;
+        public double SidebarOpacity => IsNotInstalled ? 0.48d : 1d;
 
         [JsonIgnore]
         public bool IsEpicLaunchTarget =>

@@ -13,6 +13,16 @@ using System.Threading.Tasks;
 namespace Codec.Services.Scanning.Scanners
 {
     /// <summary>
+    /// One Steam library: whether it could be read at all, the apps its library list names, and
+    /// the install folder of each app that has a manifest and a populated folder in it.
+    /// </summary>
+    public sealed record SteamLibraryInstalls(
+        string LibraryPath,
+        bool IsReachable,
+        IReadOnlyCollection<int> ListedAppIds,
+        IReadOnlyDictionary<int, string> InstalledFolders);
+
+    /// <summary>
     /// Steam launcher integration — reads install path from registry, parses libraryfolders.vdf.
     /// VDF path is cached after first discovery; subsequent scans skip the lookup entirely.
     /// </summary>
@@ -24,7 +34,66 @@ namespace Codec.Services.Scanning.Scanners
         public override string PlatformName => "Steam";
         public string? DetectedSteamClientPath { get; private set; }
 
+        private readonly string? _libraryListOverride;
         private string? _cachedVdfPath;
+
+        public SteamScanner()
+        {
+        }
+
+        /// <summary>Reads the given libraryfolders.vdf instead of the one the registry points at.</summary>
+        internal SteamScanner(string libraryListPath) => _libraryListOverride = libraryListPath;
+
+        /// <summary>
+        /// Every Steam library on this machine and the games installed in it, read exactly as a
+        /// scan reads them. Null when there is no Steam library list to read here.
+        /// </summary>
+        public async Task<IReadOnlyList<SteamLibraryInstalls>?> ReadLibraryInstallsAsync(CancellationToken cancellationToken = default)
+        {
+            List<SteamLibraryFolder> folders;
+            try
+            {
+                folders = await ParseLibraryFoldersAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[SteamScanner] Library list unreadable: {ex.Message}");
+                return null;
+            }
+
+            if (folders.Count == 0)
+                return null;
+
+            var libraries = new List<SteamLibraryInstalls>(folders.Count);
+            foreach (SteamLibraryFolder folder in folders)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var installed = new Dictionary<int, string>();
+                bool isReachable = Directory.Exists(System.IO.Path.Combine(folder.Path, "steamapps"));
+                if (isReachable)
+                {
+                    try
+                    {
+                        foreach (SteamGameInfo game in await ParseAppManifestsAsync(folder.Path, folder.AppIds).ConfigureAwait(false))
+                        {
+                            string gameFolderPath = System.IO.Path.Combine(game.LibraryPath, "steamapps", "common", game.InstallDir);
+                            if (IsInstallFolderPopulated(gameFolderPath))
+                                installed.TryAdd(game.AppId, gameFolderPath);
+                        }
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        Debug.WriteLine($"[SteamScanner] Library at {folder.Path} unreadable: {ex.Message}");
+                        isReachable = false;
+                        installed.Clear();
+                    }
+                }
+
+                libraries.Add(new SteamLibraryInstalls(folder.Path, isReachable, folder.AppIds, installed));
+            }
+
+            return libraries;
+        }
 
         /// <summary>The Steam client's install folder from HKCU SteamPath, or null when there is none on disk.</summary>
         public static string? FindSteamRoot()
@@ -217,6 +286,9 @@ namespace Codec.Services.Scanning.Scanners
         /// </summary>
         private string? DiscoverVdfPath()
         {
+            if (_libraryListOverride != null)
+                return File.Exists(_libraryListOverride) ? _libraryListOverride : null;
+
             if (_cachedVdfPath != null)
                 return _cachedVdfPath;
 

@@ -31,7 +31,7 @@ Velopack remains responsible for installation and updates.
 Create a Windows x64 release with the existing Codec package identity:
 
 ```powershell
-.\scripts\package.ps1 -Version 0.8.0
+.\scripts\package.ps1 -Version 0.9.0
 ```
 
 Publish output is written to `obj\publish-avalonia`; Velopack artifacts are written to `obj\velopack-releases`.

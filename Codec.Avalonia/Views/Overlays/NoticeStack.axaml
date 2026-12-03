@@ -1,0 +1,102 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Codec.Controls"
+             xmlns:converters="using:Codec.Converters"
+             x:Class="Codec.Views.Overlays.NoticeStack"
+             x:CompileBindings="False"
+             ClipToBounds="False">
+  <!--
+    Background work and finished results report here, one card each, stacked up from the
+    bottom right corner. Newest on top, so a card arriving moves none of the others.
+
+    A templated control clips to its bounds, which are the stack's own, so the UserControl and
+    the ItemsControl are told not to: the cards' shadows reach well past them.
+  -->
+  <UserControl.Resources>
+    <converters:NoticeKindToIconConverter x:Key="NoticeKindToIcon" />
+  </UserControl.Resources>
+
+  <ItemsControl ItemsSource="{Binding Notices}" ClipToBounds="False">
+    <ItemsControl.ItemsPanel>
+      <ItemsPanelTemplate>
+        <controls:NoticeStackPanel Spacing="8" />
+      </ItemsPanelTemplate>
+    </ItemsControl.ItemsPanel>
+
+    <ItemsControl.ItemTemplate>
+      <DataTemplate>
+        <Border Classes="notice-card reveal"
+                Classes.error="{Binding IsError}"
+                IsVisible="False"
+                controls:Reveal.IsOpen="{Binding IsShown}">
+          <Grid ColumnDefinitions="16,*,Auto"
+                RowDefinitions="Auto,Auto"
+                ColumnSpacing="12">
+            <!-- The icon sits on the first line, not in the middle of a two-line card. -->
+            <LucideIcon Classes="notice-icon"
+                        Classes.spin="{Binding IsSpinning}"
+                        VerticalAlignment="Top"
+                        Margin="0,2,0,0"
+                        Size="16"
+                        StrokeWidth="1.75"
+                        Kind="{Binding Kind, Converter={StaticResource NoticeKindToIcon}}" />
+
+            <!--
+              One line, and a second only where the first would be a fact without a meaning:
+              knowing Codec is running as Administrator is no use without knowing what it costs.
+            -->
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+              <TextBlock Classes="notice-text" Text="{Binding Text}" />
+              <TextBlock Classes="caption"
+                         TextWrapping="Wrap"
+                         MaxLines="3"
+                         TextTrimming="CharacterEllipsis"
+                         IsVisible="{Binding HasDetail}"
+                         Text="{Binding Detail}" />
+            </StackPanel>
+
+            <!-- Kept out of the line's height, so a card gaining or losing its X does not resize. -->
+            <StackPanel Grid.Column="2"
+                        Orientation="Horizontal"
+                        VerticalAlignment="Top"
+                        Margin="0,-2,-6,-2"
+                        Spacing="4">
+              <Button Classes="text-btn notice-action"
+                      VerticalAlignment="Center"
+                      IsVisible="{Binding HasAction}"
+                      Content="{Binding ActionText}"
+                      Command="{Binding $parent[ItemsControl].DataContext.RestartToUpdateCommand}" />
+              <Button Classes="icon-quiet"
+                      Width="22"
+                      Height="22"
+                      VerticalAlignment="Center"
+                      Foreground="{DynamicResource CodecTextMutedBrush}"
+                      IsVisible="{Binding IsDismissible}"
+                      Command="{Binding $parent[ItemsControl].DataContext.DismissNoticeCommand}"
+                      CommandParameter="{Binding}"
+                      AutomationProperties.Name="Dismiss"
+                      ToolTip.Tip="Dismiss">
+                <LucideIcon Kind="X" Size="13" StrokeWidth="1.75" />
+              </Button>
+            </StackPanel>
+
+            <!--
+              The line keeps its room once a card has had it and only fades, so a card whose
+              work ends does not shrink under the cards above it.
+            -->
+            <controls:Hairline Grid.Row="1"
+                               Grid.Column="1"
+                               Grid.ColumnSpan="2"
+                               Classes="hold"
+                               Classes.shown="{Binding IsBusy}"
+                               Margin="0,8,0,0"
+                               IsVisible="{Binding HasProgressTrack}"
+                               IsIndeterminate="{Binding IsIndeterminate}"
+                               Value="{Binding Progress}"
+                               Maximum="100" />
+          </Grid>
+        </Border>
+      </DataTemplate>
+    </ItemsControl.ItemTemplate>
+  </ItemsControl>
+</UserControl>

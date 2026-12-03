@@ -203,7 +203,7 @@ public sealed class Hairline : TemplatedControl
 
     /// <summary>
     /// The sweep is a style animation on a normalized progress, switched on by a class, the
-    /// same way Motion.axaml's "breathe" runs. Avalonia only allows an endless animation that
+    /// same way Motion.axaml's "spin" runs. Avalonia only allows an endless animation that
     /// way: RunAsync refuses them, and because that task was discarded the sweep silently
     /// never moved while the refusal filled crash.log.
     /// </summary>

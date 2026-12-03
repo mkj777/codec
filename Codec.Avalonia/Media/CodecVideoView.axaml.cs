@@ -165,7 +165,8 @@ public sealed partial class CodecVideoView : UserControl
     private void OnLengthChanged(object? sender, MediaPlayerLengthChangedEventArgs e)
         => Dispatcher.UIThread.Post(() =>
         {
-            if (!_disposed)
+            // A zero length is a length not yet known, not a clip of no length.
+            if (!_disposed && e.Length > 0)
                 DurationText.Text = FormatTime(e.Length);
         });
 
@@ -189,6 +190,8 @@ public sealed partial class CodecVideoView : UserControl
         _mediaPlayer.Media = null;
         ReleaseMedia();
         ResetTransport();
+        // The last clip's length is not this one's; nothing shows until this one's is known.
+        DurationText.Text = string.Empty;
 
         if (Source == null)
             return;

@@ -24,6 +24,8 @@
     drop shadow effect on the text itself.
   -->
   <Style Selector="TextBlock.shadow-title">
+    <!-- A TextBlock clips to its bounds, and the effect is drawn inside that clip. -->
+    <Setter Property="ClipToBounds" Value="False" />
     <Setter Property="Effect">
       <DropShadowEffect BlurRadius="34" OffsetX="0" OffsetY="8" Color="#000000" Opacity="0.62" />
     </Setter>
@@ -32,7 +34,7 @@
   <!-- disclosure, shared with Settings -->
   <Style Selector="Button.disclosure">
     <Setter Property="MinHeight" Value="0" />
-    <Setter Property="Padding" Value="0,7" />
+    <Setter Property="Padding" Value="0,8" />
     <Setter Property="CornerRadius" Value="0" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
@@ -66,7 +68,7 @@
     <Setter Property="Height" Value="58" />
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="Padding" Value="24,0" />
-    <Setter Property="CornerRadius" Value="29" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusPill}" />
     <Setter Property="Background" Value="{DynamicResource DetailsHeroPlayFillBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource DetailsHeroPlayRimBrush}" />
     <Setter Property="BorderThickness" Value="1.5" />
@@ -102,7 +104,6 @@
     <Setter Property="Opacity" Value="0.46" />
   </Style>
   <Style Selector="TextBlock.hero-play-text">
-    <Setter Property="FontFamily" Value="{StaticResource CodecDisplayFontFamily}" />
     <Setter Property="FontSize" Value="16" />
     <Setter Property="FontWeight" Value="700" />
     <Setter Property="LetterSpacing" Value="1.92" />
@@ -115,7 +116,8 @@
     <Setter Property="Height" Value="40" />
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="Padding" Value="0" />
-    <Setter Property="CornerRadius" Value="16" />
+    <!-- a soft square beside the round pill; the large step is the nearest to the 16 it had -->
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusLarge}" />
     <Setter Property="Background" Value="{DynamicResource DetailsHeroGearFillBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource DetailsHeroGearRimBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource CodecAccentBrush}" />
@@ -142,32 +144,42 @@
   </Style>
 
   <!-- Game Settings, standing on the right edge of the art -->
+  <!--
+    The panel takes the art band's full height below the window's 44 px caption strip, which
+    lies over the top of the band and would otherwise cover the panel's head with the window
+    buttons and the drag region. Each top margin is that strip plus the gap the panel keeps
+    below it, the same gap as at its foot. The width here is the narrowest it gets; the view
+    widens it with the page.
+
+    The scroller inside reaches into the right padding (GameDetailView.axaml), so its bar runs
+    near the panel's edge rather than inside the content, and the content keeps the same inset
+    on both sides.
+  -->
   <Style Selector="Border.settings-panel">
     <Setter Property="Width" Value="300" />
-    <Setter Property="MaxHeight" Value="320" />
-    <Setter Property="Margin" Value="0,24" />
-    <Setter Property="Padding" Value="22" />
+    <Setter Property="Margin" Value="0,68,0,24" />
+    <Setter Property="Padding" Value="16" />
     <Setter Property="HorizontalAlignment" Value="Right" />
     <Setter Property="VerticalAlignment" Value="Stretch" />
     <Setter Property="Background" Value="{DynamicResource CodecBackgroundBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource CodecLineBrush}" />
     <Setter Property="BorderThickness" Value="1,0,0,1" />
+    <!-- large on the free corners, square where it meets the window's edge -->
     <Setter Property="CornerRadius" Value="14,0,0,14" />
   </Style>
   <Style Selector="Grid.detail-page.settings-compact Border.settings-panel">
-    <Setter Property="Margin" Value="0,18" />
-    <Setter Property="Padding" Value="20" />
+    <Setter Property="Margin" Value="0,60,0,16" />
   </Style>
   <Style Selector="Grid.detail-page.settings-tight Border.settings-panel">
-    <Setter Property="Margin" Value="0,14" />
-    <Setter Property="Padding" Value="18" />
+    <Setter Property="Margin" Value="0,56,0,12" />
   </Style>
+  <!-- 12 px of inset all round: 4 here, 8 from each group's own margin inside it -->
   <Style Selector="Border.settings-card">
     <Setter Property="Background" Value="{DynamicResource CodecSurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource CodecLineBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="8" />
-    <Setter Property="Padding" Value="10,2" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusMedium}" />
+    <Setter Property="Padding" Value="12,4" />
   </Style>
   <Style Selector="TextBlock.settings-label">
     <Setter Property="FontSize" Value="11" />
@@ -181,13 +193,13 @@
     <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
   </Style>
   <Style Selector="Button.settings-btn">
-    <Setter Property="Padding" Value="14,7" />
+    <Setter Property="Padding" Value="12,6" />
     <Setter Property="FontSize" Value="12" />
     <Setter Property="Background" Value="{DynamicResource CodecSurfaceBrush}" />
   </Style>
   <Style Selector="Button.settings-btn.settings-wide">
     <Setter Property="HorizontalAlignment" Value="Stretch" />
-    <Setter Property="Padding" Value="0,9" />
+    <Setter Property="Padding" Value="0,8" />
     <Setter Property="FontSize" Value="13" />
   </Style>
   <Style Selector="Button.settings-btn.settings-danger">
@@ -206,7 +218,7 @@
     <Setter Property="Background" Value="{DynamicResource CodecBackgroundBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource CodecLineStrongBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusMedium}" />
   </Style>
 
   <!-- the second copy a Steam account already holds -->
@@ -214,8 +226,8 @@
     <Setter Property="Background" Value="#18D4A832" />
     <Setter Property="BorderBrush" Value="#55D4A832" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="6" />
-    <Setter Property="Padding" Value="9,6" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusSmall}" />
+    <Setter Property="Padding" Value="8,4" />
   </Style>
 
   <!--
@@ -283,6 +295,9 @@
     The three layouts of the facts. Comfortable and compact keep the platforms and links in a
     column on the right; tight moves them under the facts. Positions are set here rather than in
     the markup because a local value outranks a style setter and the tight layout would never take.
+
+    The column has no right margin of its own: the scroller's gutter and the 6 px it keeps from
+    the window's edge (GameDetailView.axaml) now hold the links 16 px in, where they were.
   -->
   <Style Selector="Grid.detail-page StackPanel.details-actions">
     <Setter Property="Grid.Row" Value="0" />
@@ -290,7 +305,7 @@
     <Setter Property="Grid.ColumnSpan" Value="1" />
     <Setter Property="HorizontalAlignment" Value="Right" />
     <Setter Property="VerticalAlignment" Value="Top" />
-    <Setter Property="Margin" Value="0,14,12,0" />
+    <Setter Property="Margin" Value="0,14,0,0" />
     <Setter Property="Spacing" Value="{DynamicResource DetailsSectionSpacing}" />
   </Style>
   <Style Selector="Grid.detail-page ItemsControl.details-platforms">
@@ -303,7 +318,7 @@
   </Style>
 
   <Style Selector="Grid.detail-page.compact StackPanel.details-actions">
-    <Setter Property="Margin" Value="0,10,6,0" />
+    <Setter Property="Margin" Value="0,10,0,0" />
   </Style>
   <Style Selector="Grid.detail-page.compact ItemsControl.details-platforms">
     <Setter Property="Margin" Value="0,-4,2,8" />
@@ -340,7 +355,7 @@
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="Margin" Value="6,0" />
-    <Setter Property="CornerRadius" Value="999" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusPill}" />
     <Setter Property="Background" Value="#B3141210" />
     <Setter Property="BorderBrush" Value="{DynamicResource CodecLineBrush}" />
     <Setter Property="BorderThickness" Value="1" />
@@ -367,8 +382,8 @@
     <Setter Property="Margin" Value="0,0,0,14" />
   </Style>
   <Style Selector="Border.tl-badge">
-    <Setter Property="CornerRadius" Value="6" />
-    <Setter Property="Padding" Value="7,2" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusSmall}" />
+    <Setter Property="Padding" Value="8,2" />
     <Setter Property="BorderBrush" Value="{DynamicResource CodecPrimaryLineBrush}" />
   </Style>
 </Styles>

@@ -290,3 +290,25 @@ public sealed class FirstItemConverter : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
         => throw new NotSupportedException();
 }
+
+/// <summary>
+/// The icon a notice card shows for its kind. The busy kind spins its own loader in the card,
+/// so it has no entry here.
+/// </summary>
+public sealed class NoticeKindToIconConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => value switch
+        {
+            Codec.Notices.NoticeKind.Download => Lucide.Avalonia.LucideIconKind.Download,
+            Codec.Notices.NoticeKind.UpdateReady => Lucide.Avalonia.LucideIconKind.CircleArrowUp,
+            Codec.Notices.NoticeKind.Done => Lucide.Avalonia.LucideIconKind.Check,
+            Codec.Notices.NoticeKind.Info => Lucide.Avalonia.LucideIconKind.Info,
+            Codec.Notices.NoticeKind.Warning => Lucide.Avalonia.LucideIconKind.TriangleAlert,
+            Codec.Notices.NoticeKind.Error => Lucide.Avalonia.LucideIconKind.CircleAlert,
+            _ => Lucide.Avalonia.LucideIconKind.LoaderCircle,
+        };
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => throw new NotSupportedException();
+}

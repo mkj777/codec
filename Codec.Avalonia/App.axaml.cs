@@ -25,6 +25,9 @@ public sealed partial class App : Application
         // is applied, which is before its first frame.
         TemplatedControl.TemplateAppliedEvent.AddClassHandler<TopLevel>(
             (topLevel, _) => TextOptions.SetTextRenderingMode(topLevel, TextRenderingMode.Antialias));
+
+        // Scroll bars show while their viewer scrolls, in every viewer the app creates.
+        Codec.Controls.ScrollActivity.Register();
     }
 
     public override void OnFrameworkInitializationCompleted()

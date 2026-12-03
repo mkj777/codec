@@ -8,18 +8,41 @@
     <Setter Property="Background" Value="{DynamicResource CodecSurfaceRaisedBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource CodecLineBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="20" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusLarge}" />
     <Setter Property="BoxShadow" Value="0 44 110 0 #8C000000" />
   </Style>
 
-  <!-- the notice pill: one line of feedback, never a panel -->
-  <Style Selector="Border.notice">
-    <Setter Property="Background" Value="{DynamicResource CodecNoticeBrush}" />
+  <!--
+    a notice card: one line of feedback in the bottom right corner, never a panel. The icon
+    takes the accent; only an error takes the primary.
+  -->
+  <Style Selector="Border.notice-card">
+    <Setter Property="Width" Value="320" />
+    <Setter Property="Background" Value="{DynamicResource CodecSurfaceRaisedBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource CodecLineBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="999" />
-    <Setter Property="Padding" Value="16,11,20,11" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusMedium}" />
+    <Setter Property="Padding" Value="16,12" />
     <Setter Property="BoxShadow" Value="0 18 44 0 #80000000" />
+  </Style>
+  <Style Selector="Border.notice-card LucideIcon.notice-icon">
+    <Setter Property="Foreground" Value="{DynamicResource CodecAccentBrush}" />
+  </Style>
+  <Style Selector="Border.notice-card.error LucideIcon.notice-icon">
+    <Setter Property="Foreground" Value="{DynamicResource CodecPrimaryBrush}" />
+  </Style>
+  <Style Selector="Border.notice-card TextBlock.notice-text">
+    <Setter Property="FontSize" Value="13.5" />
+    <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    <Setter Property="MaxLines" Value="1" />
+  </Style>
+  <Style Selector="Border.notice-card Button.notice-action">
+    <Setter Property="Foreground" Value="{DynamicResource CodecPrimaryBrush}" />
+    <Setter Property="FontWeight" Value="600" />
+  </Style>
+  <Style Selector="Border.notice-card Button.notice-action:pointerover">
+    <Setter Property="Foreground" Value="{DynamicResource CodecPrimaryHoverBrush}" />
   </Style>
 
   <!-- a full-width hairline between groups -->
@@ -33,7 +56,7 @@
     <Setter Property="Margin" Value="0" />
   </Style>
   <Style Selector="Border.meta-row">
-    <Setter Property="Padding" Value="0,11" />
+    <Setter Property="Padding" Value="0,12" />
     <Setter Property="BorderBrush" Value="{DynamicResource CodecLine2Brush}" />
     <Setter Property="BorderThickness" Value="0,1,0,0" />
   </Style>
@@ -44,7 +67,7 @@
   <Style Selector="Border.taxonomy-chip">
     <Setter Property="BorderBrush" Value="{DynamicResource CodecLineBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="9" />
-    <Setter Property="Padding" Value="10,5" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusSmall}" />
+    <Setter Property="Padding" Value="10,4" />
   </Style>
 </Styles>

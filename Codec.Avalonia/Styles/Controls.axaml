@@ -32,6 +32,47 @@
         </ControlTemplate>
       </Setter>
     </ControlTheme>
+
+    <!--
+      A row of the sort menu. The template draws only what the row's own setters say, so the
+      base theme's orange selection cannot paint underneath. Hover is the quiet wash; the chosen
+      row keeps a slightly stronger one, with the same light text and no change of weight.
+    -->
+    <ControlTheme x:Key="DropdownItemTheme" TargetType="ListBoxItem">
+      <Setter Property="Padding" Value="8,6" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusSmall}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource CodecTextMutedBrush}" />
+      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <ContentPresenter Name="PART_ContentPresenter"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                            Padding="{TemplateBinding Padding}" />
+        </ControlTemplate>
+      </Setter>
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.14" />
+          <BrushTransition Property="Foreground" Duration="0:0:0.14" />
+        </Transitions>
+      </Setter>
+      <Style Selector="^:pointerover">
+        <Setter Property="Background" Value="{DynamicResource CodecHoverWashBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
+      </Style>
+      <Style Selector="^:selected">
+        <Setter Property="Background" Value="{DynamicResource CodecSelectedWashBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
+      </Style>
+    </ControlTheme>
   </Styles.Resources>
 
   <!--
@@ -46,8 +87,8 @@
   <Style Selector="Button">
     <Setter Property="FocusAdorner" Value="{x:Null}" />
     <Setter Property="MinHeight" Value="30" />
-    <Setter Property="Padding" Value="9,7" />
-    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="12,6" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusSmall}" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="{DynamicResource CodecLineBrush}" />
     <Setter Property="BorderThickness" Value="1" />
@@ -106,12 +147,11 @@
   <!-- play: the one filled action -->
   <Style Selector="Button.play">
     <Setter Property="MinHeight" Value="0" />
-    <Setter Property="Padding" Value="20,9" />
-    <Setter Property="CornerRadius" Value="999" />
+    <Setter Property="Padding" Value="20,8" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusPill}" />
     <Setter Property="Background" Value="{DynamicResource CodecPrimaryBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource CodecPrimaryBrush}" />
     <Setter Property="Foreground" Value="#221E19" />
-    <Setter Property="FontFamily" Value="{StaticResource CodecDisplayFontFamily}" />
     <Setter Property="FontSize" Value="13.5" />
     <Setter Property="FontWeight" Value="700" />
     <Setter Property="LetterSpacing" Value="0.54" />
@@ -160,7 +200,7 @@
     <Setter Property="Height" Value="36" />
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="Padding" Value="0" />
-    <Setter Property="CornerRadius" Value="18" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusPill}" />
   </Style>
   <Style Selector="Button.icon-ghost:pointerover">
     <Setter Property="Background" Value="{DynamicResource CodecHoverWashBrush}" />
@@ -187,7 +227,7 @@
     <Setter Property="Height" Value="32" />
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="Padding" Value="0" />
-    <Setter Property="CornerRadius" Value="16" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusPill}" />
     <Setter Property="Background" Value="#4D000000" />
     <Setter Property="BorderBrush" Value="{DynamicResource CodecOnArtLineBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
@@ -206,7 +246,7 @@
     <Setter Property="Height" Value="30" />
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="Padding" Value="0" />
-    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusSmall}" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
   </Style>
@@ -226,7 +266,7 @@
   <Style Selector="Button.text-btn">
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="Padding" Value="2,2" />
-    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusSmall}" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="FontSize" Value="13.5" />
@@ -250,19 +290,18 @@
     Caption buttons: the button itself is the hit area, the full height of the strip and flush
     into the corner. The flushness matters more than it looks. Maximized, the close button has
     to be hittable by throwing the pointer at the top-right of the screen, and any inset breaks
-    that. What lights up is only the rounded pad inside, so the inset is visual and the gap
-    between pads and to the window edge stays clickable.
+    that. The pad inside fills the whole button, so the hover colour runs edge to edge into the corner.
   -->
   <Style Selector="Button.chrome">
-    <Setter Property="Width" Value="38" />
+    <Setter Property="Width" Value="46" />
     <Setter Property="Height" Value="44" />
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="CornerRadius" Value="0" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="HorizontalContentAlignment" Value="Left" />
-    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
     <Setter Property="Foreground" Value="{DynamicResource CodecTextMutedBrush}" />
   </Style>
   <Style Selector="Button.chrome:pointerover">
@@ -273,9 +312,7 @@
     <Setter Property="Background" Value="Transparent" />
   </Style>
   <Style Selector="Button.chrome Border.chrome-pad">
-    <Setter Property="Width" Value="34" />
-    <Setter Property="Height" Value="28" />
-    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="CornerRadius" Value="0" />
     <Setter Property="Background" Value="Transparent" />
   </Style>
   <Style Selector="Button.chrome:pointerover Border.chrome-pad">
@@ -359,7 +396,7 @@
     <Setter Property="Height" Value="30" />
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="Padding" Value="10,5,10,6" />
-    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusSmall}" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="{DynamicResource CodecLineBrush}" />
     <Setter Property="BorderThickness" Value="1" />
@@ -407,8 +444,8 @@
     <Setter Property="Height" Value="30" />
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="MinWidth" Value="132" />
-    <Setter Property="Padding" Value="10,7" />
-    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusSmall}" />
     <Setter Property="Background" Value="{DynamicResource CodecSurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource CodecLineBrush}" />
     <Setter Property="BorderThickness" Value="1" />
@@ -445,48 +482,42 @@
     <Setter Property="RenderTransform" Value="translateY(1px)" />
   </Style>
 
+  <!--
+    A popup on the overlay layer is hosted by a control that clips to the popup's size, and so
+    does the transform control inside its template. Either would cut every popup's shadow off
+    at its edge.
+  -->
+  <Style Selector="OverlayPopupHost, OverlayPopupHost /template/ LayoutTransformControl">
+    <Setter Property="ClipToBounds" Value="False" />
+  </Style>
+
   <Style Selector="Border.dropdown-popup">
     <Setter Property="Background" Value="{DynamicResource CodecSurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource CodecLineBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="8" />
-    <Setter Property="Padding" Value="5" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusMedium}" />
+    <Setter Property="Padding" Value="4" />
     <Setter Property="BoxShadow" Value="0 14 36 0 #80000000" />
   </Style>
+  <!--
+    The menu never scrolls, so it keeps no gutter for a bar, and its rows come from
+    DropdownItemTheme: SimpleTheme paints selection inside the row's template in its own
+    accent orange, where no setter on the row reaches.
+  -->
   <Style Selector="ListBox.dropdown-list">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Padding" Value="0" />
-  </Style>
-  <Style Selector="ListBox.dropdown-list ListBoxItem">
-    <Setter Property="Padding" Value="8,6" />
-    <Setter Property="MinHeight" Value="0" />
-    <Setter Property="CornerRadius" Value="6" />
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="Foreground" Value="{DynamicResource CodecTextMutedBrush}" />
-    <Setter Property="FontSize" Value="12.5" />
-    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-    <Setter Property="Transitions">
-      <Transitions>
-        <BrushTransition Property="Background" Duration="0:0:0.14" />
-        <BrushTransition Property="Foreground" Duration="0:0:0.14" />
-      </Transitions>
-    </Setter>
-  </Style>
-  <Style Selector="ListBox.dropdown-list ListBoxItem:pointerover">
-    <Setter Property="Background" Value="{DynamicResource CodecHoverWashBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
-  </Style>
-  <Style Selector="ListBox.dropdown-list ListBoxItem:selected">
-    <Setter Property="Background" Value="{DynamicResource CodecPrimaryWashBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
+    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+    <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+    <Setter Property="ItemContainerTheme" Value="{StaticResource DropdownItemTheme}" />
   </Style>
 
   <!-- text entry -->
   <Style Selector="TextBox">
     <Setter Property="MinHeight" Value="32" />
     <Setter Property="Padding" Value="10,6" />
-    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusMedium}" />
     <Setter Property="Background" Value="{DynamicResource CodecSurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource CodecLineBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
@@ -513,7 +544,7 @@
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="Padding" Value="30,0,10,0" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
-    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusMedium}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="Background" Value="{DynamicResource CodecSurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource CodecFieldLineBrush}" />
@@ -574,7 +605,7 @@
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusSmall}" />
     <Setter Property="Transitions">
       <Transitions>
         <DoubleTransition Property="Opacity" Duration="0:0:0.14" />
@@ -591,8 +622,8 @@
   </Style>
 
   <Style Selector="ToolTip">
-    <Setter Property="Padding" Value="8,5" />
-    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusSmall}" />
     <Setter Property="Background" Value="{DynamicResource CodecSurfaceRaisedBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource CodecLineBrush}" />
     <Setter Property="BorderThickness" Value="1" />

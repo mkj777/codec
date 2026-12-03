@@ -5,7 +5,9 @@ using Avalonia.Interactivity;
 using Codec.ViewModels;
 using System.Linq;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Codec.Infrastructure;
+using Codec.Models;
 using Lucide.Avalonia;
 using System.Diagnostics;
 
@@ -26,6 +28,7 @@ public sealed partial class MainWindow : Window
     private Size _normalSize;
     private bool _placementCaptureQueued;
     private CancellationTokenSource? _stateShift;
+    private MainViewModel? _railViewModel;
 
     public MainWindow()
     {
@@ -42,6 +45,62 @@ public sealed partial class MainWindow : Window
     {
         _windowService = windowService;
         _trayService = trayService;
+    }
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        if (_railViewModel != null)
+            _railViewModel.RailRevealRequested -= OnRailRevealRequested;
+
+        _railViewModel = DataContext as MainViewModel;
+        if (_railViewModel != null)
+            _railViewModel.RailRevealRequested += OnRailRevealRequested;
+
+        base.OnDataContextChanged(e);
+    }
+
+    /// <summary>
+    /// Waits for the request that raised it to finish, so the list already holds the rows it
+    /// was just given, but still runs before the next frame is laid out and drawn. The rail
+    /// therefore never shows the old position first.
+    /// </summary>
+    private void OnRailRevealRequested(Game game) =>
+        Dispatcher.UIThread.Post(() => RevealRailRow(game), DispatcherPriority.Normal);
+
+    /// <summary>
+    /// Scrolls the rail so a game's row stands where the first row stands at the top of the
+    /// list, or as close to it as the list can scroll. A plain ScrollIntoView stops at the
+    /// nearest edge, which for a row further down is the bottom, behind the fade above the
+    /// mascot.
+    ///
+    /// The row may not be realised yet, so the list first scrolls it into view the usual way,
+    /// which makes the container, and the exact offset is read from that container.
+    /// </summary>
+    private void RevealRailRow(Game game)
+    {
+        if (RailList.ItemsSource is not System.Collections.IList items)
+            return;
+
+        int index = items.IndexOf(game);
+        if (index < 0 || RailList.FindDescendantOfType<ScrollViewer>() is not { } scroller)
+            return;
+
+        RailList.ScrollIntoView(index);
+        RailList.UpdateLayout();
+
+        if (RailList.ContainerFromIndex(index) is not Control row ||
+            row.TranslatePoint(default, scroller) is not { } rowTop)
+        {
+            return;
+        }
+
+        // The first row rests below the list's top padding and its own margin; this row lands
+        // on the same line.
+        double restingTop = RailList.Padding.Top + row.Margin.Top;
+        double maximum = Math.Max(0, scroller.Extent.Height - scroller.Viewport.Height);
+        double target = Math.Clamp(scroller.Offset.Y + rowTop.Y - restingTop, 0, maximum);
+
+        scroller.Offset = new Vector(scroller.Offset.X, target);
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
