@@ -147,6 +147,13 @@ public partial class MainViewModel
 
     public bool IsScanScreenBusy => !IsScanScreenComplete;
 
+    /// <summary>What the first-run scan is doing right now, in a few words.</summary>
+    public string OnboardingScanActivity => IsScanning
+        ? "Looking for games"
+        : ImportRemainingCount > 0 ? "Adding games" : "Finishing up";
+
+    public string OnboardingAddedText => AddedCount == 1 ? "1 game added" : $"{AddedCount} games added";
+
     // -----------------------------------------------------------------------------
     // Loading
     // -----------------------------------------------------------------------------

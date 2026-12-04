@@ -367,12 +367,15 @@
       cards take the pointer. They sit above every overlay, since work started from Settings
       must still report back, but never accept input that an overlay should have taken.
 
+      Onboarding sits above them: nothing reports on top of the welcome flow.
+
       The right inset keeps the cards clear of the shelf's scroll bar (6 px wide, 12 px from
       the edge) and of the window's resize border; the top one keeps them under the caption.
     -->
     <overlays:NoticeStack Grid.RowSpan="2"
                           Grid.ColumnSpan="2"
                           ZIndex="70"
+                          IsVisible="{Binding !IsOnboardingVisible}"
                           IsHitTestVisible="{Binding !IsAnyModalOpen}"
                           HorizontalAlignment="Right"
                           VerticalAlignment="Stretch"

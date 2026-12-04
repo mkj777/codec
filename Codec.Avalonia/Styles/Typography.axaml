@@ -37,7 +37,7 @@
     <Setter Property="FontSize" Value="48" />
     <Setter Property="FontWeight" Value="700" />
     <Setter Property="LetterSpacing" Value="-0.72" />
-    <Setter Property="LineHeight" Value="49" />
+    <Setter Property="LineHeight" Value="58" />
   </Style>
   <Style Selector="TextBlock.ob-subtitle">
     <Setter Property="FontSize" Value="28" />

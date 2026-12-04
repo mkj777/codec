@@ -137,9 +137,17 @@ public partial class MainViewModel
         try
         {
             // The sync and its enrichment run on the thread pool, so they get copies, not the bound games.
-            List<Game> librarySnapshot = CreateDetachedLibrarySnapshot();
+            // The copy is taken once signed in, not before: a QR sign-in can take a minute, and a
+            // scan running alongside adds games meanwhile that the sync must count as known.
+            List<Game> librarySnapshot = [];
+            async Task<IReadOnlyList<Game>> TakeLibrarySnapshotAsync()
+            {
+                librarySnapshot = await RunOnUiThreadAsync(CreateDetachedLibrarySnapshot).ConfigureAwait(false);
+                return librarySnapshot;
+            }
+
             SteamSyncResult result = await _services.SteamLibrary.SyncAsync(
-                librarySnapshot,
+                TakeLibrarySnapshotAsync,
                 SteamAccountName,
                 useQr,
                 (game, ct) => EnrichSteamGameAsync(game, librarySnapshot, ct),
@@ -301,8 +309,7 @@ public partial class MainViewModel
 
     private void NotifySteamLibraryVisibilityChanged()
     {
-        OnPropertyChanged(nameof(HasGames));
-        OnPropertyChanged(nameof(IsEmptyLibrary));
+        NotifyLibraryEmptinessChanged();
         NotifyLibrarySummaryChanged();
     }
 
@@ -318,6 +325,13 @@ public partial class MainViewModel
             game.ImportedFrom,
             game.SteamID,
             MetadataLookupName: game.MetadataLookupName);
+
+        // A scan running now finds every installed Steam game itself, and its commit completes
+        // this record (CommitImportedGameAsync). Importing it here as well doubled the network
+        // work on exactly the games the scan was busy with. What the scan does not add stays a
+        // record, and the next sync picks it up.
+        if (IsImportActive && game.IsInstalled)
+            return null;
 
         var snapshot = librarySnapshot.Where(item => item.Id != game.Id).ToList();
         GameImportResult result = await _services.GameImportPipeline
@@ -340,9 +354,9 @@ public partial class MainViewModel
         return enriched.IsFullyImported && enriched.DisplayedAssetsReady ? enriched : null;
     }
 
-    private Task PublishSteamAchievementUpdatesAsync(IReadOnlyList<SteamAchievementUpdate> updates)
+    private async Task PublishSteamAchievementUpdatesAsync(IReadOnlyList<SteamAchievementUpdate> updates)
     {
-        return _uiDispatcher.InvokeAsync(async () =>
+        List<Game> library = await _uiDispatcher.InvokeAsync(() =>
         {
             foreach (SteamAchievementUpdate update in updates)
             {
@@ -351,8 +365,12 @@ public partial class MainViewModel
                     update.ApplyTo(game);
             }
 
-            await _services.LibraryStorage.SaveAsync(Games.ToList());
-        }, UiDispatchPriority.Background);
+            return Games.ToList();
+        }, UiDispatchPriority.Background).ConfigureAwait(false);
+
+        // Serialising the whole library took the UI thread for every batch of ten, and a scan
+        // running alongside needs that thread for each game it adds.
+        await Task.Run(() => _services.LibraryStorage.SaveAsync(library)).ConfigureAwait(false);
     }
 
     private Task PublishSteamOwnershipUpdatesAsync(IReadOnlyList<SteamOwnershipUpdate> updates)
@@ -412,13 +430,38 @@ public partial class MainViewModel
         {
             foreach (SteamEnrichedGame item in enrichedGames)
             {
-                // The enriched copy was built from a snapshot taken before sign-in and from
-                // providers that may have failed, so it only adds to the game, never blanks it.
+                // The enriched copy was built from a snapshot and from providers that may have
+                // failed, so it only adds to the game, never blanks it.
                 Game? existing = Games.FirstOrDefault(game => game.Id == item.Game.Id);
                 if (existing != null)
+                {
                     existing.MergeFetchedMetadataFrom(item.Game);
+                    continue;
+                }
+
+                // A scan running alongside the sync may have added this game since the sync
+                // took its snapshot. It is the same game under another id, so it gains the
+                // ownership instead of getting a twin.
+                Game? scanned = item.Game.SteamID is int appId
+                    ? Games.FirstOrDefault(game => game.SteamID == appId)
+                    : null;
+                if (scanned != null)
+                {
+                    if (item.Game.IsFullyImported)
+                    {
+                        scanned.MergeFetchedMetadataFrom(item.Game);
+                    }
+                    else
+                    {
+                        // A bare ownership record: the scan already knows more about the game.
+                        scanned.IsSteamOwned = true;
+                        scanned.SteamAppType = item.Game.SteamAppType ?? scanned.SteamAppType;
+                    }
+                }
                 else if (item.IsNew)
+                {
                     InsertGameSorted(item.Game);
+                }
             }
 
             if (!IsOnboardingOwningScreen)

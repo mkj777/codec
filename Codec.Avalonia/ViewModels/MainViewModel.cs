@@ -124,6 +124,7 @@ namespace Codec.ViewModels
         private Game? _selectedGame;
 
         [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(OnboardingScanActivity))]
         private bool _isScanning;
 
         [ObservableProperty]
@@ -198,10 +199,14 @@ namespace Codec.ViewModels
         [ObservableProperty] private string _resetErrorMessage = string.Empty;
         [ObservableProperty] private int _queuedCount;
         [ObservableProperty] private int _processingCount;
-        [ObservableProperty] private int _addedCount;
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(OnboardingAddedText))]
+        private int _addedCount;
         [ObservableProperty] private int _skippedCount;
         [ObservableProperty] private int _failedCount;
-        [ObservableProperty] private int _importRemainingCount;
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(OnboardingScanActivity))]
+        private int _importRemainingCount;
         [ObservableProperty] private Game? _sidebarSelectedItem;
         [ObservableProperty] private string _searchText = string.Empty;
         [ObservableProperty] private bool _isUpdateBannerVisible;
@@ -514,19 +519,14 @@ namespace Codec.ViewModels
             await _services.AppSettings.SaveAsync(_appSettings);
         }
 
-        [RelayCommand]
-        private async Task FindGamesFromOnboardingAsync()
+        /// <summary>
+        /// Leaving onboarding uncovers the shelf, which was filling behind it the whole time.
+        /// One full pass here means it is shown as it is now, whatever was skipped meanwhile.
+        /// </summary>
+        partial void OnIsOnboardingVisibleChanged(bool value)
         {
-            await CompleteOnboardingAsync(scanOnStartup: true, launchSteamSilent: false);
-            IsOnboardingVisible = false;
-            await ScanGamesAsync();
-        }
-
-        [RelayCommand]
-        private async Task MaybeLaterFromOnboardingAsync()
-        {
-            await CompleteOnboardingAsync(scanOnStartup: false, launchSteamSilent: false);
-            IsOnboardingVisible = false;
+            if (!value)
+                RefreshLibraryVisibility();
         }
 
         public Task CancelImportAsync() => _importCoordinator.CancelAndDrainAsync();
@@ -821,13 +821,15 @@ namespace Codec.ViewModels
                 ApplyLibraryChange();
         }
 
+        /// <summary>
+        /// Runs during a Steam sync as well. Skipping it then kept every game a scan committed
+        /// alongside the sync off the shelf, and left the empty state standing over a full one.
+        /// The pass is coalesced per dispatcher turn, so the sync's batches cost one pass each.
+        /// </summary>
         private void ApplyLibraryChange()
         {
             _isLibraryChangePending = false;
             RefreshHiddenGames();
-            if (IsSteamSyncing)
-                return;
-
             RefreshLibraryVisibility();
         }
 
@@ -877,8 +879,19 @@ namespace Codec.ViewModels
                 return;
             }
 
+            // A sync touches many games at once. Rather than refreshing for each, its changes
+            // fold into one coalesced pass, so nothing it changes is left off the shelf.
             if (IsSteamSyncing)
+            {
+                if (e.PropertyName is nameof(Game.IsLibraryCoverReady) or nameof(Game.IsInstalled) or
+                    nameof(Game.FolderSize) or nameof(Game.IsSteamOwned) or nameof(Game.IsFullyImported) or
+                    nameof(Game.DisplayedAssetsReady))
+                {
+                    ScheduleLibraryChange();
+                }
+
                 return;
+            }
 
             if (e.PropertyName == nameof(Game.IsLibraryCoverReady))
             {
@@ -903,13 +916,24 @@ namespace Codec.ViewModels
 
         private void RefreshLibraryVisibility()
         {
-            OnPropertyChanged(nameof(HasGames));
-            OnPropertyChanged(nameof(IsEmptyLibrary));
-            OnPropertyChanged(nameof(IsEmptyLibraryVisible));
+            NotifyLibraryEmptinessChanged();
             NotifyLibrarySummaryChanged();
             RefreshSidebarFilteredGames();
             RefreshAvailableImportSources();
             RefreshDisplayedGames();
+        }
+
+        /// <summary>
+        /// The whole chain that decides between the shelf and the empty state. Raising part of
+        /// it is how the empty state stayed up over a full library: the Steam paths raised
+        /// HasGames and IsEmptyLibrary but never IsEmptyLibraryVisible, which the view binds.
+        /// </summary>
+        private void NotifyLibraryEmptinessChanged()
+        {
+            OnPropertyChanged(nameof(HasGames));
+            OnPropertyChanged(nameof(IsEmptyLibrary));
+            OnPropertyChanged(nameof(IsEmptyLibraryVisible));
+            OnPropertyChanged(nameof(SidebarEmptyMessage));
         }
 
         private void NotifyLibrarySummaryChanged()
@@ -1081,6 +1105,10 @@ namespace Codec.ViewModels
 
             while (DisplayedGames.Count > sortedFiltered.Count)
                 DisplayedGames.RemoveAt(DisplayedGames.Count - 1);
+
+            // Whatever changed the shelf may have changed whether there is one at all, and the
+            // empty state must never be left standing over it.
+            NotifyLibraryEmptinessChanged();
         }
 
         private int IndexOfDisplayedGame(Game game, int startIndex)

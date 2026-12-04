@@ -53,8 +53,48 @@ namespace Codec.ViewModels
             }
         }
 
+        /// <summary>
+        /// Raised on the UI thread for each game the first-run scan adds while onboarding owns
+        /// the screen, so its scan step can show the game arriving. Never raised otherwise.
+        /// </summary>
+        public event EventHandler<Game>? OnboardingGameAdded;
+
+        /// <summary>
+        /// What the scan checks its finds against. A Steam sync records owned games before it
+        /// has fetched anything for them, and those bare records are left out: counting them
+        /// made the scan skip installed Steam games and leave them to the sync, which reaches
+        /// them only minutes later. The scan imports them instead, and the commit folds its
+        /// result into the record (<see cref="FindSameGameForCommit"/>).
+        /// </summary>
         private Task<IReadOnlyCollection<Game>> GetLibrarySnapshotAsync()
-            => RunOnUiThreadAsync<IReadOnlyCollection<Game>>(() => Games.ToList());
+            => RunOnUiThreadAsync<IReadOnlyCollection<Game>>(
+                () => Games.Where(game => !IsPendingSteamRecord(game)).ToList());
+
+        private static bool IsPendingSteamRecord(Game game)
+            => game.IsSteamOwned && !game.IsFullyImported && !game.IsHidden;
+
+        /// <summary>
+        /// The game already on the shelf that a scanned one is, checked in the same UI turn as
+        /// the commit. A Steam sync publishes on the UI thread too, between the coordinator's
+        /// own duplicate check and this commit, so only here is the answer final.
+        /// </summary>
+        private Game? FindSameGameForCommit(Game scanned)
+        {
+            foreach (Game existing in Games)
+            {
+                if (scanned.SteamID is int appId && existing.SteamID == appId)
+                    return existing;
+
+                if (IsPendingSteamRecord(existing) &&
+                    !string.IsNullOrWhiteSpace(scanned.Executable) &&
+                    string.Equals(existing.Executable, scanned.Executable, StringComparison.OrdinalIgnoreCase))
+                {
+                    return existing;
+                }
+            }
+
+            return null;
+        }
 
         private async Task CommitImportedGameAsync(Game game)
         {
@@ -65,7 +105,32 @@ namespace Codec.ViewModels
                     return DeduplicateRiotGamesInMemory();
                 }
 
-                InsertGameSorted(game);
+                Game? existing = FindSameGameForCommit(game);
+                Game added;
+                if (existing != null)
+                {
+                    // The scan's import completes the record the sync left. Merging takes the
+                    // scan's own view of ownership, so the sync's is put back on top.
+                    bool wasSteamOwned = existing.IsSteamOwned;
+                    existing.MergeFetchedMetadataFrom(game);
+                    existing.IsSteamOwned |= wasSteamOwned;
+                    added = existing;
+
+                    // No collection change announces a merge, and the record may already have
+                    // had its cover, so no property the shelf listens for flips either.
+                    ScheduleLibraryChange();
+                }
+                else
+                {
+                    InsertGameSorted(game);
+                    added = game;
+                }
+
+                if (IsOnboardingScanActive && IsOnboardingOwningScreen && !added.IsHidden)
+                {
+                    // Posted, so whatever the view does with it can never fail the commit.
+                    _uiDispatcher.Post(() => OnboardingGameAdded?.Invoke(this, added));
+                }
 
                 // Onboarding is running its own scan step. Hiding it the moment the first
                 // game lands drops the player into the library mid-scan, and the step that
@@ -75,7 +140,10 @@ namespace Codec.ViewModels
                 return DeduplicateRiotGamesInMemory();
             });
 
-            await _services.LibraryStorage.SaveAsync(snapshot).ConfigureAwait(false);
+            // Not awaited: the write is queued, later saves win, and exit flushes the queue.
+            // Waiting held the coordinator's single commit slot for a disk write, and a Steam
+            // sync saving the library at the same time made every scanned game wait for it.
+            _ = _services.LibraryStorage.SaveAsync(snapshot);
         }
 
         private List<Game> DeduplicateRiotGamesInMemory()
@@ -86,20 +154,10 @@ namespace Codec.ViewModels
                 return deduplicated;
             }
 
-            Games.CollectionChanged -= Games_CollectionChanged;
-            Games.Clear();
-            foreach (var existingGame in GetSortedGames(deduplicated))
-            {
-                Games.Add(existingGame);
-            }
-            Games.CollectionChanged += Games_CollectionChanged;
-            OnPropertyChanged(nameof(HasGames));
-            OnPropertyChanged(nameof(IsEmptyLibrary));
-            OnPropertyChanged(nameof(IsEmptyLibraryVisible));
-            RefreshSidebarFilteredGames();
-            RefreshAvailableImportSources();
-            RefreshDisplayedGames();
-
+            // One Reset through the normal handler: it re-tracks every game and refreshes the
+            // shelf and the empty state. Detaching the handler around Clear and Add left the
+            // games added in between untracked, so their later changes never reached the shelf.
+            Games.ReplaceAll(GetSortedGames(deduplicated).ToList());
             return Games.ToList();
         }
 

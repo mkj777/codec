@@ -127,12 +127,15 @@ public sealed class SteamLibraryService
     public bool HasStoredToken => _auth.HasStoredToken;
 
     /// <summary>
-    /// Syncs the owned Steam library. <paramref name="library"/> must be detached copies taken
-    /// on the UI thread: this runs on the thread pool and only reads them. Every change reaches
-    /// the caller through the publish callbacks, never through the games it was handed.
+    /// Syncs the owned Steam library. <paramref name="librarySnapshotAsync"/> must return
+    /// detached copies taken on the UI thread: this runs on the thread pool and only reads them.
+    /// Every change reaches the caller through the publish callbacks, never through those games.
+    ///
+    /// The snapshot is asked for once signed in, not before. A QR sign-in can take a minute,
+    /// and games a scan adds meanwhile have to count as known, or the sync makes twins of them.
     /// </summary>
     public async Task<SteamSyncResult> SyncAsync(
-        IReadOnlyList<Game> library,
+        Func<Task<IReadOnlyList<Game>>> librarySnapshotAsync,
         string? accountName,
         bool useQr,
         Func<Game, CancellationToken, Task<Game?>> enrichGameAsync,
@@ -159,6 +162,9 @@ public sealed class SteamLibraryService
         IReadOnlyList<SteamLibraryInstalls>? libraries = await scanner
             .ReadLibraryInstallsAsync(cancellationToken)
             .ConfigureAwait(false);
+
+        // Taken as late as possible, right before it is matched against the owned apps.
+        IReadOnlyList<Game> library = await librarySnapshotAsync().ConfigureAwait(false);
 
         // The local install check reads the same manifests; where it cannot tell (a library
         // that cannot be read), the sync does not guess either.
