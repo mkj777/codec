@@ -40,6 +40,14 @@ public static class ScanResultNotice
         };
     }
 
+    /// <summary>The line under "Library updated": what the scan added, including nothing.</summary>
+    public static string AddedText(int count) => count switch
+    {
+        <= 0 => "No new games added",
+        1 => "1 game added",
+        _ => $"{count} games added",
+    };
+
     public static string CountText(int count) =>
         count == 1 ? "1 game could not be added" : $"{count} games could not be added";
 }

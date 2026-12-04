@@ -25,6 +25,23 @@ public enum NoticeKind
     Error,
 }
 
+/// <summary>What a count on a notice stands for. The view picks the icon and the spoken label.</summary>
+public enum NoticeCountKind
+{
+    Added,
+    Processing,
+}
+
+/// <summary>One icon-and-number pair on a notice's second line.</summary>
+public sealed record NoticeCount(NoticeCountKind Kind, int Value)
+{
+    /// <summary>The pairs an import shows: games added so far, and games still being processed (hidden at 0).</summary>
+    public static IReadOnlyList<NoticeCount> ForImport(int added, int processing) =>
+        processing > 0
+            ? [new(NoticeCountKind.Added, added), new(NoticeCountKind.Processing, processing)]
+            : [new(NoticeCountKind.Added, added)];
+}
+
 /// <summary>One row of an opened notice: what it is about, and one plain line on why.</summary>
 public sealed record NoticeDetailItem(string Name, string Reason);
 
@@ -60,14 +77,18 @@ public sealed record NoticeSpec
     /// </summary>
     public IReadOnlyList<NoticeDetailItem> Items { get; init; } = [];
 
+    /// <summary>Icon-and-number pairs on the second line, for live tallies. Empty for nearly every notice.</summary>
+    public IReadOnlyList<NoticeCount> Counts { get; init; } = [];
+
     /// <summary>In progress: no close button, stays until the work ends.</summary>
-    public static NoticeSpec Working(string id, string text, double? progress = null, NoticeKind kind = NoticeKind.Busy) => new()
+    public static NoticeSpec Working(string id, string text, double? progress = null, NoticeKind kind = NoticeKind.Busy, IReadOnlyList<NoticeCount>? counts = null) => new()
     {
         Id = id,
         Kind = kind,
         Text = text,
         IsBusy = true,
         Progress = progress,
+        Counts = counts ?? [],
     };
 
     /// <summary>Finished: hides by itself, and can be closed sooner.</summary>

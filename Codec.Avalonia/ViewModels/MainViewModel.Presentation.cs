@@ -293,7 +293,9 @@ public partial class MainViewModel
         }
 
         if (IsImportStatusVisible)
-            notices.Add(NoticeSpec.Working(NoticeIds.Import, ImportStatusMessage, _importProgress));
+            notices.Add(NoticeSpec.Working(
+                NoticeIds.Import, ImportStatusMessage, _importProgress,
+                counts: NoticeCount.ForImport(AddedCount, ImportRemainingCount)));
 
         if (IsScanProgressVisible)
         {
@@ -342,12 +344,8 @@ public partial class MainViewModel
                     NoticeSpec.Standing(NoticeIds.ScanResult, NoticeKind.Error, ScanResultText), ScanProblems),
                 ScanIncompleteText => ScanResultNotice.WithProblems(
                     NoticeSpec.Result(NoticeIds.ScanResult, NoticeKind.Warning, ScanResultText), ScanProblems),
-                _ => NoticeSpec.Result(NoticeIds.ScanResult, NoticeKind.Done, ScanResultText, ScanCompleteAddedCount switch
-                {
-                    <= 0 => null,
-                    1 => "1 game added",
-                    var count => $"{count} games added",
-                }),
+                _ => NoticeSpec.Result(NoticeIds.ScanResult, NoticeKind.Done, ScanResultText,
+                    ScanResultNotice.AddedText(ScanCompleteAddedCount)),
             });
         }
 
@@ -419,6 +417,8 @@ public partial class MainViewModel
         nameof(SteamSyncProgressMaximum),
         nameof(IsImportStatusVisible),
         nameof(ImportStatusMessage),
+        nameof(AddedCount),
+        nameof(ImportRemainingCount),
         nameof(IsScanProgressVisible),
         nameof(ScanProgressMessage),
         nameof(ScanProgressIsIndeterminate),

@@ -72,6 +72,11 @@ The Codec v2 reference (an 1800 px frame) set the direction; Codec ships a 1280x
 - Notice cards 320 wide, padding 16,12, 8 apart.
 - Details: art on the upper three fifths, facts on the lower two. Layout classes by the width of the facts pane: comfortable from 900, compact from 680, tight below that or at a page height of 700 or less, where the side column drops below the copy. Fact type and platform icons scale continuously across 520 to 1180 px. The logo box is `clamp(width × 0.14, 140, 240)` high with an inset of `clamp(width × 0.03, 20, 64)`. Game Settings is 300 to 420 wide (a quarter of the page).
 
+### Icons
+
+- Icons come only from Lucide, outline only. Brand marks (Steam and the like) come from Simple Icons, drawn as Paths. No Unicode symbols or emoji as icons, in markup or in strings built in code; arrows, check marks and bullets are Lucide icons.
+- One stroke throughout: 1.75, with 1.5 on the caption buttons and 2 on the primary Add games pill. An icon next to text takes the text's colour and sits after or before the label with a 6 to 8 px gap.
+
 ## Window rules
 
 - The window is a Windows window first. Caption buttons use platform metrics, 46 wide and the
@@ -119,7 +124,7 @@ The Codec v2 reference (an 1800 px frame) set the direction; Codec ships a 1280x
 - Scroll bars hide at rest and show while scrolling, hovered or dragged. Each sits in a fixed 6 px gutter that is kept whether the bar shows or not, so nothing moves when it appears; the bar never grows, only the thumb brightens.
 - A window size change carries its content across rather than snapping it. The frame is the compositor's to animate; the shelf re-columning underneath in a single frame is Codec's, and it dissolves through the change instead.
 - Codec opens on its own collection. The launch sequence covers the library load rather than following it, and background work starts only once the shelf is on screen.
-- Background work reports one activity and one progress value, never a raw count or an internal stage, and never blocks the library. Notices are cards stacked up from the bottom right, newest on top, so an arrival moves none of the others; they sit above Settings so work started there is seen.
+- Background work reports one activity and one progress value, never a raw count or an internal stage, and never blocks the library. Notices are cards stacked up from the bottom right, newest on top, so an arrival moves none of the others; they sit above Settings so work started there is seen. A live tally rides on the card's second line as icon-and-number pairs (12 px Lucide icon in the muted colour, caption-style number, 4 px between icon and number, 14 px between pairs), each named by a tooltip and an accessible name: the import notice shows Check (Added) and Hourglass (Processing, hidden at 0). A finished scan with nothing found still says so: "No new games added".
 - While whole-library work runs (refresh covers, add by executable), search, the list, Add, Scan and Settings' maintenance actions are disabled rather than queued.
 - Progress is a hairline, not a bar.
 - A skeleton stands only for something that will arrive or be known not to, holds the same box and corners as its content, and only single long waits breathe; lists never do.

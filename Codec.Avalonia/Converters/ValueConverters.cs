@@ -312,3 +312,20 @@ public sealed class NoticeKindToIconConverter : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
         => throw new NotSupportedException();
 }
+
+/// <summary>The icon, or with parameter "label" the spoken name, for a notice's count.</summary>
+public sealed class NoticeCountKindConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        bool label = parameter as string == "label";
+        return value switch
+        {
+            Codec.Notices.NoticeCountKind.Processing => label ? "Processing" : Lucide.Avalonia.LucideIconKind.Hourglass,
+            _ => label ? "Added" : Lucide.Avalonia.LucideIconKind.Check,
+        };
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => throw new NotSupportedException();
+}

@@ -47,6 +47,12 @@ public sealed partial class NoticeItem : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasItems))]
     private IReadOnlyList<NoticeDetailItem> _items = [];
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCounts))]
+    private IReadOnlyList<NoticeCount> _counts = [];
+
+    public bool HasCounts => Counts.Count > 0;
+
     /// <summary>Whether the card shows its rows. Only the player opens it.</summary>
     [ObservableProperty] private bool _isExpanded;
 
@@ -72,7 +78,8 @@ public sealed partial class NoticeItem : ObservableObject
     internal bool Apply(NoticeSpec spec)
     {
         bool itemsChanged = !Items.SequenceEqual(spec.Items);
-        bool contentChanged = Kind != spec.Kind || Text != spec.Text || Detail != spec.Detail || itemsChanged;
+        bool countsChanged = !Counts.SequenceEqual(spec.Counts);
+        bool contentChanged = Kind != spec.Kind || Text != spec.Text || Detail != spec.Detail || itemsChanged || countsChanged;
 
         Kind = spec.Kind;
         Text = spec.Text;
@@ -85,6 +92,9 @@ public sealed partial class NoticeItem : ObservableObject
         ActionText = spec.ActionText;
         IsDismissible = spec.IsDismissible && !spec.IsBusy;
         AutoHides = spec.AutoHides && !spec.IsBusy;
+
+        if (countsChanged)
+            Counts = spec.Counts;
 
         // Swapped only when the rows differ, so an open list is not rebuilt under the pointer.
         if (itemsChanged)

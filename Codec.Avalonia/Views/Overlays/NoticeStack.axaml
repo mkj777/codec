@@ -14,6 +14,7 @@
   -->
   <UserControl.Resources>
     <converters:NoticeKindToIconConverter x:Key="NoticeKindToIcon" />
+    <converters:NoticeCountKindConverter x:Key="NoticeCountKind" />
   </UserControl.Resources>
 
   <ItemsControl ItemsSource="{Binding Notices}" ClipToBounds="False">
@@ -53,6 +54,30 @@
                          TextTrimming="CharacterEllipsis"
                          IsVisible="{Binding HasDetail}"
                          Text="{Binding Detail}" />
+              <!-- Live tallies: an icon and a number each, named by a tooltip and for screen readers. -->
+              <ItemsControl ItemsSource="{Binding Counts}" IsVisible="{Binding HasCounts}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" Spacing="14" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Orientation="Horizontal"
+                                Spacing="4"
+                                Background="Transparent"
+                                AutomationProperties.Name="{Binding Kind, Converter={StaticResource NoticeCountKind}, ConverterParameter=label}"
+                                ToolTip.Tip="{Binding Kind, Converter={StaticResource NoticeCountKind}, ConverterParameter=label}">
+                      <LucideIcon VerticalAlignment="Center"
+                                  Size="12"
+                                  StrokeWidth="1.75"
+                                  Foreground="{DynamicResource CodecTextMutedBrush}"
+                                  Kind="{Binding Kind, Converter={StaticResource NoticeCountKind}}" />
+                      <TextBlock Classes="caption" VerticalAlignment="Center" Text="{Binding Value}" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
             </StackPanel>
 
             <!-- Kept out of the line's height, so a card gaining or losing its X does not resize. -->

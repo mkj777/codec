@@ -231,7 +231,8 @@ namespace Codec.ViewModels
 
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(SortLabel))]
-        [NotifyPropertyChangedFor(nameof(SortIconGlyph))]
+        [NotifyPropertyChangedFor(nameof(SortArrowKind))]
+        [NotifyPropertyChangedFor(nameof(SortAccessibleName))]
         [NotifyPropertyChangedFor(nameof(ShowFolderSizeTag))]
         [NotifyPropertyChangedFor(nameof(ShowDateAddedTag))]
         private int _selectedSortIndex = 0; // 0=Alphabetic, 1=FolderSize desc, 2=DateAdded desc
@@ -247,12 +248,19 @@ namespace Codec.ViewModels
             _ => "Alphabetic",
         };
 
-        public string SortIconGlyph => SelectedSortIndex switch
+        /// <summary>Down for 0, 2 and 4 (A to Z, largest, newest first), up for 1, 3 and 5.</summary>
+        public Lucide.Avalonia.LucideIconKind SortArrowKind => SelectedSortIndex is 1 or 3 or 5
+            ? Lucide.Avalonia.LucideIconKind.ArrowUp
+            : Lucide.Avalonia.LucideIconKind.ArrowDown;
+
+        public string SortAccessibleName => SelectedSortIndex switch
         {
-            1 => "\uE74A", // Z-A ArrowUp
-            3 => "\uE74A", // Folder Size (Small-Large) ArrowUp
-            5 => "\uE74A", // Date Added (Oldest) ArrowUp
-            _ => "\uE74B", // ArrowDown for all others (0, 2, 4)
+            1 => "Alphabetic, Z to A",
+            2 => "Folder size, largest first",
+            3 => "Folder size, smallest first",
+            4 => "Date added, newest first",
+            5 => "Date added, oldest first",
+            _ => "Alphabetic, A to Z",
         };
 
         public bool ShowFolderSizeTag => SelectedSortIndex == 2 || SelectedSortIndex == 3;

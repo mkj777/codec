@@ -375,5 +375,41 @@ namespace Codec.Tests
 
             Assert.False(card.IsExpanded);
         }
+
+        [Fact]
+        public void TheScanResultLine_SaysNothingAddedPlainly()
+        {
+            Assert.Equal("No new games added", ScanResultNotice.AddedText(0));
+            Assert.Equal("1 game added", ScanResultNotice.AddedText(1));
+            Assert.Equal("14 games added", ScanResultNotice.AddedText(14));
+        }
+
+        [Fact]
+        public void TheImportCounts_HideProcessingAtZeroButAlwaysShowAdded()
+        {
+            Assert.Equal([new NoticeCount(NoticeCountKind.Added, 0)], NoticeCount.ForImport(0, 0));
+            Assert.Equal(
+                [new NoticeCount(NoticeCountKind.Added, 14), new NoticeCount(NoticeCountKind.Processing, 37)],
+                NoticeCount.ForImport(14, 37));
+        }
+
+        [Fact]
+        public void ChangingCounts_UpdateTheSameCard_WithoutLeavingOrReturning()
+        {
+            var harness = new Harness();
+            harness.Set(NoticeSpec.Working("import", "Adding games", 10, counts: NoticeCount.ForImport(1, 5)));
+            NoticeItem card = harness.Board.Shown.Single();
+            Assert.True(card.HasCounts);
+
+            harness.Set(NoticeSpec.Working("import", "Adding games", 10, counts: NoticeCount.ForImport(4, 2)));
+
+            Assert.Same(card, harness.Board.Items.Single());
+            Assert.True(card.IsShown);
+            Assert.Equal(NoticeCount.ForImport(4, 2), card.Counts);
+
+            harness.Set(NoticeSpec.Working("import", "Adding games", 10, counts: NoticeCount.ForImport(6, 0)));
+            Assert.Same(card, harness.Board.Items.Single());
+            Assert.Single(card.Counts);
+        }
     }
 }
