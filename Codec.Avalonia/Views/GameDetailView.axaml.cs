@@ -210,6 +210,9 @@ public sealed partial class GameDetailView : UserControl
         HeroLogoBox.Margin = new Thickness(inset, inset, 0, 0);
         HeroLogoBox.Height = height;
         HeroLogoBox.MaxWidth = Math.Clamp(height * 2.2, 300, 520);
+
+        // The name sits at the overlay margin plus the logo inset, so the shade reaches back by both.
+        HeroTitleShade.Margin = new Thickness(-(HeroOverlay.Margin.Left + inset), -36, -140, -36);
     }
 
     private static double Scale(double width, double min, double max)

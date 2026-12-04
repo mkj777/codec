@@ -46,7 +46,8 @@
   <!--
     The name stands in for a missing logo on the art, so it sits in a shade rather than on a
     label: a horizontal fade in the canvas colour with a vertical mask, so it has no edge and no
-    corner. It bleeds left to the art's edge (the hero overlay's 20 margin), above and below the
+    corner. It bleeds left to the art's edge (the hero overlay's 20 margin plus the logo box's inset, which
+    the view sets in code as the band grows; the -20 here is only the default), above and below the
     name, and past the end of it. The margins are negative, so they add nothing to the layout and
     the name stays exactly where it is when the shade goes.
   -->

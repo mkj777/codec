@@ -114,13 +114,13 @@
                   <Binding Path="#HeroLogo.IsFailed" />
                 </MultiBinding>
               </Classes.shown>
-              <Border Classes="title-shade" />
+              <Border x:Name="HeroTitleShade" Classes="title-shade" />
               <TextBlock Classes="hero-name"
                          VerticalAlignment="Center"
                          Text="{Binding SelectedGame.Name}"
                          TextTrimming="CharacterEllipsis"
                          MaxLines="2"
-                         TextWrapping="Wrap" />
+                         TextWrapping="WrapWithOverflow" />
             </Grid>
           </Grid>
         </Grid>

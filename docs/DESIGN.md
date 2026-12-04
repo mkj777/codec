@@ -170,6 +170,7 @@ These broke silently before. Each one looks fine in a static capture.
 - A hand-written `InitializeComponent` shadows the generated one and leaves named fields null.
 - LibVLC: the video surface is a native child window and paints over anything Avalonia composites on it, so controls stand beside or below a trailer. Bind the player on the surface's own attach, hand it a null player before disposing, and run with `--adaptive-logic=highest`, or adaptive streams open a second VLC window.
 - `ItemsRepeater` with `UniformGridLayout` mishandles bursts of single Remove/Insert notifications (covers vanish until a scroll, one card stranded) and throws on Move. A wholesale change to the bound collection is one Reset (`ReplaceAll`); only a couple of edits go incrementally.
+- A negative margin that must reach a distant edge has to add up every offset on the way, including ones set in code-behind (the hero logo box's inset scales with the band); a hard-coded value silently stops short.
 - Slider thumbs mark their own press as handled; seek handlers must listen to handled events too.
 - Missing in Avalonia, with no clean workaround: `backdrop-filter`, colour-matrix filters, text shadow, blend modes, and an `aspect-ratio` layout primitive.
 
