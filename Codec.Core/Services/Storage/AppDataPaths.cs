@@ -1,0 +1,54 @@
+using System;
+using System.IO;
+
+namespace Codec.Services.Storage
+{
+    /// <summary>
+    /// The one place that knows where Codec keeps its data. Everything that reads or writes the
+    /// app data folder resolves it here, so a test host can redirect all of it at once.
+    /// </summary>
+    public static class AppDataPaths
+    {
+        private static string? _override;
+        private static bool _guardActive;
+
+        /// <summary>%LOCALAPPDATA%/Codec Game Library, unless a test host redirected it.</summary>
+        public static string Root
+        {
+            get
+            {
+                string? redirected = _override;
+                if (redirected is not null)
+                    return redirected;
+
+                if (_guardActive)
+                    throw new InvalidOperationException(
+                        "A test resolved the real app data folder. Tests must run against the redirected root.");
+
+                return RealRoot;
+            }
+        }
+
+        /// <summary>True only in a test host that redirected <see cref="Root"/>.</summary>
+        internal static bool IsRedirected => _override is not null;
+
+        private static string RealRoot => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            LibraryStorageService.AppDataFolderName);
+
+        /// <summary>Test hosts only: redirects <see cref="Root"/> and arms the guard.</summary>
+        internal static void RedirectForTests(string root)
+        {
+            string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+            string real = Path.TrimEndingDirectorySeparator(Path.GetFullPath(RealRoot));
+            if (full.Equals(real, StringComparison.OrdinalIgnoreCase) ||
+                full.StartsWith(real + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Tests must not redirect app data to the real folder.");
+            }
+
+            _override = full;
+            _guardActive = true;
+        }
+    }
+}

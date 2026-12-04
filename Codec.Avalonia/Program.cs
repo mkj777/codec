@@ -41,9 +41,7 @@ internal static class Program
 
         try
         {
-            string dir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                LibraryStorageService.AppDataFolderName);
+            string dir = AppDataPaths.Root;
             Directory.CreateDirectory(dir);
             File.AppendAllText(
                 Path.Combine(dir, "crash.log"),

@@ -194,6 +194,8 @@ Against the 0.8.0 WinUI build, nothing known is missing by accident. Steam "Conn
 
 ## How to verify
 
+Tests never touch real app data: every path resolves through `AppDataPaths.Root`, which `Codec.Tests` redirects to a temp folder before any test runs, and which throws under tests if the redirect is missing.
+
 Runtime checks drive the real window without stealing focus. Capture with `PrintWindow` (`PW_RENDERFULLCONTENT`) from a per-monitor DPI-aware process, sizing the bitmap by `GetDpiForWindow`, or the right and bottom edges are silently lost. Measure pixels across frames taken at known offsets to prove motion. Posted clicks and keys work. A posted hover is cancelled by `WM_MOUSELEAVE` within a frame, and Ctrl must go through `SendInput` because Avalonia reads modifiers off the real keyboard. Hit-testing is checked by sending `WM_NCHITTEST`. Frame colour and corners need a real screen capture, because DWM composites them.
 
 ## Brand signature

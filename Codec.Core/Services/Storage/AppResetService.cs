@@ -71,7 +71,17 @@ public sealed class AppResetService
     {
         string localAppData = Path.TrimEndingDirectorySeparator(Path.GetFullPath(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)));
-        string expected = Path.GetFullPath(Path.Combine(localAppData, LibraryStorageService.AppDataFolderName));
+        string expected = Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppDataPaths.Root));
+
+        // Reset deletes this folder recursively, so outside a test redirect it must be exactly
+        // LocalAppData\Codec Game Library.
+        if (AppDataPaths.IsRedirected)
+        {
+            if (Directory.GetParent(expected) is null || string.IsNullOrEmpty(Path.GetFileName(expected)))
+                throw new InvalidOperationException("Codec refused to reset because its data path was not valid.");
+            return expected;
+        }
+
         string? parent = Directory.GetParent(expected)?.FullName;
 
         if (!string.Equals(parent, localAppData, StringComparison.OrdinalIgnoreCase) ||

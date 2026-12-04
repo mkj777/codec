@@ -21,5 +21,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Codec.Core\Codec.Core.csproj" />
+    <ProjectReference Include="..\Codec.Avalonia\Codec.Avalonia.csproj" />
   </ItemGroup>
 </Project>

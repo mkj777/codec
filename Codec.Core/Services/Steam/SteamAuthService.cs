@@ -45,10 +45,7 @@ public sealed class SteamAuthService
         ELicenseFlags.PendingRefund |
         ELicenseFlags.Borrowed;
 
-    private static string DefaultTokenPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        Storage.LibraryStorageService.AppDataFolderName,
-        "steam-token.dat");
+    private static string DefaultTokenPath => Path.Combine(Storage.AppDataPaths.Root, "steam-token.dat");
 
     private const int TokenStateUnknown = 0;
     private const int TokenStatePresent = 1;

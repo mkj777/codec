@@ -46,10 +46,7 @@ namespace Codec.Services.Fetching
             _resourceLimiter = resourceLimiter;
             _http = httpHandler is null ? new HttpClient() : new HttpClient(httpHandler);
             _http.Timeout = TimeSpan.FromSeconds(30);
-            _assetsRoot = assetsRootDirectory ?? Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                LibraryStorageService.AppDataFolderName,
-                "Assets");
+            _assetsRoot = assetsRootDirectory ?? Path.Combine(AppDataPaths.Root, "Assets");
         }
 
         private Task<HttpResponseMessage> GetAsync(string url, HttpCompletionOption completionOption = HttpCompletionOption.ResponseContentRead, CancellationToken cancellationToken = default) =>

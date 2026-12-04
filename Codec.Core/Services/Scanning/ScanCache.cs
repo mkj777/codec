@@ -189,9 +189,7 @@ namespace Codec.Services.Scanning
 
         private static string GetCachePath()
         {
-            string baseDir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                LibraryStorageService.AppDataFolderName);
+            string baseDir = AppDataPaths.Root;
             Directory.CreateDirectory(baseDir);
             return Path.Combine(baseDir, CacheFileName);
         }

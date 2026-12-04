@@ -32,7 +32,7 @@ namespace Codec.Services.Storage
         }
 
         public static string GetDefaultBaseDirectory()
-            => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppDataFolderName);
+            => AppDataPaths.Root;
 
         /// <summary>What the most recent <see cref="LoadAsync"/> found on disk.</summary>
         public StorageLoadOutcome LastLoadOutcome => _store.LastLoadOutcome;

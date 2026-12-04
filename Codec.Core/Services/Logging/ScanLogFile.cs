@@ -226,10 +226,7 @@ namespace Codec.Services.Logging
 
         private static string GetBaseDirectory()
         {
-            return _baseDirectoryOverride
-                ?? Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    LibraryStorageService.AppDataFolderName);
+            return _baseDirectoryOverride ?? AppDataPaths.Root;
         }
 
         private static string GetLogDirectory()
