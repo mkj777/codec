@@ -304,7 +304,8 @@ namespace Codec.ViewModels
             IsGameSettingsOpen = false;
             IsMediaOverlayOpen = false;
             IsFranchiseOverlayOpen = false;
-            SelectedGame = null;
+            // SelectedGame stays: Details fades out showing exactly what it showed, and the next
+            // open replaces it.
             SidebarSelectedItem = null;
         }
 
@@ -1074,10 +1075,20 @@ namespace Codec.ViewModels
         {
             var sortedFiltered = GetSortedGames(Games.Where(MatchesActiveFilters)).ToList();
 
-            // The same Move and Insert calls as before, so the shelf animates the same way.
-            // Membership tells a new game from a moved one without a scan, and a moved game
-            // can only be at or after the current index because everything before it is final,
-            // so a single add or remove costs one pass instead of a scan per position.
+            // A wholesale change (filter chip, tab, sort) is one Reset. Dozens of single
+            // Remove/Insert notifications leave the shelf's UniformGridLayout with a stale
+            // realised range: the covers vanish until a scroll and one card is left misplaced.
+            if (IsWholesaleChange(sortedFiltered))
+            {
+                DisplayedGames.ReplaceAll(sortedFiltered);
+                NotifyLibraryEmptinessChanged();
+                return;
+            }
+
+            // Small edits (a game added or removed) stay incremental so the other cards keep
+            // their containers. Membership tells a new game from a moved one without a scan,
+            // and a moved game can only be at or after the current index because everything
+            // before it is final, so a single add or remove costs one pass.
             var shown = new HashSet<Game>(DisplayedGames, ReferenceEqualityComparer.Instance);
             for (int index = 0; index < sortedFiltered.Count; index++)
             {
@@ -1109,6 +1120,47 @@ namespace Codec.ViewModels
             // Whatever changed the shelf may have changed whether there is one at all, and the
             // empty state must never be left standing over it.
             NotifyLibraryEmptinessChanged();
+        }
+
+        // True when the shelf would need more than a couple of single edits, or when the games
+        // both lists share change their relative order (a reorder would be Remove/Insert pairs).
+        private bool IsWholesaleChange(List<Game> target)
+        {
+            var targetSet = new HashSet<Game>(target, ReferenceEqualityComparer.Instance);
+            var shownSet = new HashSet<Game>(DisplayedGames, ReferenceEqualityComparer.Instance);
+
+            int changed = 0;
+            foreach (Game game in DisplayedGames)
+            {
+                if (!targetSet.Contains(game))
+                    changed++;
+            }
+
+            foreach (Game game in target)
+            {
+                if (!shownSet.Contains(game))
+                    changed++;
+            }
+
+            if (changed > 3)
+                return true;
+
+            int shownIndex = 0;
+            foreach (Game game in target)
+            {
+                if (!shownSet.Contains(game))
+                    continue;
+
+                while (shownIndex < DisplayedGames.Count && !targetSet.Contains(DisplayedGames[shownIndex]))
+                    shownIndex++;
+
+                if (shownIndex >= DisplayedGames.Count || !ReferenceEquals(DisplayedGames[shownIndex], game))
+                    return true;
+
+                shownIndex++;
+            }
+
+            return false;
         }
 
         private int IndexOfDisplayedGame(Game game, int startIndex)
@@ -1153,10 +1205,9 @@ namespace Codec.ViewModels
                 .ThenBy(game => game.Id)
                 .ToList();
 
-            if (!string.IsNullOrEmpty(_appliedSearchText))
-                SidebarSelectedItem = null;
-
-            SidebarFilteredGames.ReplaceAll(filteredGames);
+            // Synced in place, not Reset, and the selection is left alone: clearing it here and
+            // re-selecting below replayed the rail marker's slide-in on every keystroke.
+            SidebarFilteredGames.SyncTo(filteredGames);
             NotifySidebarEmptyChanged();
 
             if (SidebarSelectedItem != null && !filteredGames.Contains(SidebarSelectedItem))

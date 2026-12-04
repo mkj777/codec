@@ -5,8 +5,8 @@
              x:Class="Codec.Views.LibraryView"
              x:CompileBindings="False">
   <!--
-    The caption strip above supplies 34px of empty space, so the library's own
-    top inset is small. Together they land on the reference's opening measure.
+    The caption strip above is 36px, so the library's own top inset makes up the
+    rest. Together they land on the reference's opening measure.
   -->
   <Grid Margin="32,10,32,46"
         RowDefinitions="Auto,*">
@@ -14,7 +14,7 @@
       One control row: sort first, then the sources it sorts within, and the count on the
       right. The view tabs moved up to the window's chrome line, which lifts everything here.
     -->
-    <Grid Margin="0,0,0,14"
+    <Grid Margin="0,0,0,16"
           ColumnDefinitions="Auto,*,Auto"
           ColumnSpacing="12"
           IsVisible="{Binding HasGames}">
@@ -101,13 +101,18 @@
       <!--
         The scroller reaches the edges of the content host, and the shelf's inset is the
         repeater's margin inside it. A hovered card grows into that inset rather than being
-        cut at it, and rows scroll under the window's bottom edge and into the gap below the
-        control row instead of vanishing at a line inside the page.
+        cut at it, and rows scroll under the window's bottom edge. At the top the scroller
+        starts right under the control row (its -16 cancels the row's bottom margin) and the
+        repeater's 16 top margin is the gap, so at rest the first row sits 16px below the
+        filters with room for its hover growth. As soon as the shelf scrolls, the viewer's
+        code-behind masks the top 16px of the viewport, so covers never come closer than 16px
+        to the filters.
       -->
-      <ScrollViewer Classes="shelf"
+      <ScrollViewer x:Name="Shelf"
+                    Classes="shelf"
                     HorizontalScrollBarVisibility="Disabled"
                     VerticalScrollBarVisibility="Auto"
-                    Margin="-32,-14,-32,-46"
+                    Margin="-32,-16,-32,-46"
                     IsVisible="{Binding HasGames}">
         <!--
           Fill decides the width, CoverGrid derives the matching height, so columns
@@ -118,12 +123,12 @@
         -->
         <ItemsRepeater ItemsSource="{Binding DisplayedGames}"
                        ClipToBounds="False"
-                       Margin="32,14,32,46"
-                       controls:CoverGrid.TargetWidth="210"
+                       Margin="32,16,32,46"
+                       controls:CoverGrid.TargetWidth="189"
                        controls:CoverGrid.Gap="16">
           <ItemsRepeater.Layout>
-            <UniformGridLayout MinItemWidth="210"
-                               MinItemHeight="315"
+            <UniformGridLayout MinItemWidth="189"
+                               MinItemHeight="283"
                                MinColumnSpacing="16"
                                MinRowSpacing="16"
                                ItemsStretch="Fill"

@@ -76,6 +76,7 @@ public sealed partial class OnboardingView : UserControl
         // ScanGamesAsync from hiding onboarding out from under the step being shown.
         viewModel.IsScanScreenComplete = false;
         viewModel.IsOnboardingScanActive = true;
+        _crate.Reset();
         ShowStage(ScanStage);
 
         try
@@ -105,8 +106,8 @@ public sealed partial class OnboardingView : UserControl
         if (viewModel.IsSteamQrPanelOpen && viewModel.CancelSteamSignInCommand.CanExecute(null))
             viewModel.CancelSteamSignInCommand.Execute(null);
 
+        // The crate keeps what it holds while onboarding fades out; the next scan empties it.
         _crate.IsEnabled = false;
-        _crate.Reset();
         await viewModel.CompleteOnboardingAsync(scanOnStartup: true, launchSteamSilent: false);
         viewModel.IsOnboardingVisible = false;
     }

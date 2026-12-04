@@ -6,29 +6,105 @@
       the canvas colour behind the label and a warm rim around it. The art itself stays as it is.
     -->
     <SolidColorBrush x:Key="DetailsHeroPlayFillBrush" Color="#861C1A17" />
-    <SolidColorBrush x:Key="DetailsHeroGearFillBrush" Color="#7424211E" />
     <LinearGradientBrush x:Key="DetailsHeroPlayRimBrush" StartPoint="0%,0%" EndPoint="100%,100%">
       <GradientStop Offset="0" Color="#D4E76C2B" />
       <GradientStop Offset="0.42" Color="#52D4A832" />
       <GradientStop Offset="1" Color="#26E76C2B" />
     </LinearGradientBrush>
-    <LinearGradientBrush x:Key="DetailsHeroGearRimBrush" StartPoint="0%,0%" EndPoint="100%,100%">
-      <GradientStop Offset="0" Color="#A4C4956A" />
-      <GradientStop Offset="0.52" Color="#34D4A832" />
-      <GradientStop Offset="1" Color="#18E76C2B" />
+    <!--
+      The shade behind a game's name when it stands in for a missing logo: the canvas colour,
+      strongest at the art's left edge and gone a little past the end of the name.
+    -->
+    <LinearGradientBrush x:Key="DetailsTitleShadeBrush" StartPoint="0%,50%" EndPoint="100%,50%">
+      <GradientStop Offset="0" Color="#D91C1A17" />
+      <GradientStop Offset="0.45" Color="#B31C1A17" />
+      <GradientStop Offset="0.75" Color="#4D1C1A17" />
+      <GradientStop Offset="1" Color="#001C1A17" />
     </LinearGradientBrush>
+    <!-- Only the alpha matters: the shade is full across the middle and falls off above and below. -->
+    <LinearGradientBrush x:Key="DetailsTitleShadeMask" StartPoint="50%,0%" EndPoint="50%,100%">
+      <GradientStop Offset="0" Color="#00000000" />
+      <GradientStop Offset="0.35" Color="#FF000000" />
+      <GradientStop Offset="0.65" Color="#FF000000" />
+      <GradientStop Offset="1" Color="#00000000" />
+    </LinearGradientBrush>
+    <!-- Dark from the window's top edge, gone by the foot of the scrim; the view sets its strength. -->
+    <LinearGradientBrush x:Key="DetailsTopScrimBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+      <GradientStop Offset="0" Color="#FF1C1A17" />
+      <GradientStop Offset="0.5" Color="#8C1C1A17" />
+      <GradientStop Offset="1" Color="#001C1A17" />
+    </LinearGradientBrush>
+    <!-- Dark in the corner itself, gone by the glow's edge; the view sets its strength. -->
+    <RadialGradientBrush x:Key="DetailsCornerGlowBrush" Center="100%,100%" GradientOrigin="100%,100%" RadiusX="100%" RadiusY="100%">
+      <GradientStop Offset="0" Color="#FF1C1A17" />
+      <GradientStop Offset="0.4" Color="#B31C1A17" />
+      <GradientStop Offset="0.75" Color="#3D1C1A17" />
+      <GradientStop Offset="1" Color="#001C1A17" />
+    </RadialGradientBrush>
   </Styles.Resources>
 
   <!--
-    The name stands in for a missing logo on the art. Avalonia has no text shadow, so this is a
-    drop shadow effect on the text itself.
+    The name stands in for a missing logo on the art, so it sits in a shade rather than on a
+    label: a horizontal fade in the canvas colour with a vertical mask, so it has no edge and no
+    corner. It bleeds left to the art's edge (the hero overlay's 20 margin), above and below the
+    name, and past the end of it. The margins are negative, so they add nothing to the layout and
+    the name stays exactly where it is when the shade goes.
   -->
-  <Style Selector="TextBlock.shadow-title">
-    <!-- A TextBlock clips to its bounds, and the effect is drawn inside that clip. -->
-    <Setter Property="ClipToBounds" Value="False" />
-    <Setter Property="Effect">
-      <DropShadowEffect BlurRadius="34" OffsetX="0" OffsetY="8" Color="#000000" Opacity="0.62" />
+  <Style Selector="Border.title-shade">
+    <Setter Property="Margin" Value="-20,-36,-140,-36" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+    <Setter Property="Background" Value="{DynamicResource DetailsTitleShadeBrush}" />
+    <Setter Property="OpacityMask" Value="{DynamicResource DetailsTitleShadeMask}" />
+  </Style>
+
+  <!--
+    A scrim along the top edge of the art, under the window's caption strip, so the caption
+    icons stay readable on bright art. Its opacity is set from the art's own brightness
+    (GameDetailView.axaml.cs) and moves with the same easing as everything else.
+  -->
+  <Style Selector="Border.hero-scrim">
+    <Setter Property="Height" Value="64" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="Background" Value="{DynamicResource DetailsTopScrimBrush}" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.22">
+          <DoubleTransition.Easing>
+            <SplineEasing X1="0.2" Y1="0.7" X2="0.2" Y2="1" />
+          </DoubleTransition.Easing>
+        </DoubleTransition>
+      </Transitions>
     </Setter>
+  </Style>
+
+  <!-- The glow behind the details gear: the same fade and easing as the top scrim, bottom-right only. -->
+  <Style Selector="Border.hero-glow">
+    <Setter Property="Width" Value="160" />
+    <Setter Property="Height" Value="160" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Bottom" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="Background" Value="{DynamicResource DetailsCornerGlowBrush}" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.22">
+          <DoubleTransition.Easing>
+            <SplineEasing X1="0.2" Y1="0.7" X2="0.2" Y2="1" />
+          </DoubleTransition.Easing>
+        </DoubleTransition>
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <!-- The details gear: a larger quiet icon button in the cream text colour at 80% opacity. -->
+  <Style Selector="Button.icon-quiet.hero-gear">
+    <Setter Property="Width" Value="36" />
+    <Setter Property="Height" Value="36" />
+    <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
+    <Setter Property="Opacity" Value="0.8" />
   </Style>
 
   <!-- disclosure, shared with Settings -->
@@ -110,42 +186,9 @@
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
 
-  <!-- the settings gear, on the lower right of the art -->
-  <Style Selector="Button.hero-gear">
-    <Setter Property="Width" Value="40" />
-    <Setter Property="Height" Value="40" />
-    <Setter Property="MinHeight" Value="0" />
-    <Setter Property="Padding" Value="0" />
-    <!-- a soft square beside the round pill; the large step is the nearest to the 16 it had -->
-    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusLarge}" />
-    <Setter Property="Background" Value="{DynamicResource DetailsHeroGearFillBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource DetailsHeroGearRimBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource CodecAccentBrush}" />
-    <Setter Property="RenderTransform" Value="none" />
-    <Setter Property="RenderTransformOrigin" Value="50%,50%" />
-    <Setter Property="Transitions">
-      <Transitions>
-        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18">
-          <TransformOperationsTransition.Easing>
-            <SplineEasing X1="0.2" Y1="0.7" X2="0.2" Y2="1" />
-          </TransformOperationsTransition.Easing>
-        </TransformOperationsTransition>
-      </Transitions>
-    </Setter>
-  </Style>
-  <Style Selector="Button.hero-gear:pointerover">
-    <Setter Property="Background" Value="{DynamicResource DetailsHeroGearFillBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource CodecSecondaryBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource CodecAccentBrush}" />
-    <Setter Property="RenderTransform" Value="translateY(-1px)" />
-  </Style>
-  <Style Selector="Button.hero-gear:pressed">
-    <Setter Property="RenderTransform" Value="scale(0.96)" />
-  </Style>
-
   <!-- Game Settings, standing on the right edge of the art -->
   <!--
-    The panel takes the art band's full height below the window's 44 px caption strip, which
+    The panel takes the art band's full height below the window's 36 px caption strip, which
     lies over the top of the band and would otherwise cover the panel's head with the window
     buttons and the drag region. Each top margin is that strip plus the gap the panel keeps
     below it, the same gap as at its foot. The width here is the narrowest it gets; the view
@@ -157,7 +200,7 @@
   -->
   <Style Selector="Border.settings-panel">
     <Setter Property="Width" Value="300" />
-    <Setter Property="Margin" Value="0,68,0,24" />
+    <Setter Property="Margin" Value="0,60,0,24" />
     <Setter Property="Padding" Value="16" />
     <Setter Property="HorizontalAlignment" Value="Right" />
     <Setter Property="VerticalAlignment" Value="Stretch" />
@@ -168,10 +211,10 @@
     <Setter Property="CornerRadius" Value="14,0,0,14" />
   </Style>
   <Style Selector="Grid.detail-page.settings-compact Border.settings-panel">
-    <Setter Property="Margin" Value="0,60,0,16" />
+    <Setter Property="Margin" Value="0,52,0,16" />
   </Style>
   <Style Selector="Grid.detail-page.settings-tight Border.settings-panel">
-    <Setter Property="Margin" Value="0,56,0,12" />
+    <Setter Property="Margin" Value="0,48,0,12" />
   </Style>
   <!-- 12 px of inset all round: 4 here, 8 from each group's own margin inside it -->
   <Style Selector="Border.settings-card">

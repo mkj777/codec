@@ -30,7 +30,17 @@ public sealed partial class GameDetailView : UserControl
     private const double SettingsPanelMaxWidth = 420d;
     private const double SettingsPanelWidthFraction = 0.25;
 
+    // Dark art needs no scrim under the caption icons; bright art needs a strong one. The
+    // average luminance of the top band maps linearly between these onto 0 and the maximum.
+    private const double ScrimDarkLuminance = 0.22;
+    private const double ScrimBrightLuminance = 0.62;
+    private const double ScrimMaxOpacity = 0.85;
+
+    // The corner glow behind the gear uses the same curve on the bottom-right corner's luminance.
+    private const double GlowMaxOpacity = 0.9;
+
     private MainViewModel? _viewModel;
+    private long _scrimVersion;
 
     public GameDetailView()
     {
@@ -42,6 +52,11 @@ public sealed partial class GameDetailView : UserControl
             if (e.Property == BoundsProperty)
                 UpdateHeroLogo(HeroOverlay.Bounds.Width);
         };
+
+        // The scrim follows whichever picture the band is showing: the hero, or the cover once
+        // the hero has failed.
+        HeroArt.PropertyChanged += OnHeroPictureChanged;
+        HeroCapsule.PropertyChanged += OnHeroPictureChanged;
 
         // Tunnelling, because the panel has to answer a click on the page before whatever
         // sits under the pointer gets to.
@@ -124,6 +139,62 @@ public sealed partial class GameDetailView : UserControl
         DetailsScroller.Padding = new Thickness(Scale(pane, 0d, 4d), Scale(pane, 0d, 3d), 0, 0);
     }
 
+    private void OnHeroPictureChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == CodecImage.SourceProperty || e.Property == CodecImage.IsFailedProperty)
+            UpdateHeroScrim();
+    }
+
+    /// <summary>
+    /// Sets the strength of the scrim under the caption strip from the brightness of the top of
+    /// the picture. Measured once per picture off the UI thread and cached; the opacity change
+    /// animates through the scrim's own transition.
+    /// </summary>
+    private void UpdateHeroScrim()
+    {
+        string? source = HeroArt.IsFailed ? HeroCapsule.Source : HeroArt.Source;
+        long version = ++_scrimVersion;
+
+        if (string.IsNullOrWhiteSpace(source))
+        {
+            ApplyScrims(null);
+            return;
+        }
+
+        if (ArtLuminance.Peek(source) is { } cached)
+        {
+            ApplyScrims(cached);
+            return;
+        }
+
+        // Until it is known the scrims stay down; the art itself is still fading in.
+        ApplyScrims(null);
+        _ = ArtLuminance.GetAsync(source).ContinueWith(task =>
+        {
+            if (task.Result is not { } regions)
+                return;
+
+            Dispatcher.UIThread.Post(() =>
+            {
+                // The page may have moved on to another game while this was measured.
+                if (version == _scrimVersion)
+                    ApplyScrims(regions);
+            });
+        }, TaskScheduler.Default);
+    }
+
+    private void ApplyScrims(ArtLuminance.Regions? regions)
+    {
+        HeroTopScrim.Opacity = regions is { } r ? ScrimOpacity(r.Top, ScrimMaxOpacity) : 0;
+        HeroCornerGlow.Opacity = regions is { } c ? ScrimOpacity(c.Corner, GlowMaxOpacity) : 0;
+    }
+
+    private static double ScrimOpacity(double luminance, double max)
+    {
+        double t = Math.Clamp((luminance - ScrimDarkLuminance) / (ScrimBrightLuminance - ScrimDarkLuminance), 0, 1);
+        return t * max;
+    }
+
     /// <summary>
     /// The logo grows with the band and keeps an inset in step with it, as in WinUI. Its box
     /// is set from the band alone, so a logo arriving late lands in room already held for it.
@@ -194,6 +265,10 @@ public sealed partial class GameDetailView : UserControl
     private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(MainViewModel.IsMediaOverlayOpen) && _viewModel?.IsMediaOverlayOpen != true)
+            StopAllVideos();
+
+        // Closing keeps the game on the page for the exit, so nothing may keep playing behind it.
+        if (e.PropertyName == nameof(MainViewModel.IsDetailsVisible) && _viewModel?.IsDetailsVisible != true)
             StopAllVideos();
 
         // A confirmation left open belongs to the game it was asked about.

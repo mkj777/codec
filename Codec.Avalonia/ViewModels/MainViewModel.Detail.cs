@@ -39,6 +39,9 @@ namespace Codec.ViewModels
         [RelayCommand]
         private void OpenMediaOverlay(string? media)
         {
+            if (!IsDetailsVisible)
+                return;
+
             int index = string.IsNullOrWhiteSpace(media)
                 ? 0
                 : SelectedGame?.Media.IndexOf(media) ?? 0;
@@ -96,6 +99,10 @@ namespace Codec.ViewModels
             _ => SelectedGame?.CanInstall == true ? "INSTALL" : SelectedGame?.IsNotInstalled == true ? "NOT INSTALLED" : SelectedGame?.CanLaunch == true ? "PLAY" : "MISSING"
         };
 
+        // The button keeps showing the retained game while Details fades out; only running it
+        // needs the page to be open.
+        private bool CanRunPlayCommand => CanPlaySelectedGame && IsDetailsVisible;
+
         public double PlayButtonOpacity => CanPlaySelectedGame ? 1d : 0.46d;
 
         public string PlayButtonToolTip => _launchFeedbackState switch
@@ -105,6 +112,8 @@ namespace Codec.ViewModels
             LaunchFeedbackState.Failed => SelectedGame?.CanInstall == true ? "Steam install request failed" : "Codec couldn't start this game",
             _ => SelectedGame?.CanInstall == true ? "Install through Steam" : SelectedGame?.IsNotInstalled == true ? "Game is not installed" : SelectedGame?.CanLaunch == true ? "Launch game" : "Missing launch target"
         };
+
+        partial void OnIsDetailsVisibleChanged(bool value) => PlayGameCommand.NotifyCanExecuteChanged();
 
         partial void OnSelectedGameChanged(Game? oldValue, Game? newValue)
         {
@@ -152,7 +161,7 @@ namespace Codec.ViewModels
         [RelayCommand]
         private void OpenFranchiseOverlay()
         {
-            if (SelectedGame?.FranchiseGames == null) return;
+            if (!IsDetailsVisible || SelectedGame?.FranchiseGames == null) return;
             FranchiseFilterMode = 0;
             RebuildFranchiseTimelineItems();
             IsFranchiseOverlayOpen = true;
@@ -219,7 +228,7 @@ namespace Codec.ViewModels
         [RelayCommand]
         private async Task ChangeLaunchScriptAsync()
         {
-            if (SelectedGame == null)
+            if (!IsDetailsVisible || SelectedGame == null)
                 return;
 
             string? selectedPath = await _filePicker.PickLaunchScriptAsync(GetLaunchPickerInitialDirectory());
@@ -251,7 +260,7 @@ namespace Codec.ViewModels
         [RelayCommand]
         private async Task ChangeExecutableAsync()
         {
-            if (SelectedGame == null)
+            if (!IsDetailsVisible || SelectedGame == null)
                 return;
 
             string? selectedPath = await _filePicker.PickExecutableAsync(GetLaunchPickerInitialDirectory());
@@ -262,7 +271,7 @@ namespace Codec.ViewModels
         [RelayCommand]
         private async Task ResetLaunchOptionsAsync()
         {
-            if (SelectedGame == null)
+            if (!IsDetailsVisible || SelectedGame == null)
                 return;
 
             SelectedGame.LaunchScript = null;
@@ -296,7 +305,7 @@ namespace Codec.ViewModels
         [RelayCommand]
         private async Task HideSelectedGameAsync()
         {
-            if (SelectedGame == null)
+            if (!IsDetailsVisible || SelectedGame == null)
                 return;
 
             Game selected = SelectedGame;
@@ -307,18 +316,18 @@ namespace Codec.ViewModels
                 return;
 
             IsGameSettingsOpen = false;
+            // SelectedGame stays: the page is still fading out and keeps showing this game.
             IsDetailsVisible = false;
-            SelectedGame = null;
             SidebarSelectedItem = null;
             gameToHide.IsHidden = true;
 
             await _services.LibraryStorage.SaveAsync(Games.ToList());
         }
 
-        [RelayCommand(CanExecute = nameof(CanPlaySelectedGame))]
+        [RelayCommand(CanExecute = nameof(CanRunPlayCommand))]
         private async Task PlayGameAsync()
         {
-            if (SelectedGame == null || (!SelectedGame.CanLaunch && !SelectedGame.CanInstall))
+            if (!IsDetailsVisible || SelectedGame == null || (!SelectedGame.CanLaunch && !SelectedGame.CanInstall))
                 return;
 
             bool isInstallRequest = SelectedGame.CanInstall;
@@ -448,7 +457,7 @@ namespace Codec.ViewModels
         [RelayCommand]
         private void OpenGameFolder()
         {
-            if (SelectedGame == null)
+            if (!IsDetailsVisible || SelectedGame == null)
                 return;
 
             try

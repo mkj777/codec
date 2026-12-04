@@ -8,7 +8,7 @@
         xmlns:views="using:Codec.Views"
         x:Class="Codec.Views.MainWindow"
         x:CompileBindings="False"
-        Title=""
+        Title="Codec"
         Width="1280"
         Height="760"
         MinWidth="980"
@@ -19,7 +19,7 @@
         WindowStartupLocation="CenterScreen"
         ExtendClientAreaToDecorationsHint="True"
         WindowDecorations="BorderOnly"
-        ExtendClientAreaTitleBarHeightHint="44">
+        ExtendClientAreaTitleBarHeightHint="36">
   <Window.Resources>
     <converters:BooleanNegationConverter x:Key="NotConverter" />
     <converters:BooleanToDoubleConverter x:Key="SidebarWidthConverter"
@@ -28,7 +28,7 @@
   </Window.Resources>
 
   <Grid ColumnDefinitions="Auto,*"
-        RowDefinitions="44,*">
+        RowDefinitions="36,*">
     <!-- The rail runs the full height, so the sink reaches the top edge. -->
     <Border x:Name="Sidebar"
             Classes="rail-shell"
@@ -52,14 +52,14 @@
           The rail's own caption line: the wordmark reads at its own size, the toggle sits at
           the far edge, and both centre on the same line as the window buttons opposite.
         -->
-        <Grid Height="44"
+        <Grid Height="36"
               Margin="0,0,0,10"
               Background="Transparent"
               ColumnDefinitions="*,Auto"
               chrome:WindowDecorationProperties.ElementRole="TitleBar">
           <Button Grid.Column="0"
                   Classes="wordmark-home"
-                  Margin="16,7,0,0"
+                  Margin="16,6,0,0"
                   HorizontalAlignment="Left"
                   VerticalAlignment="Center"
                   Command="{Binding BackCommand}"
@@ -284,7 +284,11 @@
           <LucideIcon Kind="PanelLeftOpen" Size="15" StrokeWidth="1.75" />
         </Button>
 
-        <Button Classes="back"
+        <Button Classes="icon-quiet"
+                Width="28"
+                Height="26"
+                Opacity="0.7"
+                Foreground="{DynamicResource CodecTextMutedBrush}"
                 controls:Interaction.PulseOnClick="True"
                 IsVisible="{Binding IsDetailsVisible}"
                 Command="{Binding BackCommand}"
@@ -297,7 +301,7 @@
         <!-- Which slice of the shelf is showing is chrome, so it lives on the chrome line. -->
         <StackPanel Orientation="Horizontal"
                     Spacing="16"
-                    Margin="10,9,0,0"
+                    Margin="10,8,0,0"
                     VerticalAlignment="Center"
                     IsVisible="{Binding IsLibraryGridVisible}"
                     chrome:WindowDecorationProperties.ElementRole="User">
@@ -338,7 +342,7 @@
                 AutomationProperties.Name="Minimize"
                 ToolTip.Tip="Minimize">
           <Border Classes="chrome-pad">
-            <LucideIcon HorizontalAlignment="Center" VerticalAlignment="Center" Kind="Minus" Size="13" StrokeWidth="1.5" />
+            <LucideIcon HorizontalAlignment="Center" VerticalAlignment="Center" Kind="Minus" Size="14" StrokeWidth="1.5" />
           </Border>
         </Button>
         <Button Classes="chrome"
@@ -347,7 +351,7 @@
                 AutomationProperties.Name="Maximize or restore"
                 ToolTip.Tip="Maximize or restore">
           <Border Classes="chrome-pad">
-            <LucideIcon x:Name="MaximizeGlyph" HorizontalAlignment="Center" VerticalAlignment="Center" Kind="Square" Size="11" StrokeWidth="1.5" />
+            <LucideIcon x:Name="MaximizeGlyph" HorizontalAlignment="Center" VerticalAlignment="Center" Kind="Square" Size="12" StrokeWidth="1.5" />
           </Border>
         </Button>
         <Button Classes="chrome close"
@@ -356,7 +360,7 @@
                 AutomationProperties.Name="Close"
                 ToolTip.Tip="Close">
           <Border Classes="chrome-pad">
-            <LucideIcon HorizontalAlignment="Center" VerticalAlignment="Center" Kind="X" Size="13" StrokeWidth="1.5" />
+            <LucideIcon HorizontalAlignment="Center" VerticalAlignment="Center" Kind="X" Size="14" StrokeWidth="1.5" />
           </Border>
         </Button>
       </StackPanel>
@@ -379,7 +383,7 @@
                           IsHitTestVisible="{Binding !IsAnyModalOpen}"
                           HorizontalAlignment="Right"
                           VerticalAlignment="Stretch"
-                          Margin="0,56,24,24" />
+                          Margin="0,48,24,24" />
 
     <Grid Classes="reveal-soft"
           Grid.RowSpan="2"

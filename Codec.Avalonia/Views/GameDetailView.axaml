@@ -46,7 +46,8 @@
         it until the new art has decoded; the band keeps the canvas colour meanwhile, and the new
         art fades in. A hero that cannot be loaded gives way to the cover.
       -->
-      <media:CodecImage DataContext="{Binding SelectedGame}"
+      <media:CodecImage x:Name="HeroCapsule"
+                        DataContext="{Binding SelectedGame}"
                         Source="{Binding LibraryCapsule}"
                         Stretch="UniformToFill"
                         VerticalBias="1"
@@ -60,6 +61,18 @@
                         VerticalBias="1"
                         ClearOnRebind="True"
                         IsHitTestVisible="False" />
+
+      <!--
+        Under the window's caption strip, so its icons read on any art. The view sets the
+        opacity from how bright the top of the picture is.
+      -->
+      <Border x:Name="HeroTopScrim" Classes="hero-scrim" />
+
+      <!--
+        A soft dark glow in the bottom-right corner, under the settings gear. The view sets its
+        opacity from how bright that corner of the picture is.
+      -->
+      <Border x:Name="HeroCornerGlow" Classes="hero-glow" />
 
       <Grid x:Name="HeroOverlay" Margin="20">
         <!--
@@ -81,10 +94,9 @@
                             HorizontalAlignment="Left" />
 
           <!--
-            The name is the title until a logo is on screen: while the logo loads it sits on the
-            logo's skeleton, and when there is no logo, or it cannot be loaded, it is the title
-            for good. The block reaches past the name on every side rather than padding it, so
-            the name stays exactly where it is when the block goes.
+            The name is the title only when the game has no logo or the logo cannot be loaded. A
+            game with a logo shows the skeleton while the logo loads, never the name. The shade behind the name bleeds out through negative margins rather than
+            padding it, so the name stays exactly where it is when the shade goes.
           -->
           <Grid HorizontalAlignment="Left"
                 VerticalAlignment="Center"
@@ -95,13 +107,21 @@
                    controls:Reveal.IsOpen="{Binding #HeroLogo.IsLoading}">
               <Border Classes="skeleton on-art breathing" CornerRadius="{DynamicResource CodecRadiusSmall}" />
             </Panel>
-            <TextBlock Classes="page-title shadow-title hold"
-                       Classes.shown="{Binding !#HeroLogo.IsReady}"
-                       VerticalAlignment="Center"
-                       Text="{Binding SelectedGame.Name}"
-                       TextTrimming="CharacterEllipsis"
-                       MaxLines="2"
-                       TextWrapping="Wrap" />
+            <Grid Classes="hold">
+              <Classes.shown>
+                <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                  <Binding Path="SelectedGame.HasLogo" Converter="{x:Static BoolConverters.Not}" />
+                  <Binding Path="#HeroLogo.IsFailed" />
+                </MultiBinding>
+              </Classes.shown>
+              <Border Classes="title-shade" />
+              <TextBlock Classes="hero-name"
+                         VerticalAlignment="Center"
+                         Text="{Binding SelectedGame.Name}"
+                         TextTrimming="CharacterEllipsis"
+                         MaxLines="2"
+                         TextWrapping="Wrap" />
+            </Grid>
           </Grid>
         </Grid>
 
@@ -131,14 +151,15 @@
         </Grid>
 
         <Button x:Name="GameSettingsButton"
-                Classes="hero-gear"
+                Classes="icon-quiet hero-gear"
+                Margin="0,0,-4,-5"
                 HorizontalAlignment="Right"
                 VerticalAlignment="Bottom"
                 controls:Interaction.PulseOnClick="True"
                 Command="{Binding ToggleGameSettingsCommand}"
                 AutomationProperties.Name="Game settings"
                 ToolTip.Tip="Game settings">
-          <LucideIcon Kind="Settings" Size="16" StrokeWidth="1.75" />
+          <LucideIcon Kind="Settings" Size="18" StrokeWidth="1.75" />
         </Button>
       </Grid>
 

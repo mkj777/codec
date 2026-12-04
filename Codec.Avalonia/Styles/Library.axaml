@@ -232,13 +232,14 @@
     viewer stops beside it: stopping short would cut the right column's hover shadow. The bar
     behaves as everywhere else. Its gutter sits in the shelf's own right inset, 12 px in from
     the window's edge and its resize border, and 14 px clear of the cards, which a hovered card
-    does not reach; it spans the rows' band, not the whole height.
+    does not reach; it spans the rows' band, not the whole height (its 30 px top margin is the
+    scroller's 16 px under the control row plus 14).
   -->
   <Style Selector="ScrollViewer.shelf /template/ ScrollContentPresenter#PART_ContentPresenter">
     <Setter Property="Grid.ColumnSpan" Value="2" />
   </Style>
   <Style Selector="ScrollViewer.shelf /template/ Panel#PART_VerticalGutter">
-    <Setter Property="Margin" Value="0,14,12,46" />
+    <Setter Property="Margin" Value="0,30,12,46" />
   </Style>
 
   <!--

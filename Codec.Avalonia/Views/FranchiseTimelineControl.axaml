@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Codec.Controls"
              xmlns:converters="using:Codec.Converters"
              xmlns:media="using:Codec.Media"
              x:Class="Codec.Views.FranchiseTimelineControl"
@@ -22,13 +23,13 @@
         a radio button, so its own blue dot was the only untemplated colour left on the page.
       -->
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-        <ToggleButton Classes="chip"
+        <controls:ChipRadio Classes="chip"
                       Content="{Binding FranchiseMainlineLabel}"
                       IsChecked="{Binding FranchiseFilterMode, Converter={StaticResource IntEqualsConverter}, ConverterParameter=0, Mode=TwoWay}" />
-        <ToggleButton Classes="chip"
+        <controls:ChipRadio Classes="chip"
                       Content="{Binding FranchiseExtendedLabel}"
                       IsChecked="{Binding FranchiseFilterMode, Converter={StaticResource IntEqualsConverter}, ConverterParameter=1, Mode=TwoWay}" />
-        <ToggleButton Classes="chip"
+        <controls:ChipRadio Classes="chip"
                       Content="{Binding FranchiseAllLabel}"
                       IsChecked="{Binding FranchiseFilterMode, Converter={StaticResource IntEqualsConverter}, ConverterParameter=2, Mode=TwoWay}" />
       </StackPanel>
@@ -39,9 +40,10 @@
       for every entry and the entries alternating above and below it. A flat strip of cards
       says nothing about the order they came in.
     -->
-    <ScrollViewer Grid.Row="1"
+    <ScrollViewer x:Name="Timeline"
+                  Grid.Row="1"
                   HorizontalScrollBarVisibility="Auto"
-                  VerticalScrollBarVisibility="Disabled">
+                  VerticalScrollBarVisibility="Auto">
       <Grid MinHeight="520" RowDefinitions="*,Auto,*">
         <Border Grid.Row="1"
                 Height="1"

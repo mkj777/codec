@@ -27,7 +27,7 @@ public sealed class FavoriteRibbon : Control
     private const double StubHeight = 14;
     private const double FullHeight = 20;
     /// <summary>
-    /// On the narrowest card the shelf makes (210 px) this is about 52 px, still well past the
+    /// On the narrowest card the shelf makes (189 px) this is about 47 px, still well past the
     /// hover preview, so turning a favourite on always reads as a step beyond the preview.
     /// </summary>
     private const double FullWidthFraction = 0.25;

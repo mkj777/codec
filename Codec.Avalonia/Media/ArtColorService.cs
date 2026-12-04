@@ -163,7 +163,7 @@ public static class ArtColorService
         return Color.FromRgb((byte)Math.Round(red2), (byte)Math.Round(green2), (byte)Math.Round(blue2));
     }
 
-    private static Stream OpenStream(string source)
+    internal static Stream OpenStream(string source)
     {
         if (Uri.TryCreate(source, UriKind.Absolute, out Uri? uri) &&
             (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))

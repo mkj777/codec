@@ -211,36 +211,7 @@
     <Setter Property="Background" Value="{DynamicResource CodecPressWashBrush}" />
   </Style>
 
-  <!-- back: circle sitting on artwork -->
-  <Style Selector="Button.back">
-    <Setter Property="RenderTransform" Value="none" />
-    <Setter Property="RenderTransformOrigin" Value="50%,50%" />
-    <Setter Property="Transitions">
-      <Transitions>
-        <BrushTransition Property="Background" Duration="0:0:0.15" />
-        <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
-        <BrushTransition Property="Foreground" Duration="0:0:0.15" />
-        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18" Easing="CubicEaseOut" />
-      </Transitions>
-    </Setter>
-    <Setter Property="Width" Value="32" />
-    <Setter Property="Height" Value="32" />
-    <Setter Property="MinHeight" Value="0" />
-    <Setter Property="Padding" Value="0" />
-    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusPill}" />
-    <Setter Property="Background" Value="#4D000000" />
-    <Setter Property="BorderBrush" Value="{DynamicResource CodecOnArtLineBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
-  </Style>
-  <Style Selector="Button.back:pointerover">
-    <Setter Property="Background" Value="#66000000" />
-    <Setter Property="BorderBrush" Value="{DynamicResource CodecLineStrongBrush}" />
-  </Style>
-  <Style Selector="Button.back:pressed">
-    <Setter Property="Background" Value="#8C000000" />
-  </Style>
-
-  <!-- icon-quiet: borderless square for close and collapse -->
+  <!-- icon-quiet: borderless square for the chrome icons: collapse, back and game settings -->
   <Style Selector="Button.icon-quiet">
     <Setter Property="Width" Value="30" />
     <Setter Property="Height" Value="30" />
@@ -249,6 +220,14 @@
     <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusSmall}" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
+    <!-- the click pulse lands on the transform; without this it would snap back -->
+    <Setter Property="RenderTransform" Value="none" />
+    <Setter Property="RenderTransformOrigin" Value="50%,50%" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
   </Style>
   <Style Selector="Button.icon-quiet:pointerover">
     <Setter Property="Background" Value="{DynamicResource CodecHoverWashBrush}" />
@@ -294,7 +273,7 @@
   -->
   <Style Selector="Button.chrome">
     <Setter Property="Width" Value="46" />
-    <Setter Property="Height" Value="44" />
+    <Setter Property="Height" Value="36" />
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="CornerRadius" Value="0" />
