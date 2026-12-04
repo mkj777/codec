@@ -503,14 +503,49 @@ namespace Codec.Services.Fetching
             }
         }
 
+        private sealed record PendingPrune(string AssetType, string KeepPath, Func<string, bool> IsSuperseded);
+
+        private readonly object _pruneGate = new();
+        private readonly List<PendingPrune> _pendingPrunes = new();
+
         /// <summary>
-        /// Removes every file in an asset folder that <paramref name="isSuperseded"/> picks out,
-        /// except the one just stored, so a newer download does not leave the old ones behind.
-        /// Only the app's own cache is touched, files still being written are left alone, and a
-        /// file that cannot be deleted (in use) is simply tried again on the next refresh.
+        /// Queues the removal of every file in an asset folder that <paramref name="isSuperseded"/>
+        /// picks out, except the one just stored. Nothing is deleted here: the caller has not yet
+        /// stored the new path on its game or saved the library, and cached files can be shared
+        /// between games. <see cref="CommitPendingPrunes"/> deletes after a library save.
         /// </summary>
         public void PruneSuperseded(string assetType, string keepPath, Func<string, bool> isSuperseded)
         {
+            lock (_pruneGate)
+            {
+                // An earlier prune that kept a file this one supersedes is stale: it would delete
+                // the newer file as its own "old version".
+                _pendingPrunes.RemoveAll(earlier =>
+                    earlier.AssetType == assetType && isSuperseded(Path.GetFileName(earlier.KeepPath)));
+                _pendingPrunes.Add(new PendingPrune(assetType, keepPath, isSuperseded));
+            }
+        }
+
+        /// <summary>
+        /// Carries out the queued prunes against the library that was just saved. A file whose
+        /// name appears in <paramref name="savedLibraryText"/> is still in use and is never
+        /// deleted; its prune stays queued and is checked again after the next save.
+        /// </summary>
+        public void CommitPendingPrunes(string savedLibraryText)
+        {
+            lock (_pruneGate)
+            {
+                _pendingPrunes.RemoveAll(prune => PruneNow(prune, savedLibraryText));
+            }
+        }
+
+        /// <summary>True when the prune is finished, false when a referenced file keeps it pending.</summary>
+        private bool PruneNow(PendingPrune prune, string savedLibraryText)
+        {
+            string assetType = prune.AssetType;
+            string keepPath = prune.KeepPath;
+            Func<string, bool> isSuperseded = prune.IsSuperseded;
+            bool complete = true;
             try
             {
                 string dir = assetType switch
@@ -525,7 +560,7 @@ namespace Codec.Services.Fetching
                 string keep = Path.GetFullPath(keepPath);
                 if (!string.Equals(Path.GetDirectoryName(keep), Path.GetFullPath(dir), StringComparison.OrdinalIgnoreCase))
                 {
-                    return;
+                    return true;
                 }
 
                 foreach (string file in Directory.EnumerateFiles(dir))
@@ -538,6 +573,12 @@ namespace Codec.Services.Fetching
                         continue;
                     }
 
+                    if (savedLibraryText.Contains(name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        complete = false;
+                        continue;
+                    }
+
                     try { File.Delete(file); } catch { }
                 }
             }
@@ -545,6 +586,8 @@ namespace Codec.Services.Fetching
             {
                 Debug.WriteLine($"Pruning old {assetType} files failed: {ex.Message}");
             }
+
+            return complete;
         }
 
         /// <summary>Prune helper for icons and other families named by a shared prefix.</summary>

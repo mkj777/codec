@@ -20,7 +20,12 @@ public enum UpdateStatus
 
 public sealed class UpdateService
 {
-    private readonly UpdateManager _manager;
+    // Built on first use: UpdateManager needs Velopack's locator, which only the real app starts
+    // (Program.cs). Creating the service must not depend on that, so a test host can build one.
+    private readonly Lazy<UpdateManager> _lazyManager =
+        new(() => new UpdateManager(new GithubSource($"https://github.com/{GitHubRepo}", null, false)));
+
+    private UpdateManager _manager => _lazyManager.Value;
     private UpdateInfo? _pendingUpdate;
 
     public UpdateStatus Status { get; private set; } = UpdateStatus.Idle;
@@ -30,11 +35,6 @@ public sealed class UpdateService
     public event Action? StatusChanged;
 
     private const string GitHubRepo = "mkj777/codec";
-
-    public UpdateService()
-    {
-        _manager = new UpdateManager(new GithubSource($"https://github.com/{GitHubRepo}", null, false));
-    }
 
     private void SetStatus(UpdateStatus next)
     {

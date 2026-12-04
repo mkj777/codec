@@ -145,7 +145,8 @@ public sealed class SteamLibraryService
         DateTime? achievementRetryAfterUtc,
         Func<string, ulong, Task>? accountConnectedAsync = null,
         Action<SteamSyncProgress>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<Game, bool>? defersEnrichment = null)
     {
         SteamAccountSnapshot snapshot = await _auth.SignInAndFetchAsync(accountName, useQr, cancellationToken);
         if (accountConnectedAsync != null)
@@ -217,7 +218,7 @@ public sealed class SteamLibraryService
             cancellationToken).ConfigureAwait(false);
 
         var toEnrich = syncedGames
-            .Where(item => NeedsEnrichment(item.Game))
+            .Where(item => NeedsEnrichment(item.Game) && defersEnrichment?.Invoke(item.Game) != true)
             .Select(item => new SteamEnrichmentWorkItem(item.Game.CreateHydrationSnapshot(), item.IsNew))
             .ToList();
 

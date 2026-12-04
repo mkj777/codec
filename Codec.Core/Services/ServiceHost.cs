@@ -68,6 +68,14 @@ namespace Codec.Services
             GameIcons = new GameIconService(GameAssets, SteamKit, Igdb, GridDb, SteamScanner.FindSteamRoot);
             GameImportPipeline = new GameImportPipeline(GameName, GameDetails, SteamDetails, RawgDetails, Igdb, Hltb, DisplayedAssets, ScanResources, GameIcons);
             Updates = new UpdateService();
+
+            // Superseded cached art is only deleted once the saved library no longer references it.
+            LibraryStorage.Saved += () =>
+            {
+                string? savedLibrary = LibraryStorage.ReadSavedLibraryText();
+                if (savedLibrary != null)
+                    GameAssets.CommitPendingPrunes(savedLibrary);
+            };
         }
     }
 }

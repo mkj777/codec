@@ -351,9 +351,9 @@ namespace Codec.ViewModels
 
             Games.ReplaceAll(sortedSavedGames);
 
-            // The icon backfill runs last in maintenance, minutes away on a busy start. Marking
-            // its candidates now lets their rows wait as skeletons instead of showing the cover
-            // first; the backfill clears each one when its lookup ends.
+            // The icon backfill is the first maintenance step. Marking its candidates now lets
+            // their rows wait as skeletons instead of showing the cover first; the backfill
+            // clears each one when its lookup ends.
             Services.Fetching.GameIconService.MarkPendingLookups(Games);
 
             IsInitialLoading = false;
@@ -439,6 +439,9 @@ namespace Codec.ViewModels
 
         private async Task RunBackgroundMaintenanceCoreAsync()
         {
+            // First: the rail shows skeletons for every icon-less game until this ends, so it
+            // must not wait behind the scan, the Steam sync and the image refresh.
+            await RunMaintenanceStepAsync("icons", () => BackfillGameIconsAsync(CancellationToken.None));
             await RunMaintenanceStepAsync("install states", RefreshInstallStatesAsync);
 
             if (_appSettings.OnboardingCompleted && _appSettings.ScanOnStartup && !_isLibraryUnreadable)
@@ -451,7 +454,6 @@ namespace Codec.ViewModels
             var librarySnapshot = Games.Where(game => !game.IsHidden).ToList();
             await RunMaintenanceStepAsync("image refresh", () => SilentUpdateImagesAsync(librarySnapshot));
             QueueBackgroundPrefetch(librarySnapshot);
-            await RunMaintenanceStepAsync("icons", () => BackfillGameIconsAsync(CancellationToken.None));
 
             while (true)
             {
@@ -773,11 +775,12 @@ namespace Codec.ViewModels
                 if (!ReferenceEquals(_sidebarSearchDebounceCts, debounceCts))
                     return;
 
+                bool searchChanged = !string.Equals(_appliedSearchText, searchText, StringComparison.Ordinal);
                 _appliedSearchText = searchText;
                 _appliedSearchTokens = searchText.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 _sidebarSearchDebounceCts = null;
                 debounceCts.Dispose();
-                RefreshSidebarFilteredGames();
+                RefreshSidebarFilteredGames(searchChanged);
                 RefreshDisplayedGames();
             }
 
@@ -1176,7 +1179,9 @@ namespace Codec.ViewModels
 
         private bool _isRefreshingSidebar;
 
-        private void RefreshSidebarFilteredGames()
+        // searchApplied is true only for the pass a changed search text causes. That pass moves
+        // the selection to the first result; library refreshes keep whatever is selected.
+        private void RefreshSidebarFilteredGames(bool searchApplied = false)
         {
             // Selection is mutated on either side of a Reset on the bound collection, and the
             // details switch below can loop back into here. One pass at a time keeps that from
@@ -1187,7 +1192,7 @@ namespace Codec.ViewModels
             _isRefreshingSidebar = true;
             try
             {
-                RefreshSidebarFilteredGamesCore();
+                RefreshSidebarFilteredGamesCore(searchApplied);
             }
             finally
             {
@@ -1195,7 +1200,7 @@ namespace Codec.ViewModels
             }
         }
 
-        private void RefreshSidebarFilteredGamesCore()
+        private void RefreshSidebarFilteredGamesCore(bool searchApplied)
         {
             var filteredGames = Games
                 .Where(MatchesActiveFilters)
@@ -1213,7 +1218,7 @@ namespace Codec.ViewModels
             if (SidebarSelectedItem != null && !filteredGames.Contains(SidebarSelectedItem))
                 SidebarSelectedItem = null;
 
-            if (!string.IsNullOrEmpty(_appliedSearchText) && filteredGames.Count > 0)
+            if (searchApplied && !string.IsNullOrEmpty(_appliedSearchText) && filteredGames.Count > 0)
             {
                 Game firstResult = filteredGames[0];
 

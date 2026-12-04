@@ -10,7 +10,17 @@ namespace Codec.Services.Storage
     public static class AppDataPaths
     {
         private static string? _override;
-        private static bool _guardActive;
+
+        // Evaluated once, on the first access without a redirect. The guard does not depend on the
+        // redirect being armed: a test host that forgets it is still caught, because the xunit
+        // assemblies are loaded in it and never in production.
+        private static readonly Lazy<bool> UnderTestHost = new(() =>
+            Array.Exists(AppDomain.CurrentDomain.GetAssemblies(),
+                assembly => assembly.GetName().Name?.StartsWith("xunit", StringComparison.OrdinalIgnoreCase) == true));
+
+        /// <summary>The guard: true when a test host has no redirect and so would reach the real folder.</summary>
+        internal static bool WouldReachRealRoot(string? redirected, bool underTestHost)
+            => redirected is null && underTestHost;
 
         /// <summary>%LOCALAPPDATA%/Codec Game Library, unless a test host redirected it.</summary>
         public static string Root
@@ -21,7 +31,7 @@ namespace Codec.Services.Storage
                 if (redirected is not null)
                     return redirected;
 
-                if (_guardActive)
+                if (WouldReachRealRoot(redirected, UnderTestHost.Value))
                     throw new InvalidOperationException(
                         "A test resolved the real app data folder. Tests must run against the redirected root.");
 
@@ -36,7 +46,7 @@ namespace Codec.Services.Storage
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             LibraryStorageService.AppDataFolderName);
 
-        /// <summary>Test hosts only: redirects <see cref="Root"/> and arms the guard.</summary>
+        /// <summary>Test hosts only: redirects <see cref="Root"/>.</summary>
         internal static void RedirectForTests(string root)
         {
             string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
@@ -48,7 +58,6 @@ namespace Codec.Services.Storage
             }
 
             _override = full;
-            _guardActive = true;
         }
     }
 }

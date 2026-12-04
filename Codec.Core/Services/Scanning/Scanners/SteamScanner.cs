@@ -14,13 +14,17 @@ namespace Codec.Services.Scanning.Scanners
 {
     /// <summary>
     /// One Steam library: whether it could be read at all, the apps its library list names, and
-    /// the install folder of each app that has a manifest and a populated folder in it.
+    /// the install folder of each app that has a manifest and a populated folder in it. Manifests
+    /// that could not be read are reported by app id where the file name gives one, otherwise as
+    /// HasUnreadableManifests, so "no manifest" is never confused with "manifest unreadable".
     /// </summary>
     public sealed record SteamLibraryInstalls(
         string LibraryPath,
         bool IsReachable,
         IReadOnlyCollection<int> ListedAppIds,
-        IReadOnlyDictionary<int, string> InstalledFolders);
+        IReadOnlyDictionary<int, string> InstalledFolders,
+        IReadOnlyCollection<int>? UnreadableAppIds = null,
+        bool HasUnreadableManifests = false);
 
     /// <summary>
     /// Steam launcher integration — reads install path from registry, parses libraryfolders.vdf.
@@ -30,6 +34,7 @@ namespace Codec.Services.Scanning.Scanners
     {
         private record SteamLibraryFolder(string Path, List<int> AppIds);
         private record SteamGameInfo(int AppId, string Name, string InstallDir, string LibraryPath);
+        private record ManifestParseResult(List<SteamGameInfo> Games, List<int> UnreadableAppIds, bool HasUnreadableUnknownId);
 
         public override string PlatformName => "Steam";
         public string? DetectedSteamClientPath { get; private set; }
@@ -69,12 +74,17 @@ namespace Codec.Services.Scanning.Scanners
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var installed = new Dictionary<int, string>();
+                var unreadableIds = new List<int>();
+                bool hasUnreadable = false;
                 bool isReachable = Directory.Exists(System.IO.Path.Combine(folder.Path, "steamapps"));
                 if (isReachable)
                 {
                     try
                     {
-                        foreach (SteamGameInfo game in await ParseAppManifestsAsync(folder.Path, folder.AppIds).ConfigureAwait(false))
+                        ManifestParseResult parsed = await ParseAppManifestsAsync(folder.Path, folder.AppIds).ConfigureAwait(false);
+                        unreadableIds.AddRange(parsed.UnreadableAppIds);
+                        hasUnreadable = parsed.HasUnreadableUnknownId;
+                        foreach (SteamGameInfo game in parsed.Games)
                         {
                             string gameFolderPath = System.IO.Path.Combine(game.LibraryPath, "steamapps", "common", game.InstallDir);
                             if (IsInstallFolderPopulated(gameFolderPath))
@@ -89,7 +99,7 @@ namespace Codec.Services.Scanning.Scanners
                     }
                 }
 
-                libraries.Add(new SteamLibraryInstalls(folder.Path, isReachable, folder.AppIds, installed));
+                libraries.Add(new SteamLibraryInstalls(folder.Path, isReachable, folder.AppIds, installed, unreadableIds, hasUnreadable));
             }
 
             return libraries;
@@ -139,8 +149,8 @@ namespace Codec.Services.Scanning.Scanners
             foreach (var folder in libraryFolders)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var gamesInFolder = await ParseAppManifestsAsync(folder.Path, folder.AppIds);
-                installedGames.AddRange(gamesInFolder);
+                var parsed = await ParseAppManifestsAsync(folder.Path, folder.AppIds);
+                installedGames.AddRange(parsed.Games);
             }
 
             Debug.WriteLine($"? Total installed Steam games: {installedGames.Count}");
@@ -479,14 +489,16 @@ namespace Codec.Services.Scanning.Scanners
             }
         }
 
-        private async Task<List<SteamGameInfo>> ParseAppManifestsAsync(string libraryPath, List<int> expectedAppIds)
+        private async Task<ManifestParseResult> ParseAppManifestsAsync(string libraryPath, List<int> expectedAppIds)
         {
             var games = new List<SteamGameInfo>();
+            var unreadableAppIds = new List<int>();
+            bool hasUnreadableUnknownId = false;
             string steamAppsPath = System.IO.Path.Combine(libraryPath, "steamapps");
 
             // Missing is normal (a library on an unplugged drive); unreadable is a failure and propagates.
             if (!Directory.Exists(steamAppsPath))
-                return games;
+                return new ManifestParseResult(games, unreadableAppIds, false);
 
             var manifestFiles = Directory.GetFiles(steamAppsPath, "appmanifest_*.acf");
 
@@ -520,10 +532,15 @@ namespace Codec.Services.Scanning.Scanners
                 catch (Exception ex)
                 {
                     Debug.WriteLine($"? Error parsing {System.IO.Path.GetFileName(manifestFile)}: {ex.Message}");
+                    string idText = System.IO.Path.GetFileNameWithoutExtension(manifestFile)["appmanifest_".Length..];
+                    if (int.TryParse(idText, out int unreadableId))
+                        unreadableAppIds.Add(unreadableId);
+                    else
+                        hasUnreadableUnknownId = true;
                 }
             }
 
-            return games;
+            return new ManifestParseResult(games, unreadableAppIds, hasUnreadableUnknownId);
         }
     }
 }

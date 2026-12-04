@@ -162,6 +162,7 @@ namespace Codec.Tests
             var assets = CreateAssetService(_ => Bytes(new byte[] { 9 }));
 
             string? result = await assets.DownloadSteamLibraryCoverAsync(123, force: true);
+            assets.CommitPendingPrunes("[]");
 
             Assert.Equal(current, result);
             Assert.False(File.Exists(older));
@@ -176,6 +177,7 @@ namespace Codec.Tests
             var other = await assets.CacheImageWithOutcomeAsync("Heroes", "steam_5_library_hero_extra", "https://cdn.example/x/hero.jpg");
 
             var second = await assets.CacheImageWithOutcomeAsync("Heroes", "steam_5_library_hero", "https://cdn.example/b/hero.jpg");
+            assets.CommitPendingPrunes("[]");
 
             Assert.NotEqual(first.Path, second.Path);
             Assert.False(File.Exists(first.Path));
@@ -193,6 +195,27 @@ namespace Codec.Tests
             await failing.CacheImageWithOutcomeAsync("Heroes", "steam_5_library_hero", "https://cdn.example/b/hero.jpg");
 
             Assert.True(File.Exists(first.Path));
+        }
+
+        [Fact]
+        public async Task SupersededAsset_IsKeptUntilTheSavedLibraryNoLongerReferencesIt()
+        {
+            var assets = CreateAssetService(_ => Bytes(new byte[] { 1 }));
+            var older = await assets.CacheImageWithOutcomeAsync("Heroes", "steam_5_library_hero", "https://cdn.example/a/hero.jpg");
+            var newer = await assets.CacheImageWithOutcomeAsync("Heroes", "steam_5_library_hero", "https://cdn.example/b/hero.jpg");
+
+            // Downloading the new version deletes nothing; the caller has not saved it yet.
+            Assert.True(File.Exists(older.Path));
+            Assert.True(File.Exists(newer.Path));
+
+            // A library still pointing at the old file keeps it, even when it is shared.
+            assets.CommitPendingPrunes($"[{{\"Hero\":\"{Path.GetFileName(older.Path)}\"}}]");
+            Assert.True(File.Exists(older.Path));
+
+            // Once a saved library names only the new file, the old one goes.
+            assets.CommitPendingPrunes($"[{{\"Hero\":\"{Path.GetFileName(newer.Path)}\"}}]");
+            Assert.False(File.Exists(older.Path));
+            Assert.True(File.Exists(newer.Path));
         }
 
         [Fact]

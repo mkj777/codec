@@ -140,9 +140,11 @@ public partial class MainViewModel
             // The copy is taken once signed in, not before: a QR sign-in can take a minute, and a
             // scan running alongside adds games meanwhile that the sync must count as known.
             List<Game> librarySnapshot = [];
+            // Read on the UI thread, once, so the workers never touch a bound property.
+            bool scanActive = false;
             async Task<IReadOnlyList<Game>> TakeLibrarySnapshotAsync()
             {
-                librarySnapshot = await RunOnUiThreadAsync(CreateDetachedLibrarySnapshot).ConfigureAwait(false);
+                (librarySnapshot, scanActive) = await RunOnUiThreadAsync(() => (CreateDetachedLibrarySnapshot(), IsImportActive)).ConfigureAwait(false);
                 return librarySnapshot;
             }
 
@@ -157,7 +159,12 @@ public partial class MainViewModel
                 _appSettings.SteamAchievementsRetryAfterUtc,
                 MarkSteamConnectedAsync,
                 QueueSteamProgress,
-                _steamLoginCts.Token);
+                _steamLoginCts.Token,
+                // A scan running now completes the installed Steam games it finds itself
+                // (CommitImportedGameAsync); importing them here as well doubled the network
+                // work on exactly those. Only unfinished records wait for it, and what the scan
+                // does not add stays a record for the next sync. Not a failure, so not counted.
+                game => scanActive && game.IsInstalled && !game.IsFullyImported);
             _steamLoginCts.Token.ThrowIfCancellationRequested();
 
             FinalizeSteamProgress();
@@ -326,13 +333,6 @@ public partial class MainViewModel
             game.SteamID,
             MetadataLookupName: game.MetadataLookupName);
 
-        // A scan running now finds every installed Steam game itself, and its commit completes
-        // this record (CommitImportedGameAsync). Importing it here as well doubled the network
-        // work on exactly the games the scan was busy with. What the scan does not add stays a
-        // record, and the next sync picks it up.
-        if (IsImportActive && game.IsInstalled)
-            return null;
-
         var snapshot = librarySnapshot.Where(item => item.Id != game.Id).ToList();
         GameImportResult result = await _services.GameImportPipeline
             .ImportAsync(request, snapshot, cancellationToken)
@@ -356,6 +356,8 @@ public partial class MainViewModel
 
     private async Task PublishSteamAchievementUpdatesAsync(IReadOnlyList<SteamAchievementUpdate> updates)
     {
+        // The copy is taken here on the UI thread; only the copy is serialised on the pool, so
+        // the live games are never read while the player edits them.
         List<Game> library = await _uiDispatcher.InvokeAsync(() =>
         {
             foreach (SteamAchievementUpdate update in updates)
@@ -365,11 +367,9 @@ public partial class MainViewModel
                     update.ApplyTo(game);
             }
 
-            return Games.ToList();
+            return CreateDetachedLibrarySnapshot();
         }, UiDispatchPriority.Background).ConfigureAwait(false);
 
-        // Serialising the whole library took the UI thread for every batch of ten, and a scan
-        // running alongside needs that thread for each game it adds.
         await Task.Run(() => _services.LibraryStorage.SaveAsync(library)).ConfigureAwait(false);
     }
 

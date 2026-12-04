@@ -57,6 +57,16 @@ namespace Codec.Tests
         }
 
         [Fact]
+        public async Task Steam_UnreadableManifest_LeavesTheStateAlone()
+        {
+            AddLibrary(_libraryA, AppId);
+            File.WriteAllText(Path.Combine(_libraryA, "steamapps", $"appmanifest_{AppId}.acf"), "\"AppState\" { \"appid\" ");
+            Game game = SteamGame(isInstalled: true, Path.Combine(_libraryA, "steamapps", "common", "Hogwarts Legacy"));
+
+            Assert.Empty(await CheckAsync(game));
+        }
+
+        [Fact]
         public async Task Steam_ManifestInAnotherLibrary_IsInstalledAndTheLocationFollows()
         {
             AddLibrary(_libraryA);

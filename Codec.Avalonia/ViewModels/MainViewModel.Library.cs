@@ -159,7 +159,7 @@ namespace Codec.ViewModels
                     }
                 }
 
-                return Games.ToList();
+                return CreateDetachedLibrarySnapshot();
             }).ConfigureAwait(false);
 
             await _services.LibraryStorage.SaveAsync(library).ConfigureAwait(false);
@@ -310,7 +310,7 @@ namespace Codec.ViewModels
             {
                 try
                 {
-                    var currentGames = await RunOnUiThreadAsync(() => Games.ToList()).ConfigureAwait(false);
+                    var currentGames = await RunOnUiThreadAsync(CreateDetachedLibrarySnapshot).ConfigureAwait(false);
                     await _services.LibraryStorage.SaveAsync(currentGames).ConfigureAwait(false);
                     Debug.WriteLine("[SilentUpdate] Library saved with updated game images.");
                 }
@@ -369,7 +369,7 @@ namespace Codec.ViewModels
                 return;
             }
 
-            List<Game> library = await RunOnUiThreadAsync(() => Games.ToList()).ConfigureAwait(false);
+            List<Game> library = await RunOnUiThreadAsync(CreateDetachedLibrarySnapshot).ConfigureAwait(false);
             await _services.LibraryStorage.SaveAsync(library).ConfigureAwait(false);
         }
 

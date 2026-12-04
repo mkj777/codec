@@ -10,18 +10,19 @@ namespace Codec.Tests
     /// A closed surface keeps the data it showed, because it is still on screen while it fades.
     /// Closing flips the open flag only; the next open replaces the data.
     /// </summary>
-    public sealed class MainViewModelClosingTests
+    public sealed class MainViewModelClosingTests : IAsyncLifetime
     {
-        static MainViewModelClosingTests()
-        {
-            // ServiceHost resolves every path through AppDataPaths, which TestAppData has redirected
-            // to a temp folder before any test runs. UpdateService builds a Velopack manager,
-            // which needs a locator even in a test host.
-            Velopack.VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
-        }
+        // ServiceHost resolves every path through AppDataPaths, which TestAppData has redirected
+        // to a temp folder before any test runs. xunit builds one instance of this class per test.
+        private readonly ServiceHost _host = new();
 
-        private static MainViewModel CreateViewModel() =>
-            new(new ServiceHost(), new InlineDispatcher(), new NoFilePicker(), new NoWindow());
+        public ValueTask InitializeAsync() => ValueTask.CompletedTask;
+
+        // ServiceHost itself is not disposable; SteamKitService is the one service that is.
+        public ValueTask DisposeAsync() => _host.SteamKit.DisposeAsync();
+
+        private MainViewModel CreateViewModel() =>
+            new(_host, new InlineDispatcher(), new NoFilePicker(), new NoWindow());
 
         private static Game OwnedSteamGame() => new()
         {

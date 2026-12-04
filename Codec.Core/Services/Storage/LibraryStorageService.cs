@@ -47,6 +47,23 @@ namespace Codec.Services.Storage
             remove => _store.SaveFailed -= value;
         }
 
+        /// <summary>Raised on a background thread after a library write reached disk.</summary>
+        public event Action? Saved;
+
+        /// <summary>The text of library.json as it is on disk now, or null when it cannot be read.</summary>
+        public string? ReadSavedLibraryText()
+        {
+            try
+            {
+                return File.ReadAllText(_store.Path);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Reading the saved library failed: {ex.Message}");
+                return null;
+            }
+        }
+
         public string EnsureStorageInitialized()
         {
             Directory.CreateDirectory(_baseDirectory);
@@ -78,7 +95,21 @@ namespace Codec.Services.Storage
                 return Task.FromResult(false);
             }
 
-            return _store.WriteAsync(content);
+            Task<bool> write = _store.WriteAsync(content);
+            _ = write.ContinueWith(task =>
+            {
+                if (!task.IsCompletedSuccessfully || !task.Result)
+                    return;
+                try
+                {
+                    Saved?.Invoke();
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"Library saved handler failed: {ex.Message}");
+                }
+            }, TaskScheduler.Default);
+            return write;
         }
 
         /// <summary>Completes once every save requested so far has finished.</summary>

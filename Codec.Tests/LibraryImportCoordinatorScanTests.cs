@@ -214,6 +214,65 @@ namespace Codec.Tests
             Assert.Empty(failed);
         }
 
+        [Fact]
+        public async Task ExecutableInsideEpicInstall_IsDenied()
+        {
+            string install = Path.Combine(Path.GetTempPath(), "codec-scan-tests", "Fortnite");
+            var epicGame = new Game
+            {
+                Name = "Fortnite",
+                FolderLocation = install,
+                EpicAppId = "Fortnite",
+                ImportedFrom = "Epic Games"
+            };
+            var candidate = new ValidatedScanCandidate(
+                SteamAppId: null,
+                GameName: "Fortnite Client",
+                RawgId: null,
+                ImportSource: "Heuristic Scan",
+                ExecutablePath: Path.Combine(install, "FortniteGame", "Binaries", "Win64", "FortniteClient-Win64-Shipping.exe"),
+                FolderLocation: Path.Combine(install, "FortniteGame", "Binaries", "Win64"));
+
+            var pipeline = new FakePipeline(AddGame);
+            var (coordinator, _) = Create(pipeline, new FakeScanSource((_, ct) => FakeScanSource.Yield([candidate], ct)), [epicGame]);
+            using (coordinator)
+            {
+                await RunScanAsync(coordinator);
+
+                Assert.Equal(0, pipeline.CallCount);
+            }
+        }
+
+        [Fact]
+        public async Task ExecutableBesideHeuristicGameWithMetadataSteamId_IsStillImported()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "codec-scan-tests", "Shared");
+            var heuristicGame = new Game
+            {
+                Name = "Launcher",
+                Executable = Path.Combine(folder, "launcher.exe"),
+                FolderLocation = folder,
+                SteamID = 12345,
+                ImportedFrom = "Heuristic Scan"
+            };
+            var candidate = new ValidatedScanCandidate(
+                SteamAppId: null,
+                GameName: "Other",
+                RawgId: null,
+                ImportSource: "Heuristic Scan",
+                ExecutablePath: Path.Combine(folder, "other.exe"),
+                FolderLocation: folder);
+
+            var pipeline = new FakePipeline(AddGame);
+            var (coordinator, _) = Create(pipeline, new FakeScanSource((_, ct) => FakeScanSource.Yield([candidate], ct)), [heuristicGame]);
+            using (coordinator)
+            {
+                await RunScanAsync(coordinator);
+
+                Assert.Equal(1, pipeline.CallCount);
+            }
+        }
+
         private static async Task RunScanAsync(LibraryImportCoordinator coordinator)
         {
             await coordinator.StartScanAsync();
@@ -222,9 +281,10 @@ namespace Codec.Tests
 
         private static (LibraryImportCoordinator Coordinator, ConcurrentQueue<GameImportStatusSnapshot> Snapshots) Create(
             IGameImportPipeline pipeline,
-            IGameScanSource scanner)
+            IGameScanSource scanner,
+            IEnumerable<Game>? existingGames = null)
         {
-            var library = new List<Game>();
+            var library = new List<Game>(existingGames ?? []);
             var snapshots = new ConcurrentQueue<GameImportStatusSnapshot>();
             var coordinator = new LibraryImportCoordinator(
                 pipeline,

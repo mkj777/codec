@@ -5,8 +5,9 @@ using Xunit;
 namespace Codec.Tests
 {
     /// <summary>
-    /// Runs before any test. Points every app data path at a throwaway folder and arms the guard in
-    /// <see cref="AppDataPaths"/>, so no test can read or overwrite the user's real library.
+    /// Runs before any test. Points every app data path at a throwaway folder. The guard in
+    /// <see cref="AppDataPaths"/> detects a test host on its own, so a host without this redirect
+    /// throws instead of reaching the user's real library.
     /// </summary>
     internal static class TestAppData
     {
@@ -47,6 +48,14 @@ namespace Codec.Tests
             Assert.Equal(
                 Path.TrimEndingDirectorySeparator(Path.GetFullPath(TestAppData.Root)),
                 AppResetService.GetValidatedAppDataDirectory());
+        }
+
+        [Fact]
+        public void Guard_RefusesTheRealRootInATestHostWithoutARedirect()
+        {
+            Assert.True(AppDataPaths.WouldReachRealRoot(null, underTestHost: true));
+            Assert.False(AppDataPaths.WouldReachRealRoot(TestAppData.Root, underTestHost: true));
+            Assert.False(AppDataPaths.WouldReachRealRoot(null, underTestHost: false));
         }
 
         [Fact]

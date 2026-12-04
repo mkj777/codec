@@ -142,6 +142,14 @@ namespace Codec.Services.Scanning
 
             foreach (SteamLibraryInstalls library in libraries)
             {
+                // An unreadable manifest may be this game's: unknown, not uninstalled.
+                if (library.UnreadableAppIds?.Contains(appId) == true ||
+                    (library.HasUnreadableManifests &&
+                     (library.ListedAppIds.Contains(appId) || IsUnder(game.FolderLocation, library.LibraryPath))))
+                {
+                    return null;
+                }
+
                 if (!library.IsReachable &&
                     (library.ListedAppIds.Contains(appId) || IsUnder(game.FolderLocation, library.LibraryPath)))
                 {

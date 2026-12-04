@@ -320,7 +320,9 @@ namespace Codec.Services.Importing
 
             foreach (Game game in library)
             {
-                if ((game.SteamID is not > 0 && string.IsNullOrWhiteSpace(game.EpicAppId)) ||
+                // Only real launcher installs own their folder; a heuristic or manual game can
+                // carry a metadata SteamID while its folder is just its executable's directory.
+                if ((!game.IsSteamLaunchTarget && !game.IsEpicLaunchTarget) ||
                     string.IsNullOrWhiteSpace(game.FolderLocation))
                 {
                     continue;

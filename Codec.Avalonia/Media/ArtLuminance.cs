@@ -27,11 +27,31 @@ public static class ArtLuminance
     private const int SampleWidth = 64;
 
     private static readonly ConcurrentDictionary<string, Regions> Cache = new();
-    private static readonly ConcurrentDictionary<string, Task<Regions?>> Pending = new();
+    // Lazy, so the sampling task only starts once GetOrAdd has returned: a task that finishes
+    // synchronously cannot remove its entry before it was added and then stay in here forever.
+    private static readonly ConcurrentDictionary<string, Lazy<Task<Regions?>>> Pending = new();
+
+    // A file path is keyed together with its last write time, so artwork overwritten in place
+    // is measured again. Web addresses are keyed by themselves.
+    private static string KeyFor(string source)
+    {
+        if (Uri.TryCreate(source, UriKind.Absolute, out Uri? uri) && !uri.IsFile)
+            return source;
+
+        string path = uri is { IsFile: true } ? uri.LocalPath : source;
+        try
+        {
+            return $"{source}|{File.GetLastWriteTimeUtc(path).Ticks}";
+        }
+        catch
+        {
+            return source;
+        }
+    }
 
     /// <summary>Returns the cached luminances immediately, or null when none are known yet.</summary>
     public static Regions? Peek(string? source)
-        => !string.IsNullOrWhiteSpace(source) && Cache.TryGetValue(source, out Regions cached)
+        => !string.IsNullOrWhiteSpace(source) && Cache.TryGetValue(KeyFor(source), out Regions cached)
             ? cached
             : null;
 
@@ -41,18 +61,19 @@ public static class ArtLuminance
         if (string.IsNullOrWhiteSpace(source))
             return Task.FromResult<Regions?>(null);
 
-        if (Cache.TryGetValue(source, out Regions cached))
+        string key = KeyFor(source);
+        if (Cache.TryGetValue(key, out Regions cached))
             return Task.FromResult<Regions?>(cached);
 
-        return Pending.GetOrAdd(source, SampleAsync);
+        return Pending.GetOrAdd(key, k => new Lazy<Task<Regions?>>(() => SampleAsync(source, k))).Value;
     }
 
-    private static async Task<Regions?> SampleAsync(string source)
+    private static async Task<Regions?> SampleAsync(string source, string key)
     {
         try
         {
             Regions value = await Task.Run(() => Sample(source));
-            Cache[source] = value;
+            Cache[key] = value;
             return value;
         }
         catch
@@ -62,7 +83,7 @@ public static class ArtLuminance
         }
         finally
         {
-            Pending.TryRemove(source, out _);
+            Pending.TryRemove(key, out _);
         }
     }
 

@@ -26,7 +26,7 @@ The Codec v2 reference (an 1800 px frame) set the direction; Codec ships a 1280x
 
 | Role                       | Size | Weight    | Notes                       |
 | -------------------------- | ---- | --------- | --------------------------- |
-| Hero title (no logo)       | 56   | 700       | line height 56              |
+| Hero title (no logo)       | 56   | 700       | line height 67 (descenders need room; the game-name stand-in is 42 on 50) |
 | Onboarding title           | 48   | 700       | line height 58              |
 | Onboarding subtitle        | 28   | 700       |                             |
 | Screen title               | 26   | 700       |                             |
@@ -195,7 +195,7 @@ Against the 0.8.0 WinUI build, nothing known is missing by accident. Steam "Conn
 
 ## How to verify
 
-Tests never touch real app data: every path resolves through `AppDataPaths.Root`, which `Codec.Tests` redirects to a temp folder before any test runs, and which throws under tests if the redirect is missing.
+Tests never touch real app data: every path resolves through `AppDataPaths.Root`, which `Codec.Tests` redirects to a temp folder before any test runs, and which throws in a detected test host (xunit assemblies loaded) whenever no redirect is set, independent of the redirect being armed.
 
 Runtime checks drive the real window without stealing focus. Capture with `PrintWindow` (`PW_RENDERFULLCONTENT`) from a per-monitor DPI-aware process, sizing the bitmap by `GetDpiForWindow`, or the right and bottom edges are silently lost. Measure pixels across frames taken at known offsets to prove motion. Posted clicks and keys work. A posted hover is cancelled by `WM_MOUSELEAVE` within a frame, and Ctrl must go through `SendInput` because Avalonia reads modifiers off the real keyboard. Hit-testing is checked by sending `WM_NCHITTEST`. Frame colour and corners need a real screen capture, because DWM composites them.
 

@@ -7,27 +7,65 @@ namespace Codec.Helpers;
 
 public sealed class RangeObservableCollection<T> : ObservableCollection<T>
 {
+    /// <summary>Most single removes and inserts SyncTo applies in place before it resets instead.</summary>
+    internal const int MaxInPlaceChanges = 8;
+
     // Brings the collection to the given order with single removes and inserts, so an item that
     // stays keeps its container (and with it, a list's selection) instead of a Reset rebuilding
-    // every one. Never uses Move.
+    // every one. A large diff falls back to ReplaceAll (one Reset). Never uses Move.
+    // The change list is worked out on a plain copy first and abandoned once it passes the limit,
+    // so the cost stays O(n) however different the target is.
     public void SyncTo(IReadOnlyList<T> target)
     {
+        List<T> working = new(Items);
+        List<(bool Insert, int Index, T Item)> changes = new();
         HashSet<T> wanted = new(target);
-        for (int index = Count - 1; index >= 0; index--)
-        {
-            if (!wanted.Contains(Items[index]))
-                RemoveAt(index);
-        }
 
-        for (int index = 0; index < target.Count; index++)
+        for (int index = working.Count - 1; index >= 0; index--)
         {
-            if (index < Count && EqualityComparer<T>.Default.Equals(Items[index], target[index]))
+            if (wanted.Contains(working[index]))
                 continue;
 
-            int current = IndexOf(target[index]);
+            if (changes.Count >= MaxInPlaceChanges)
+            {
+                ReplaceAll(target);
+                return;
+            }
+
+            changes.Add((false, index, working[index]));
+            working.RemoveAt(index);
+        }
+
+        EqualityComparer<T> comparer = EqualityComparer<T>.Default;
+        for (int index = 0; index < target.Count; index++)
+        {
+            if (index < working.Count && comparer.Equals(working[index], target[index]))
+                continue;
+
+            int current = working.IndexOf(target[index]);
+            int needed = current >= 0 ? 2 : 1;
+            if (changes.Count + needed > MaxInPlaceChanges)
+            {
+                ReplaceAll(target);
+                return;
+            }
+
             if (current >= 0)
-                RemoveAt(current);
-            Insert(index, target[index]);
+            {
+                changes.Add((false, current, working[current]));
+                working.RemoveAt(current);
+            }
+
+            changes.Add((true, index, target[index]));
+            working.Insert(index, target[index]);
+        }
+
+        foreach ((bool insert, int index, T item) in changes)
+        {
+            if (insert)
+                Insert(index, item);
+            else
+                RemoveAt(index);
         }
     }
 

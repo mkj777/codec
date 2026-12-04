@@ -293,7 +293,7 @@ public partial class MainViewModel
         }
 
         if (IsImportStatusVisible)
-            notices.Add(NoticeSpec.Working(NoticeIds.Import, "Adding games") with { Detail = ImportStatusMessage });
+            notices.Add(NoticeSpec.Working(NoticeIds.Import, ImportStatusMessage, _importProgress));
 
         if (IsScanProgressVisible)
         {
@@ -342,7 +342,12 @@ public partial class MainViewModel
                     NoticeSpec.Standing(NoticeIds.ScanResult, NoticeKind.Error, ScanResultText), ScanProblems),
                 ScanIncompleteText => ScanResultNotice.WithProblems(
                     NoticeSpec.Result(NoticeIds.ScanResult, NoticeKind.Warning, ScanResultText), ScanProblems),
-                _ => NoticeSpec.Result(NoticeIds.ScanResult, NoticeKind.Done, ScanResultText, $"{ScanCompleteAddedCount} games added"),
+                _ => NoticeSpec.Result(NoticeIds.ScanResult, NoticeKind.Done, ScanResultText, ScanCompleteAddedCount switch
+                {
+                    <= 0 => null,
+                    1 => "1 game added",
+                    var count => $"{count} games added",
+                }),
             });
         }
 
@@ -481,7 +486,18 @@ public partial class MainViewModel
         {
             var cancellation = new CancellationTokenSource();
             _ = RunAsync(delay, action, cancellation.Token);
-            return cancellation;
+            return new CancelOnDispose(cancellation);
+        }
+
+        /// <summary>Disposing stops the pending notice action, which CancellationTokenSource.Dispose alone does not.</summary>
+        private sealed class CancelOnDispose(CancellationTokenSource source) : IDisposable
+        {
+            public void Dispose()
+            {
+                try { source.Cancel(); }
+                catch (ObjectDisposedException) { }
+                source.Dispose();
+            }
         }
 
         private async Task RunAsync(TimeSpan delay, Action action, CancellationToken token)
