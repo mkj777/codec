@@ -56,14 +56,12 @@ namespace Codec.Tests
             viewModel.SelectGameCommand.Execute(OwnedSteamGame());
             string text = viewModel.PlayButtonText;
             string toolTip = viewModel.PlayButtonToolTip;
-            string glyph = viewModel.PlayButtonGlyph;
 
             viewModel.BackCommand.Execute(null);
 
             Assert.Equal("INSTALL", text);
             Assert.Equal(text, viewModel.PlayButtonText);
             Assert.Equal(toolTip, viewModel.PlayButtonToolTip);
-            Assert.Equal(glyph, viewModel.PlayButtonGlyph);
         }
 
         [Fact]

@@ -66,7 +66,7 @@ The Codec v2 reference (an 1800 px frame) set the direction; Codec ships a 1280x
 
 - Radii: small 6 (chips, tags, menu items, small buttons), medium 10 (fields, cards, covers, popups), large 14 (panels, dialogs, overlays), pill 999. A shape inside a 1 px border takes one less (medium inset 9). A side flush against an edge stays 0.
 - Window 1280x760 by default, minimum 980x620. Caption strip 36 high; caption buttons 46x36, square, with 14 px glyphs (12 for maximize).
-- Rail 240 open, 0 closed, no residual icon rail. Mascot slot 140 high. Icons are Lucide, outline only, stroke 1.75 (1.5 in the caption buttons).
+- Rail 240 open, 0 closed, no residual icon rail. Mascot slot 140 high. Icons are Lucide, outline only, stroke 1.75.
 - Buttons: minimum height 30, padding 12,6; ghost 30 high, padding 10,5,10,6. Play pill padding 20,8 at 13.5 px, large 26,12 at 14.5 px; text `#221E19`. Details Play 170x58 minimum, icon ghost 36. Back is a quiet icon button, 28x26 like the rail toggle; the details gear is its larger sibling: 36x36 with an 18 px icon in the text colour at 80% opacity.
 - Library inset 32,10,32,46; header row 16 above the grid. The shelf scroller starts right under the header row and the repeater's 16 px top margin is the gap, so at rest the first row sits 16 px below the filters with room for its hover growth; as soon as the shelf scrolls, an OpacityMask on the scroll content presenter hides the viewport's top 16 px so covers never come closer than 16 px to the filters. Covers are 2:3 around a 189 px target (was 210) with a fixed 16 px gap: the column count comes from the target, the width fills the row, and the height is derived from it. The shelf's scroller spans the host so a hovered card's growth and shadow are never clipped.
 - Notice cards 320 wide, padding 16,12, 8 apart.
@@ -75,7 +75,7 @@ The Codec v2 reference (an 1800 px frame) set the direction; Codec ships a 1280x
 ### Icons
 
 - Icons come only from Lucide, outline only. Brand marks (Steam and the like) come from Simple Icons, drawn as Paths. No Unicode symbols or emoji as icons, in markup or in strings built in code; arrows, check marks and bullets are Lucide icons.
-- One stroke throughout: 1.75, with 1.5 on the caption buttons and 2 on the primary Add games pill. An icon next to text takes the text's colour and sits after or before the label with a 6 to 8 px gap.
+- One stroke throughout: 1.75. An icon next to text takes the text's colour and sits after or before the label with a 6 to 8 px gap.
 
 ## Window rules
 
@@ -117,7 +117,7 @@ The Codec v2 reference (an 1800 px frame) set the direction; Codec ships a 1280x
 
 - Orange is reserved for the primary next action. In the sidebar it speaks through color rather than fill; Add is a ghost button in orange, Play is the one filled action.
 - Every interactive control defines rest, hover, press, focus and disabled deliberately.
-- Hover and press feedback changes tone or opacity without large motion. Covers and media tiles are the exception: covers grow about 5 percent (tiles 4) and deepen their shadow, which reads as coming forward rather than hopping, and they take on a ring in their own artwork color. Any surface that scales on hover needs matching padding on its scroller, or the growth is clipped at the edges.
+- Hover and press feedback changes tone or opacity without large motion. Covers grow about 5 percent (tiles 4) and deepen their shadow, which reads as coming forward rather than hopping, and they take on a ring in their own artwork color. Any surface that scales on hover needs matching padding on its scroller, or the growth is clipped at the edges.
 - No control shows the base theme's focus rectangle. Codec draws its own ring on `:focus-visible`; the adorner is switched off so a click never leaves a white box behind.
 - Labels are centred optically, not arithmetically. A word of capitals and x-height sits low in its line box, so a compact button carries one more pixel of bottom padding than top (ghost: `10,5,10,6`).
 - Primary actions answer a click as well as a hover. Play and Back overshoot to 1.04 and settle, which is what separates responsive from merely styled.
@@ -134,7 +134,7 @@ The Codec v2 reference (an 1800 px frame) set the direction; Codec ships a 1280x
 
 ## Motion contract
 
-Easing is `CodecEase`, spline `0.2, 0.7, 0.2, 1`. Nothing bounces. The one thing that turns is a busy notice's icon.
+Easing is `CodecEase`, spline `0.2, 0.7, 0.2, 1`. Nothing bounces.
 
 | What                          | How                                                                                                                                                                                   |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -342,7 +342,7 @@
                 AutomationProperties.Name="Minimize"
                 ToolTip.Tip="Minimize">
           <Border Classes="chrome-pad">
-            <LucideIcon HorizontalAlignment="Center" VerticalAlignment="Center" Kind="Minus" Size="14" StrokeWidth="1.5" />
+            <LucideIcon HorizontalAlignment="Center" VerticalAlignment="Center" Kind="Minus" Size="14" StrokeWidth="1.75" />
           </Border>
         </Button>
         <Button Classes="chrome"
@@ -351,7 +351,7 @@
                 AutomationProperties.Name="Maximize or restore"
                 ToolTip.Tip="Maximize or restore">
           <Border Classes="chrome-pad">
-            <LucideIcon x:Name="MaximizeGlyph" HorizontalAlignment="Center" VerticalAlignment="Center" Kind="Square" Size="12" StrokeWidth="1.5" />
+            <LucideIcon x:Name="MaximizeGlyph" HorizontalAlignment="Center" VerticalAlignment="Center" Kind="Square" Size="12" StrokeWidth="1.75" />
           </Border>
         </Button>
         <Button Classes="chrome close"
@@ -360,7 +360,7 @@
                 AutomationProperties.Name="Close"
                 ToolTip.Tip="Close">
           <Border Classes="chrome-pad">
-            <LucideIcon HorizontalAlignment="Center" VerticalAlignment="Center" Kind="X" Size="14" StrokeWidth="1.5" />
+            <LucideIcon HorizontalAlignment="Center" VerticalAlignment="Center" Kind="X" Size="14" StrokeWidth="1.75" />
           </Border>
         </Button>
       </StackPanel>

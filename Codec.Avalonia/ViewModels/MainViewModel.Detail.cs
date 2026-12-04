@@ -83,12 +83,6 @@ namespace Codec.ViewModels
 
         public bool IsPlayGlyphVisible => !IsLaunchSpinnerVisible;
 
-        public string PlayButtonGlyph => _launchFeedbackState switch
-        {
-            LaunchFeedbackState.Failed => "\uEA39",
-            _ => SelectedGame?.CanInstall == true ? "\uE896" : "\uE768"
-        };
-
         public bool CanPlaySelectedGame => (SelectedGame?.CanLaunch == true || SelectedGame?.CanInstall == true) && !IsLaunchingGame;
 
         public string PlayButtonText => _launchFeedbackState switch
@@ -142,7 +136,6 @@ namespace Codec.ViewModels
         {
             OnPropertyChanged(nameof(CanPlaySelectedGame));
             OnPropertyChanged(nameof(PlayButtonText));
-            OnPropertyChanged(nameof(PlayButtonGlyph));
             OnPropertyChanged(nameof(PlayButtonOpacity));
             OnPropertyChanged(nameof(PlayButtonToolTip));
             PlayGameCommand.NotifyCanExecuteChanged();
@@ -154,7 +147,6 @@ namespace Codec.ViewModels
             OnPropertyChanged(nameof(IsLaunchingGame));
             OnPropertyChanged(nameof(IsLaunchSpinnerVisible));
             OnPropertyChanged(nameof(IsPlayGlyphVisible));
-            OnPropertyChanged(nameof(PlayButtonGlyph));
             NotifyPlayAvailabilityChanged();
         }
 
