@@ -8,7 +8,7 @@ Windows desktop
 
 ## Users
 
-PC players who own games across Steam, launcher ecosystems, third-party downloads, and manually added executables. They use Codec to find, understand, and launch their games from one quiet library.
+PC players who own games across Steam, launcher ecosystems, third-party downloads, and manually added executables. They use Codec to find, understand, and launch their games from one library.
 
 ## Product Purpose
 
