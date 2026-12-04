@@ -10,7 +10,11 @@ If a different UI is ever added, it would be a sidecar process on top of this C#
 
 ## Avalonia UI
 
-The UI is Avalonia 12.1. The history behind the move away from WinUI states these points:
+The UI is Avalonia 12.1.
+
+Avalonia gives Codec more freedom than WinUI, so it can be built as an application closer to the modern desktop stack (Electron, Tauri and the like) in look and feel, while the core stays C#.
+
+The migration notes add these points:
 
 - The move was a one-way replacement of the WinUI 3 interface, aimed at a quieter, more deliberate visual language than the WinUI build had.
 - Avalonia's Simple theme is only a neutral foundation. Codec owns the visible control styling, so there is no Fluent material, ripple, reveal or glow effect to design around.
