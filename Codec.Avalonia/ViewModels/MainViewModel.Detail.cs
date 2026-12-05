@@ -160,6 +160,9 @@ namespace Codec.ViewModels
         }
 
         [RelayCommand]
+        private void SelectFranchiseFilter(int mode) => FranchiseFilterMode = mode;
+
+        [RelayCommand]
         private void CloseFranchiseOverlay() => IsFranchiseOverlayOpen = false;
 
         // Extended mode: mainline + DLC + expansion + standalone expansion + expanded game + remake + remaster

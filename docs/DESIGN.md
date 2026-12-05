@@ -111,6 +111,8 @@ The Codec v2 reference (an 1800 px frame) set the direction; Codec ships a 1280x
 - The library header is one control row: sort, then the source chips, then the count on the right as one line (`142 games, 1.3 TB`). With a single source the chips are absent. Controls never move as sources appear.
 - Game Details keeps the information order of the WinUI page: hero actions, summary facts, metadata and description, taxonomy, then platforms, media and links. Facts sit in columns of label over value; nested cards dissolve into hairline-separated rows.
 - Overlays use one dimmed backdrop and one clear surface. Prefer hairline-separated rows over cards; avoid nested cards anywhere.
+- An overlay's title, its filter chips and its close button share one top row on one centre line, with no caption under the title. An overlay hugs its content's height and keeps a 32 px margin from the window and 20 px of padding.
+- A set of exclusive choices (the franchise filter) is plain `Button.chip`s that run one command with the choice as parameter; the selected one takes the `on` class one-way from the view model, so exactly one is always selected. Never bind a toggle's checked state two-way for this.
 - Use 8 px as the small spacing rhythm, 14-22 px between related groups, and 32-48 px for major insets.
 
 ## Interaction rules

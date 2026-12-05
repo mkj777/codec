@@ -1,60 +1,32 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:controls="using:Codec.Controls"
              xmlns:converters="using:Codec.Converters"
              xmlns:media="using:Codec.Media"
              x:Class="Codec.Views.FranchiseTimelineControl"
              x:CompileBindings="False">
   <UserControl.Resources>
-    <converters:IntEqualsConverter x:Key="IntEqualsConverter" />
     <converters:NullToBoolConverter x:Key="NullToBoolConverter" />
     <!-- Above the line is row 0, below it is row 2; the middle row is the line itself. -->
     <converters:BooleanToIntConverter x:Key="TimelineRowConverter" True="0" False="2" />
   </UserControl.Resources>
 
-  <Grid RowDefinitions="Auto,*">
-    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,16">
-      <StackPanel>
-        <TextBlock Classes="title" FontSize="24" Text="Franchise" />
-        <TextBlock Classes="caption" Text="Games across the series" />
-      </StackPanel>
-      <!--
-        The same chip the library header filters with. The base theme has no Codec template for
-        a radio button, so its own blue dot was the only untemplated colour left on the page.
-      -->
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-        <controls:ChipRadio Classes="chip"
-                      Content="{Binding FranchiseMainlineLabel}"
-                      IsChecked="{Binding FranchiseFilterMode, Converter={StaticResource IntEqualsConverter}, ConverterParameter=0, Mode=TwoWay}" />
-        <controls:ChipRadio Classes="chip"
-                      Content="{Binding FranchiseExtendedLabel}"
-                      IsChecked="{Binding FranchiseFilterMode, Converter={StaticResource IntEqualsConverter}, ConverterParameter=1, Mode=TwoWay}" />
-        <controls:ChipRadio Classes="chip"
-                      Content="{Binding FranchiseAllLabel}"
-                      IsChecked="{Binding FranchiseFilterMode, Converter={StaticResource IntEqualsConverter}, ConverterParameter=2, Mode=TwoWay}" />
-      </StackPanel>
-    </Grid>
-
+  <Grid>
     <!--
       A series is a line through time, so it is drawn as one: a continuous rule with a dot
       for every entry and the entries alternating above and below it. A flat strip of cards
       says nothing about the order they came in.
     -->
     <ScrollViewer x:Name="Timeline"
-                  Grid.Row="1"
                   HorizontalScrollBarVisibility="Auto"
                   VerticalScrollBarVisibility="Auto">
-      <Grid MinHeight="520" RowDefinitions="*,Auto,*">
-        <Border Grid.Row="1"
-                Height="1"
-                HorizontalAlignment="Stretch"
-                VerticalAlignment="Center"
-                IsHitTestVisible="False"
-                Background="{DynamicResource CodecPrimaryLineBrush}" />
-
-        <ItemsControl Grid.RowSpan="3"
+        <!--
+          Rows 0 and 2 of every entry share one size group, so both halves are as tall as the
+          tallest entry and every dot lands on the line, however the entries differ. Star rows
+          would collapse to their content here: the ScrollViewer measures with infinite height.
+        -->
+        <ItemsControl Grid.IsSharedSizeScope="True"
                       HorizontalAlignment="Left"
-                      VerticalAlignment="Stretch"
+                      VerticalAlignment="Center"
                       ItemsSource="{Binding FranchiseTimelineItems}">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>
@@ -63,7 +35,18 @@
           </ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate>
-              <Grid Width="176" Margin="16,0" RowDefinitions="*,Auto,*">
+              <Grid Width="152">
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" SharedSizeGroup="TimelineHalf" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" SharedSizeGroup="TimelineHalf" />
+                </Grid.RowDefinitions>
+                <Border Grid.Row="1"
+                        Height="1"
+                        VerticalAlignment="Center"
+                        IsHitTestVisible="False"
+                        Background="{DynamicResource CodecPrimaryLineBrush}" />
+
                 <StackPanel Classes="tl-entry"
                             Classes.above="{Binding IsAbove}"
                             Grid.Row="{Binding IsAbove, Converter={StaticResource TimelineRowConverter}}"
@@ -86,8 +69,8 @@
                     inner one cuts the cover to the corners: a border that clips cuts away its own
                     shadow too.
                   -->
-                  <Border Width="140"
-                          Height="190"
+                  <Border Width="120"
+                          Height="164"
                           CornerRadius="{DynamicResource CodecRadiusMedium}"
                           HorizontalAlignment="Center"
                           Background="{DynamicResource CodecSurfaceBrush}"
@@ -100,7 +83,7 @@
                   </Border>
 
                   <TextBlock Classes="meta-value"
-                             MaxWidth="168"
+                             MaxWidth="128"
                              HorizontalAlignment="Center"
                              TextAlignment="Center"
                              TextWrapping="Wrap"
@@ -139,7 +122,6 @@
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
-      </Grid>
     </ScrollViewer>
   </Grid>
 </UserControl>

@@ -14,6 +14,7 @@
     <converters:ListToCommaConverter x:Key="ListConverter" />
     <converters:NullOrEmptyToFallbackConverter x:Key="FallbackConverter" />
     <converters:NullToBoolConverter x:Key="NullToBoolConverter" />
+    <converters:IntEqualsConverter x:Key="IntEqualsConverter" />
     <converters:StringToUriConverter x:Key="StringToUriConverter" />
 
     <!--
@@ -632,12 +633,37 @@
           controls:Reveal.IsOpen="{Binding IsFranchiseOverlayOpen}">
       <Border Background="{DynamicResource CodecScrimBrush}" PointerPressed="FranchiseScrim_PointerPressed" />
       <Border Classes="overlay reveal"
-              Margin="44"
-              Padding="24"
+              Margin="32"
+              Padding="20"
+              VerticalAlignment="Center"
               IsVisible="False"
               controls:Reveal.IsOpen="{Binding IsFranchiseOverlayOpen}">
-        <Grid RowDefinitions="Auto,*">
-          <Button Classes="icon-quiet" HorizontalAlignment="Right" Command="{Binding CloseFranchiseOverlayCommand}" ToolTip.Tip="Close franchise"><LucideIcon Kind="X" Size="16" StrokeWidth="1.75" /></Button>
+        <Grid RowDefinitions="Auto,Auto">
+          <!-- one line: the title left, the filter and the close button right, on one centre line -->
+          <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,16">
+            <TextBlock Classes="title" FontSize="24" VerticalAlignment="Center" Text="Franchise" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="0,0,12,0">
+              <Button Classes="chip"
+                      Classes.on="{Binding FranchiseFilterMode, Converter={StaticResource IntEqualsConverter}, ConverterParameter=0}"
+                      Content="{Binding FranchiseMainlineLabel}"
+                      Command="{Binding SelectFranchiseFilterCommand}">
+                <Button.CommandParameter><x:Int32>0</x:Int32></Button.CommandParameter>
+              </Button>
+              <Button Classes="chip"
+                      Classes.on="{Binding FranchiseFilterMode, Converter={StaticResource IntEqualsConverter}, ConverterParameter=1}"
+                      Content="{Binding FranchiseExtendedLabel}"
+                      Command="{Binding SelectFranchiseFilterCommand}">
+                <Button.CommandParameter><x:Int32>1</x:Int32></Button.CommandParameter>
+              </Button>
+              <Button Classes="chip"
+                      Classes.on="{Binding FranchiseFilterMode, Converter={StaticResource IntEqualsConverter}, ConverterParameter=2}"
+                      Content="{Binding FranchiseAllLabel}"
+                      Command="{Binding SelectFranchiseFilterCommand}">
+                <Button.CommandParameter><x:Int32>2</x:Int32></Button.CommandParameter>
+              </Button>
+            </StackPanel>
+            <Button Grid.Column="2" Classes="icon-quiet" VerticalAlignment="Center" Command="{Binding CloseFranchiseOverlayCommand}" ToolTip.Tip="Close franchise"><LucideIcon Kind="X" Size="16" StrokeWidth="1.75" /></Button>
+          </Grid>
           <views:FranchiseTimelineControl Grid.Row="1" />
         </Grid>
       </Border>

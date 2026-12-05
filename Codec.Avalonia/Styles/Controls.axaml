@@ -414,6 +414,22 @@
     <Setter Property="BorderBrush" Value="{DynamicResource CodecPrimaryLineHoverBrush}" />
   </Style>
 
+  <!-- a chip that is a plain button: the owner says which one is selected through the "on" class -->
+  <Style Selector="Button.chip">
+    <Setter Property="Height" Value="30" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="10,5,10,6" />
+  </Style>
+  <Style Selector="Button.chip.on">
+    <Setter Property="Background" Value="{DynamicResource CodecPrimaryWashBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CodecPrimaryLineBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
+  </Style>
+  <Style Selector="Button.chip.on:pointerover">
+    <Setter Property="Background" Value="{DynamicResource CodecPrimaryWashHoverBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CodecPrimaryLineHoverBrush}" />
+  </Style>
+
   <!-- sort dropdown: a chip that opens a themed popup -->
   <Style Selector="ToggleButton">
     <Setter Property="FocusAdorner" Value="{x:Null}" />
