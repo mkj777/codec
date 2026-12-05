@@ -6,8 +6,7 @@
 
 
 ### Codec
-Codec is a clean Windows game library for everything you own.  
-It brings installed games, third-party downloads, and launcher libraries into one shelf.  
+Codec is a clean, fast Windows game library that finds all your games, from Steam to third-party downloads, and works alongside the launchers you already use.  
    
 ---
 ### Features

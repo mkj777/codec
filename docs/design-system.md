@@ -1,6 +1,14 @@
 # Codec Design System
 
-Codec is a minimalistic, focused and Design-driven Windows Desktop Application.
+Codec is a minimalistic, focused and design-driven Windows desktop application.
+
+## Philosophy
+
+- Less is more, in every notice, every part of the UI and every piece of feedback. The point is not to give the user all the information there is, but as little as they need: what the app is doing and how far along it is. That is the sweet spot where the user knows without being overwhelmed.
+- Be deliberate about what is shown and what is not, so the app stays as clean and minimal as possible.
+- The look is modern and custom, not stock Windows UI. Codec should feel like a clean modern application, not a classic Microsoft one.
+- Icons are quicker to understand than text, so use them to cut text, but keep the balance: not everything an icon, not everything text. A button that connects Steam carries the Steam icon so nobody has to read it; an explanation of what it does can say "Steam" in words.
+- UI text is English: English wording and "." as the decimal separator.
 
 The Codec v2 reference (an 1800 px frame) set the direction; Codec ships a 1280x760 window, so the reference is read as proportions, not pixels. Space scales by about 0.72, display type near 0.72, and body type barely moves, because 13 px is 13 px at any width. The values below are the ones the code depends on. `Codec.Avalonia/Styles/*.axaml` is the source of truth when they drift.
 
@@ -129,6 +137,7 @@ The Codec v2 reference (an 1800 px frame) set the direction; Codec ships a 1280x
 - Background work reports one activity and one progress value, never a raw count or an internal stage, and never blocks the library. Notices are cards stacked up from the bottom right, newest on top, so an arrival moves none of the others; they sit above Settings so work started there is seen. A live tally rides on the card's second line as icon-and-number pairs (12 px Lucide icon in the muted colour, caption-style number, 4 px between icon and number, 14 px between pairs), each named by a tooltip and an accessible name: the import notice shows Check (Added) and Hourglass (Processing, hidden at 0). A finished scan with nothing found still says so: "No new games added".
 - While whole-library work runs (refresh covers, add by executable), search, the list, Add, Scan and Settings' maintenance actions are disabled rather than queued.
 - Progress is a hairline, not a bar.
+- Endless animations pause when unseen; lists never animate per row. Animated crowds use a fixed pool of reused elements moved by render transforms only, with a capped queue: past it a game is counted, not shown.
 - A skeleton stands only for something that will arrive or be known not to, holds the same box and corners as its content, and only single long waits breathe; lists never do.
 - Copy is short, warm, and in English.
 - Destructive actions always require an in-app confirmation; light-dismissible surfaces never dismiss a destructive choice.
@@ -156,8 +165,6 @@ Easing is `CodecEase`, spline `0.2, 0.7, 0.2, 1`. Nothing bounces.
 
 Launch: nine cover tiles rise in from 120 ms, 70 ms apart, 360 ms each; an orange line sweeps the mosaic from 450 ms (870 ms crossing, gone by 1320); the mosaic contracts to 0.84 at 1350 and settles to 0.28 opacity at 1450; the wordmark fades up at 1480. The overlay holds until both a 2.2 s floor and the library load are done, then leaves over 300 ms scaling to 1.035. A failed load still dismisses it. With Windows animations off (`SPI_GETCLIENTAREAANIMATION`) it shows the resting composition for 450 ms and leaves without motion.
 
-Closing keeps the data. A surface that fades out (Details, Game Settings, an overlay, Settings, a notice, the hidden-games list) is still on screen for its exit, so closing flips only its open flag and never clears or swaps what it shows; the last shown data stays until the next open replaces it, and a view model sets the new data before it sets the open flag. Logic that asks whether a surface is open reads the flag, never whether its data is null, and anything the surface runs (commands, hotkeys, trailers) stops on close while the data stays as a plain reference.
-
 ## Avalonia pitfalls
 
 These broke silently before. Each one looks fine in a static capture.
@@ -179,32 +186,8 @@ These broke silently before. Each one looks fine in a static capture.
 - `ItemsRepeater` with `UniformGridLayout` mishandles bursts of single Remove/Insert notifications (covers vanish until a scroll, one card stranded) and throws on Move. A wholesale change to the bound collection is one Reset (`ReplaceAll`); only a couple of edits go incrementally.
 - A negative margin that must reach a distant edge has to add up every offset on the way, including ones set in code-behind (the hero logo box's inset scales with the band); a hard-coded value silently stops short.
 - Slider thumbs mark their own press as handled; seek handlers must listen to handled events too.
+- In a ScrollViewer, star rows collapse to content size (infinite measure), so never rely on `*` rows to centre or equalise content. Use `Grid.IsSharedSizeScope` with `SharedSizeGroup` on `Auto` rows, or a fixed size.
 - Missing in Avalonia, with no clean workaround: `backdrop-filter`, colour-matrix filters, text shadow, blend modes, and an `aspect-ratio` layout primitive.
-
-## Performance rules
-
-- Images decode to the width they are drawn at, times render scaling, times 1.06 headroom for hover growth, and re-decode once a resize has settled for 150 ms. Layout always runs on the artwork's own size, so a smaller decode moves nothing.
-- A recycled row or a new game drops the previous image at once (`ClearOnRebind`) rather than showing it until the next one decodes.
-- The art tint samples the cover at 24x36, averages pixels with saturation above 0.22 and luminance between 45 and 225, and lifts anything darker than 90. It is decoded off the UI thread, cached by source, and stays a view concern.
-- Endless animations pause when unseen; lists never animate per row.
-- Animated crowds use a fixed pool of reused elements moved by render transforms only, with a capped queue: past it a game is counted, not shown.
-
-## Decisions taken on purpose
-
-- Opaque, not Mica (see Window rules).
-- No blurred backdrops: not behind letterboxed covers and not behind the details hero.
-- Tabs are All, Installed and Recent. Recent is the 12 most recently played, falling back to date added. There is no "not installed only" view.
-- One-line library count instead of the WinUI two-line installed and storage summary.
-- The full-screen scan overlay is gone; first-run progress belongs to onboarding, later scans to a notice.
-- Onboarding is a short stepped flow; the WinUI build's tilted colour cards behind the mascot and its narrow-window layout were dropped.
-
-Against the 0.8.0 WinUI build, nothing known is missing by accident. Steam "Connected" and "Syncing..." and the admin notice's second line are bound but have never been seen running.
-
-## How to verify
-
-Tests never touch real app data: every path resolves through `AppDataPaths.Root`, which `Codec.Tests` redirects to a temp folder before any test runs, and which throws in a detected test host (xunit assemblies loaded) whenever no redirect is set, independent of the redirect being armed.
-
-Runtime checks drive the real window without stealing focus. Capture with `PrintWindow` (`PW_RENDERFULLCONTENT`) from a per-monitor DPI-aware process, sizing the bitmap by `GetDpiForWindow`, or the right and bottom edges are silently lost. Measure pixels across frames taken at known offsets to prove motion. Posted clicks and keys work. A posted hover is cancelled by `WM_MOUSELEAVE` within a frame, and Ctrl must go through `SendInput` because Avalonia reads modifiers off the real keyboard. Hit-testing is checked by sending `WM_NCHITTEST`. Frame colour and corners need a real screen capture, because DWM composites them.
 
 ## Brand signature
 
