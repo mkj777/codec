@@ -17,7 +17,7 @@ Now has an Steam Integration to add all your owned Games from Steam.
 Launch them through Codec and add launch scripts for specific cases :)
 
 ### Installation
-Download it from the Website: [Codec](https://codeclibrary.vercel.app/)  
+Download it from the Website: [Codec](https://codeclibrary.dev/)
 or the installer "Codec-win-Setup.exe" from the [Releases](https://github.com/mkj777/codec-releases/releases) section  
 
 ### Requirements
