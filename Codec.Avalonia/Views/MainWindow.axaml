@@ -20,6 +20,15 @@
         ExtendClientAreaToDecorationsHint="True"
         WindowDecorations="BorderOnly"
         ExtendClientAreaTitleBarHeightHint="36">
+  <Window.Styles>
+    <!-- Onboarding sits at 50 and covers the strip; its window buttons must stay reachable. -->
+    <Style Selector="Grid.caption-strip">
+      <Setter Property="ZIndex" Value="10" />
+    </Style>
+    <Style Selector="Grid.caption-strip.over-onboarding">
+      <Setter Property="ZIndex" Value="55" />
+    </Style>
+  </Window.Styles>
   <Window.Resources>
     <converters:BooleanNegationConverter x:Key="NotConverter" />
     <converters:BooleanToDoubleConverter x:Key="SidebarWidthConverter"
@@ -85,24 +94,93 @@
           </Button>
         </Grid>
 
-        <Panel Grid.Row="1"
-               Margin="10,0,10,6"
-               IsVisible="{Binding HasGames}">
-          <TextBox x:Name="SearchBox"
-                   Classes="rail-search"
-                   IsEnabled="{Binding IsUiEnabled}"
-                   PlaceholderText="Search"
-                   Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-          <!-- Over the box rather than in it, so a click on the glyph still lands in the field. -->
-          <LucideIcon Margin="11,0,0,0"
-                      HorizontalAlignment="Left"
-                      VerticalAlignment="Center"
-                      IsHitTestVisible="False"
-                      Foreground="{DynamicResource CodecTextMutedBrush}"
-                      Kind="Search"
-                      Size="13"
-                      StrokeWidth="1.75" />
-        </Panel>
+        <Grid Grid.Row="1"
+              Margin="10,0,10,6"
+              ColumnDefinitions="*,Auto"
+              ColumnSpacing="4"
+              IsVisible="{Binding HasGames}">
+          <Panel>
+            <TextBox x:Name="SearchBox"
+                     Classes="rail-search"
+                     IsEnabled="{Binding IsUiEnabled}"
+                     PlaceholderText="Search"
+                     Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <!-- Over the box rather than in it, so a click on the glyph still lands in the field. -->
+            <LucideIcon Margin="11,0,0,0"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center"
+                        IsHitTestVisible="False"
+                        Foreground="{DynamicResource CodecTextMutedBrush}"
+                        Kind="Search"
+                        Size="13"
+                        StrokeWidth="1.75" />
+          </Panel>
+
+          <!-- View, sort and source: everything that narrows or orders the shelf. -->
+          <ToggleButton x:Name="FilterToggle"
+                        Grid.Column="1"
+                        Classes="icon-quiet"
+                        Width="28"
+                        Height="28"
+                        CornerRadius="{DynamicResource CodecRadiusMedium}"
+                        ToolTip.Tip="Filter and sort"
+                        AutomationProperties.Name="Filter and sort">
+            <LucideIcon Kind="SlidersHorizontal" Size="15" StrokeWidth="1.75" />
+          </ToggleButton>
+          <Popup PlacementTarget="{Binding #FilterToggle}"
+                 Placement="BottomEdgeAlignedRight"
+                 VerticalOffset="6"
+                 IsLightDismissEnabled="True"
+                 ShouldUseOverlayLayer="True"
+                 IsOpen="{Binding #FilterToggle.IsChecked, Mode=TwoWay}">
+            <Border Classes="dropdown-popup reveal-soft"
+                    MinWidth="200"
+                    Padding="10"
+                    IsVisible="False"
+                    controls:Reveal.IsOpen="{Binding #FilterToggle.IsChecked}">
+              <StackPanel Spacing="14">
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="meta-label" Margin="8,0,0,0" Text="View" />
+                  <ListBox Classes="dropdown-list" SelectedIndex="{Binding LibraryTab, Mode=TwoWay}">
+                    <ListBoxItem>All</ListBoxItem>
+                    <ListBoxItem>Installed</ListBoxItem>
+                    <ListBoxItem>Recent</ListBoxItem>
+                  </ListBox>
+                </StackPanel>
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="meta-label" Margin="8,0,0,0" Text="Sort" />
+                  <ListBox Classes="dropdown-list" SelectedIndex="{Binding SelectedSortIndex, Mode=TwoWay}">
+                    <ListBoxItem AutomationProperties.Name="Alphabetic, A to Z"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Alphabetic" /><LucideIcon Kind="ArrowDown" Size="12" StrokeWidth="1.75" VerticalAlignment="Center" /></StackPanel></ListBoxItem>
+                    <ListBoxItem AutomationProperties.Name="Alphabetic, Z to A"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Alphabetic" /><LucideIcon Kind="ArrowUp" Size="12" StrokeWidth="1.75" VerticalAlignment="Center" /></StackPanel></ListBoxItem>
+                    <ListBoxItem AutomationProperties.Name="Folder size, largest first"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Folder size" /><LucideIcon Kind="ArrowDown" Size="12" StrokeWidth="1.75" VerticalAlignment="Center" /></StackPanel></ListBoxItem>
+                    <ListBoxItem AutomationProperties.Name="Folder size, smallest first"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Folder size" /><LucideIcon Kind="ArrowUp" Size="12" StrokeWidth="1.75" VerticalAlignment="Center" /></StackPanel></ListBoxItem>
+                    <ListBoxItem AutomationProperties.Name="Date added, newest first"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Date added" /><LucideIcon Kind="ArrowDown" Size="12" StrokeWidth="1.75" VerticalAlignment="Center" /></StackPanel></ListBoxItem>
+                    <ListBoxItem AutomationProperties.Name="Date added, oldest first"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Date added" /><LucideIcon Kind="ArrowUp" Size="12" StrokeWidth="1.75" VerticalAlignment="Center" /></StackPanel></ListBoxItem>
+                  </ListBox>
+                </StackPanel>
+                <!-- a single source needs no chips, so the section is absent entirely -->
+                <StackPanel Spacing="6" IsVisible="{Binding HasMultipleImportSources}">
+                  <TextBlock Classes="meta-label" Margin="8,0,0,0" Text="Source" />
+                  <ItemsControl ItemsSource="{Binding AvailableImportSources}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <WrapPanel Orientation="Horizontal" />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <ToggleButton Classes="chip"
+                                      Margin="0,0,6,6"
+                                      Content="{Binding Name}"
+                                      IsChecked="{Binding IsSelected, Mode=TwoWay}" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </Popup>
+        </Grid>
 
         <Grid Grid.Row="2">
           <!--
@@ -233,8 +311,10 @@
     </Border>
 
 
+    <!-- The shelf runs up under the caption strip, so covers scroll to the window's top edge. -->
     <Grid x:Name="ContentHost"
-          Grid.Row="1"
+          Grid.Row="0"
+          Grid.RowSpan="2"
           Grid.Column="1"
           Background="{DynamicResource CodecBackgroundBrush}">
       <views:LibraryView Classes="reveal-soft"
@@ -256,7 +336,10 @@
                           controls:Reveal.IsOpen="{Binding IsDetailsVisible}" />
 
     <!-- caption strip, drawn over whatever the content column is showing -->
-    <Grid Grid.Row="0" Grid.Column="1" ZIndex="10">
+    <Grid Classes="caption-strip"
+          Classes.over-onboarding="{Binding IsOnboardingVisible}"
+          Grid.Row="0"
+          Grid.Column="1">
       <Border x:Name="DragRegion"
               Background="Transparent"
               chrome:WindowDecorationProperties.ElementRole="TitleBar" />
@@ -297,39 +380,6 @@
                 ToolTip.Tip="Back to the library">
           <LucideIcon Kind="ChevronLeft" Size="16" StrokeWidth="1.75" />
         </Button>
-
-        <!-- Which slice of the shelf is showing is chrome, so it lives on the chrome line. -->
-        <StackPanel Orientation="Horizontal"
-                    Spacing="16"
-                    Margin="10,8,0,0"
-                    VerticalAlignment="Center"
-                    IsVisible="{Binding IsLibraryGridVisible}"
-                    chrome:WindowDecorationProperties.ElementRole="User">
-          <Grid>
-            <Button Classes="lib-tab"
-                    Classes.on="{Binding IsAllTabActive}"
-                    Command="{Binding SelectLibraryTabCommand}"
-                    CommandParameter="0"
-                    Content="All" />
-            <Border Classes="tab-underline" Classes.on="{Binding IsAllTabActive}" />
-          </Grid>
-          <Grid>
-            <Button Classes="lib-tab"
-                    Classes.on="{Binding IsInstalledTabActive}"
-                    Command="{Binding SelectLibraryTabCommand}"
-                    CommandParameter="1"
-                    Content="Installed" />
-            <Border Classes="tab-underline" Classes.on="{Binding IsInstalledTabActive}" />
-          </Grid>
-          <Grid>
-            <Button Classes="lib-tab"
-                    Classes.on="{Binding IsRecentTabActive}"
-                    Command="{Binding SelectLibraryTabCommand}"
-                    CommandParameter="2"
-                    Content="Recent" />
-            <Border Classes="tab-underline" Classes.on="{Binding IsRecentTabActive}" />
-          </Grid>
-        </StackPanel>
       </StackPanel>
 
       <StackPanel HorizontalAlignment="Right"
@@ -376,6 +426,15 @@
       The right inset keeps the cards clear of the shelf's scroll bar (6 px wide, 12 px from
       the edge) and of the window's resize border; the top one keeps them under the caption.
     -->
+    <Popup x:Name="GameMenu"
+           Placement="Pointer"
+           IsLightDismissEnabled="True"
+           ShouldUseOverlayLayer="True">
+      <views:GameContextMenu Classes="reveal-soft"
+                             IsVisible="False"
+                             controls:Reveal.IsOpen="{Binding #GameMenu.IsOpen}" />
+    </Popup>
+
     <overlays:NoticeStack Grid.RowSpan="2"
                           Grid.ColumnSpan="2"
                           ZIndex="70"
@@ -399,7 +458,7 @@
       <views:SettingsView Classes="reveal"
                           IsVisible="False"
                           controls:Reveal.IsOpen="{Binding IsSettingsVisible}"
-                          Height="560"
+                          Height="680"
                           HorizontalAlignment="Center"
                           VerticalAlignment="Center" />
 
@@ -415,7 +474,7 @@
           ZIndex="80"
           IsVisible="False"
           controls:Reveal.IsOpen="{Binding IsResetting}">
-      <Border Background="#F5141210" />
+      <Border Background="{DynamicResource CodecVeilCinemaBrush}" />
       <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16">
         <TextBlock Classes="screen-title"
                    HorizontalAlignment="Center"

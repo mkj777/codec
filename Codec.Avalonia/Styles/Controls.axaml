@@ -151,7 +151,7 @@
     <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusPill}" />
     <Setter Property="Background" Value="{DynamicResource CodecPrimaryBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource CodecPrimaryBrush}" />
-    <Setter Property="Foreground" Value="#221E19" />
+    <Setter Property="Foreground" Value="{DynamicResource CodecOnPrimaryBrush}" />
     <Setter Property="FontSize" Value="13.5" />
     <Setter Property="FontWeight" Value="700" />
     <Setter Property="LetterSpacing" Value="0.54" />
@@ -178,7 +178,7 @@
   <Style Selector="Button.play:pointerover">
     <Setter Property="Background" Value="{DynamicResource CodecPrimaryHoverBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource CodecPrimaryHoverBrush}" />
-    <Setter Property="Foreground" Value="#221E19" />
+    <Setter Property="Foreground" Value="{DynamicResource CodecOnPrimaryBrush}" />
     <Setter Property="RenderTransform" Value="translateY(-1px)" />
   </Style>
   <Style Selector="Button.play:pressed">
@@ -281,9 +281,11 @@
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     <Setter Property="VerticalContentAlignment" Value="Stretch" />
-    <Setter Property="Foreground" Value="{DynamicResource CodecTextMutedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
+    <Setter Property="Opacity" Value="0.8" />
   </Style>
   <Style Selector="Button.chrome:pointerover">
+    <Setter Property="Opacity" Value="1" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
   </Style>
@@ -312,61 +314,6 @@
   </Style>
   <Style Selector="Button.chrome.close:pressed Border.chrome-pad">
     <Setter Property="Background" Value="#B4261A" />
-  </Style>
-
-  <!--
-    Library view tabs. The underline grows from the centre rather than
-    appearing, so switching views reads as movement instead of a blink.
-  -->
-  <Style Selector="Button.lib-tab">
-    <Setter Property="MinHeight" Value="0" />
-    <Setter Property="VerticalContentAlignment" Value="Center" />
-    <Setter Property="Padding" Value="0,0,0,7" />
-    <Setter Property="CornerRadius" Value="0" />
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="FontSize" Value="13.5" />
-    <Setter Property="FontWeight" Value="500" />
-  </Style>
-  <Style Selector="Button.lib-tab:pointerover">
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
-  </Style>
-  <Style Selector="Button.lib-tab:pressed">
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="Foreground" Value="{DynamicResource CodecPrimaryBrush}" />
-  </Style>
-  <Style Selector="Button.lib-tab:focus-visible">
-    <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
-  </Style>
-  <Style Selector="Button.lib-tab.on">
-    <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
-  </Style>
-  <Style Selector="Button.lib-tab /template/ ContentPresenter">
-    <Setter Property="RenderTransformOrigin" Value="50%,100%" />
-  </Style>
-  <Style Selector="Border.tab-underline">
-    <Setter Property="Height" Value="1" />
-    <Setter Property="VerticalAlignment" Value="Bottom" />
-    <Setter Property="Background" Value="{DynamicResource CodecPrimaryBrush}" />
-    <Setter Property="RenderTransformOrigin" Value="50%,50%" />
-    <Setter Property="RenderTransform" Value="scaleX(0)" />
-    <Setter Property="Opacity" Value="0" />
-    <Setter Property="Transitions">
-      <Transitions>
-        <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
-        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.15">
-          <TransformOperationsTransition.Easing>
-            <SplineEasing X1="0.2" Y1="0.7" X2="0.2" Y2="1" />
-          </TransformOperationsTransition.Easing>
-        </TransformOperationsTransition>
-      </Transitions>
-    </Setter>
-  </Style>
-  <Style Selector="Border.tab-underline.on">
-    <Setter Property="RenderTransform" Value="scaleX(1)" />
-    <Setter Property="Opacity" Value="1" />
   </Style>
 
   <!-- source chips share the ghost shape -->
@@ -486,6 +433,32 @@
     <Setter Property="ClipToBounds" Value="False" />
   </Style>
 
+  <Style Selector="Button.menu-item">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="8,6" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusSmall}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="{DynamicResource CodecTextMutedBrush}" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="FontWeight" Value="500" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="0:0:0.14" />
+        <BrushTransition Property="Foreground" Duration="0:0:0.14" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Button.menu-item:pointerover">
+    <Setter Property="Background" Value="{DynamicResource CodecHoverWashBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
+  </Style>
+  <Style Selector="Button.menu-item:pressed">
+    <Setter Property="Background" Value="{DynamicResource CodecSelectedWashBrush}" />
+  </Style>
+
   <Style Selector="Border.dropdown-popup">
     <Setter Property="Background" Value="{DynamicResource CodecSurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource CodecLineBrush}" />
@@ -530,9 +503,9 @@
   </Style>
   <!--
     The rail search is a filled field with the glyph laid over its left edge, so the text starts
-    clear of it. Every state keeps the same 1px edge, so nothing moves between idle, hover and
-    focus. The base theme recolours the template's border on hover and focus, which a setter on
-    the box alone cannot override, so those states name the part as well.
+    clear of it. It draws no border in any state: hover and focus lift the fill instead. The base
+    theme recolours the template's border on hover and focus, which a setter on the box alone
+    cannot override, so those states name the part as well and keep it transparent.
   -->
   <Style Selector="TextBox.rail-search">
     <Setter Property="Height" Value="28" />
@@ -540,9 +513,9 @@
     <Setter Property="Padding" Value="30,0,10,0" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusMedium}" />
-    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="BorderBrush" Value="Transparent" />
     <Setter Property="Background" Value="{DynamicResource CodecSurfaceBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource CodecFieldLineBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
     <Setter Property="FontSize" Value="13.5" />
     <Setter Property="FontWeight" Value="600" />
@@ -552,21 +525,14 @@
   <Style Selector="TextBox.rail-search /template/ TextBlock">
     <Setter Property="FontWeight" Value="600" />
   </Style>
-  <Style Selector="TextBox.rail-search:pointerover">
+  <Style Selector="TextBox.rail-search:pointerover, TextBox.rail-search:focus">
     <Setter Property="Background" Value="{DynamicResource CodecSurfaceHoverBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource CodecFieldLineHoverBrush}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
   </Style>
-  <Style Selector="TextBox.rail-search:pointerover /template/ Border#border">
+  <Style Selector="TextBox.rail-search:pointerover /template/ Border#border, TextBox.rail-search:focus /template/ Border#border">
     <Setter Property="Background" Value="{DynamicResource CodecSurfaceHoverBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource CodecFieldLineHoverBrush}" />
-  </Style>
-  <Style Selector="TextBox.rail-search:focus">
-    <Setter Property="Background" Value="{DynamicResource CodecSurfaceHoverBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource CodecPrimaryBrush}" />
-  </Style>
-  <Style Selector="TextBox.rail-search:focus /template/ Border#border">
-    <Setter Property="Background" Value="{DynamicResource CodecSurfaceHoverBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource CodecPrimaryBrush}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
   </Style>
 
   <Style Selector="ToggleSwitch">

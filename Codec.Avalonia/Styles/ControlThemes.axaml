@@ -22,15 +22,8 @@
             <Border Name="PART_Sweep"
                     HorizontalAlignment="Left"
                     Width="{TemplateBinding SweepWidth}"
-                    IsVisible="{TemplateBinding ShowSweep}">
-              <Border.Background>
-                <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
-                  <GradientStop Offset="0" Color="#00E76C2B" />
-                  <GradientStop Offset="0.5" Color="#FFE76C2B" />
-                  <GradientStop Offset="1" Color="#00E76C2B" />
-                </LinearGradientBrush>
-              </Border.Background>
-            </Border>
+                    Background="{DynamicResource CodecSweepBrush}"
+                    IsVisible="{TemplateBinding ShowSweep}" />
           </Panel>
         </ControlTemplate>
       </Setter>

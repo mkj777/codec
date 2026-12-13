@@ -1,0 +1,110 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Classic: every colour that differs between designs. Brushes live in Colors.axaml and follow these. -->
+  <Color x:Key="CodecBackgroundColor">#202020</Color>
+  <Color x:Key="CodecSurfaceColor">#272727</Color>
+  <Color x:Key="CodecSurfaceRaisedColor">#2C2C2C</Color>
+  <Color x:Key="CodecSurfaceHoverColor">#323232</Color>
+  <Color x:Key="CodecPrimaryColor">#F0F0F0</Color>
+  <Color x:Key="CodecPrimaryHoverColor">#FFFFFF</Color>
+  <Color x:Key="CodecPrimaryPressedColor">#D2D2D2</Color>
+  <Color x:Key="CodecOnPrimaryColor">#1C1C1C</Color>
+  <Color x:Key="CodecAccentColor">#D4A832</Color>
+  <Color x:Key="CodecSecondaryColor">#A0A0A0</Color>
+  <Color x:Key="CodecTextColor">#FFFFFF</Color>
+  <Color x:Key="CodecTextBlurbColor">#E6FFFFFF</Color>
+  <Color x:Key="CodecTextMutedColor">#8A8A8A</Color>
+  <Color x:Key="CodecTextDisabledColor">#585858</Color>
+  <Color x:Key="CodecScrimColor">#B8101010</Color>
+  <Color x:Key="CodecLineColor">#17FFFFFF</Color>
+  <Color x:Key="CodecLine2Color">#0EFFFFFF</Color>
+  <Color x:Key="CodecLineStrongColor">#2EFFFFFF</Color>
+  <Color x:Key="CodecOnArtLineColor">#29FFFFFF</Color>
+  <Color x:Key="CodecSinkColor">#38000000</Color>
+  <Color x:Key="CodecSidebarColor">#38000000</Color>
+  <Color x:Key="CodecHoverWashColor">#14FFFFFF</Color>
+  <Color x:Key="CodecPressWashColor">#1FFFFFFF</Color>
+  <Color x:Key="CodecSelectedWashColor">#1CFFFFFF</Color>
+  <Color x:Key="CodecCaptionHoverColor">#17FFFFFF</Color>
+  <Color x:Key="CodecPrimaryWashColor">#1AFFFFFF</Color>
+  <Color x:Key="CodecPrimaryLineColor">#52FFFFFF</Color>
+  <Color x:Key="CodecPrimaryLineHoverColor">#99FFFFFF</Color>
+  <Color x:Key="CodecPrimaryWashHoverColor">#12FFFFFF</Color>
+  <Color x:Key="CodecPrimarySelectedColor">#24FFFFFF</Color>
+  <Color x:Key="CodecVeilColor">#181818</Color>
+  <Color x:Key="CodecVeilStepColor">#B3111111</Color>
+  <Color x:Key="CodecVeilStepHoverColor">#D9111111</Color>
+  <Color x:Key="CodecVeilStepPressedColor">#F0111111</Color>
+  <Color x:Key="CodecVeilTransportColor">#CC111111</Color>
+  <Color x:Key="CodecVeilCinemaColor">#F5111111</Color>
+  <Color x:Key="CodecFieldLineColor">#3A3A3A</Color>
+  <Color x:Key="CodecFieldLineHoverColor">#555555</Color>
+  <Color x:Key="CodecScrollThumbColor">#26FFFFFF</Color>
+  <Color x:Key="CodecScrollThumbHoverColor">#3DFFFFFF</Color>
+  <Color x:Key="CodecScrollThumbDragColor">#52FFFFFF</Color>
+  <Color x:Key="CodecSkeletonColor">#17FFFFFF</Color>
+  <Color x:Key="CodecSkeletonOnArtColor">#29FFFFFF</Color>
+  <Color x:Key="CodecHeroPlayFillColor">#86202020</Color>
+  <Color x:Key="CodecCoverTagScrimColor">#D9202020</Color>
+  <Color x:Key="CodecStartupRingColor">#5AF0F0F0</Color>
+  <Color x:Key="CodecCrateBackColor">#121212</Color>
+  <Color x:Key="CodecCrateBackLineColor">#33A0A0A0</Color>
+  <Color x:Key="CodecCrateFrontLineColor">#66A0A0A0</Color>
+  <Color x:Key="CodecCrateFrontTopColor">#2C2C2C</Color>
+  <Color x:Key="CodecCrateFrontBottomColor">#222222</Color>
+  <Color x:Key="CodecCrateRimColor">#8CA0A0A0</Color>
+  <Color x:Key="CodecCrateSlatColor">#2EA0A0A0</Color>
+  <Color x:Key="ThemeBackgroundColor">#202020</Color>
+  <Color x:Key="ThemeBorderLowColor">#2A2A2A</Color>
+  <Color x:Key="ThemeBorderMidColor">#383838</Color>
+  <Color x:Key="ThemeBorderHighColor">#484848</Color>
+  <Color x:Key="ThemeControlLowColor">#242424</Color>
+  <Color x:Key="ThemeControlMidColor">#272727</Color>
+  <Color x:Key="ThemeControlMidHighColor">#2F2F2F</Color>
+  <Color x:Key="ThemeControlHighColor">#363636</Color>
+  <Color x:Key="ThemeControlHighlightHighColor">#363636</Color>
+  <Color x:Key="ThemeForegroundLowColor">#8A8A8A</Color>
+  <!-- Also the switch knob on its light track, so it is dark here. -->
+  <Color x:Key="HighlightForegroundColor">#1C1C1C</Color>
+  <Color x:Key="ThemeAccentColor">#F0F0F0</Color>
+  <Color x:Key="ThemeAccentColor2">#FFFFFF</Color>
+  <Color x:Key="ThemeAccentColor3">#D2D2D2</Color>
+  <Color x:Key="ThemeAccentColor4">#B4B4B4</Color>
+
+  <!-- Gradients carry their own alphas, so they are spelled out per design. -->
+  <LinearGradientBrush x:Key="DetailsHeroPlayRimBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+    <GradientStop Offset="0" Color="#D4F0F0F0" />
+    <GradientStop Offset="0.42" Color="#52F0F0F0" />
+    <GradientStop Offset="1" Color="#26F0F0F0" />
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="DetailsTitleShadeBrush" StartPoint="0%,50%" EndPoint="100%,50%">
+    <GradientStop Offset="0" Color="#D9202020" />
+    <GradientStop Offset="0.45" Color="#B3202020" />
+    <GradientStop Offset="0.75" Color="#4D202020" />
+    <GradientStop Offset="1" Color="#00202020" />
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="DetailsTopScrimBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+    <GradientStop Offset="0" Color="#FF202020" />
+    <GradientStop Offset="0.5" Color="#8C202020" />
+    <GradientStop Offset="1" Color="#00202020" />
+  </LinearGradientBrush>
+  <RadialGradientBrush x:Key="DetailsCornerGlowBrush" Center="100%,100%" GradientOrigin="100%,100%" RadiusX="100%" RadiusY="100%">
+    <GradientStop Offset="0" Color="#FF202020" />
+    <GradientStop Offset="0.4" Color="#B3202020" />
+    <GradientStop Offset="0.75" Color="#3D202020" />
+    <GradientStop Offset="1" Color="#00202020" />
+  </RadialGradientBrush>
+  <LinearGradientBrush x:Key="CodecSweepBrush" StartPoint="0%,0%" EndPoint="100%,0%">
+    <GradientStop Offset="0" Color="#00F0F0F0" />
+    <GradientStop Offset="0.5" Color="#FFF0F0F0" />
+    <GradientStop Offset="1" Color="#00F0F0F0" />
+  </LinearGradientBrush>
+  <RadialGradientBrush x:Key="CodecBloomBrush" Center="24%,34%" GradientOrigin="24%,34%" RadiusX="0.47" RadiusY="0.57">
+    <GradientStop Offset="0" Color="#1CF0F0F0" />
+    <GradientStop Offset="1" Color="#00F0F0F0" />
+  </RadialGradientBrush>
+  <LinearGradientBrush x:Key="CodecCrateFrontBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+    <GradientStop Offset="0" Color="#2C2C2C" />
+    <GradientStop Offset="1" Color="#222222" />
+  </LinearGradientBrush>
+</ResourceDictionary>

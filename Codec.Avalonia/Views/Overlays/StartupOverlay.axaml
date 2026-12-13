@@ -187,36 +187,36 @@
       <Grid x:Name="Tiles"
             RowDefinitions="*,*,*"
             ColumnDefinitions="*,*,*">
-        <Border Classes="startup-tile t0" Grid.Row="0" Grid.Column="0" Background="#E76C2B">
+        <Border Classes="startup-tile t0" Grid.Row="0" Grid.Column="0" Background="{DynamicResource CodecPrimaryBrush}">
           <media:CodecImage Source="{Binding StartupCoverGames[0].LibraryCapsule}" Stretch="UniformToFill" />
         </Border>
-        <Border Classes="startup-tile t1" Grid.Row="0" Grid.Column="1" Background="#D4A832">
+        <Border Classes="startup-tile t1" Grid.Row="0" Grid.Column="1" Background="{DynamicResource CodecAccentBrush}">
           <media:CodecImage Source="{Binding StartupCoverGames[1].LibraryCapsule}" Stretch="UniformToFill" />
         </Border>
-        <Border Classes="startup-tile t2" Grid.Row="0" Grid.Column="2" Background="#C4956A">
+        <Border Classes="startup-tile t2" Grid.Row="0" Grid.Column="2" Background="{DynamicResource CodecSecondaryBrush}">
           <media:CodecImage Source="{Binding StartupCoverGames[2].LibraryCapsule}" Stretch="UniformToFill" />
         </Border>
-        <Border Classes="startup-tile t3" Grid.Row="1" Grid.Column="0" Background="#D4A832">
+        <Border Classes="startup-tile t3" Grid.Row="1" Grid.Column="0" Background="{DynamicResource CodecAccentBrush}">
           <media:CodecImage Source="{Binding StartupCoverGames[3].LibraryCapsule}" Stretch="UniformToFill" />
         </Border>
         <Border Classes="startup-tile t4"
                 Grid.Row="1"
                 Grid.Column="1"
                 Background="{DynamicResource CodecSurfaceBrush}"
-                BorderBrush="#5AE76C2B"
+                BorderBrush="{DynamicResource CodecStartupRingBrush}"
                 BorderThickness="1">
           <media:CodecImage Source="{Binding StartupCoverGames[4].LibraryCapsule}" Stretch="UniformToFill" />
         </Border>
-        <Border Classes="startup-tile t5" Grid.Row="1" Grid.Column="2" Background="#E76C2B">
+        <Border Classes="startup-tile t5" Grid.Row="1" Grid.Column="2" Background="{DynamicResource CodecPrimaryBrush}">
           <media:CodecImage Source="{Binding StartupCoverGames[5].LibraryCapsule}" Stretch="UniformToFill" />
         </Border>
-        <Border Classes="startup-tile t6" Grid.Row="2" Grid.Column="0" Background="#C4956A">
+        <Border Classes="startup-tile t6" Grid.Row="2" Grid.Column="0" Background="{DynamicResource CodecSecondaryBrush}">
           <media:CodecImage Source="{Binding StartupCoverGames[6].LibraryCapsule}" Stretch="UniformToFill" />
         </Border>
-        <Border Classes="startup-tile t7" Grid.Row="2" Grid.Column="1" Background="#E76C2B">
+        <Border Classes="startup-tile t7" Grid.Row="2" Grid.Column="1" Background="{DynamicResource CodecPrimaryBrush}">
           <media:CodecImage Source="{Binding StartupCoverGames[7].LibraryCapsule}" Stretch="UniformToFill" />
         </Border>
-        <Border Classes="startup-tile t8" Grid.Row="2" Grid.Column="2" Background="#D4A832">
+        <Border Classes="startup-tile t8" Grid.Row="2" Grid.Column="2" Background="{DynamicResource CodecAccentBrush}">
           <media:CodecImage Source="{Binding StartupCoverGames[8].LibraryCapsule}" Stretch="UniformToFill" />
         </Border>
       </Grid>

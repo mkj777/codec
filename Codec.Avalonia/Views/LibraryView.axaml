@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="using:Codec.Controls"
+             xmlns:views="using:Codec.Views"
              xmlns:media="using:Codec.Media"
              x:Class="Codec.Views.LibraryView"
              x:CompileBindings="False">
@@ -8,148 +9,20 @@
     The caption strip above is 36px, so the library's own top inset makes up the
     rest. Together they land on the reference's opening measure.
   -->
-  <Grid Margin="32,10,32,46"
-        RowDefinitions="Auto,*">
-    <!--
-      One control row: sort first, then the sources it sorts within, and the count on the
-      right. The view tabs moved up to the window's chrome line, which lifts everything here.
-    -->
-    <Grid Margin="0,0,0,16"
-          ColumnDefinitions="Auto,*,Auto"
-          ColumnSpacing="12"
-          IsVisible="{Binding HasGames}">
-      <ToggleButton x:Name="SortToggle"
-                    Grid.Column="0"
-                    Classes="dropdown"
-                    VerticalAlignment="Center">
-        <Grid ColumnDefinitions="Auto,Auto,Auto" ColumnSpacing="6"
-              AutomationProperties.Name="{Binding SortAccessibleName}">
-          <TextBlock Text="{Binding SortLabel}" VerticalAlignment="Center" />
-          <LucideIcon Grid.Column="1"
-                      VerticalAlignment="Center"
-                      Kind="{Binding SortArrowKind}"
-                      Size="12"
-                      StrokeWidth="1.75" />
-          <LucideIcon Grid.Column="2"
-                      Margin="2,0,0,0"
-                      VerticalAlignment="Center"
-                      Foreground="{DynamicResource CodecTextMutedBrush}"
-                      Kind="ChevronDown"
-                      Size="13"
-                      StrokeWidth="1.75" />
-        </Grid>
-      </ToggleButton>
-
-      <!-- a single source needs no chips, so the row is absent entirely -->
-      <StackPanel Grid.Column="1"
-                  Orientation="Horizontal"
-                  Spacing="8"
-                  VerticalAlignment="Center"
-                  IsVisible="{Binding HasMultipleImportSources}">
-        <Button Classes="ghost"
-                Content="All sources"
-                Click="ClearSourceFilter_Click" />
-        <ItemsControl ItemsSource="{Binding AvailableImportSources}">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <StackPanel Orientation="Horizontal" Spacing="8" />
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate>
-              <ToggleButton Classes="chip"
-                            Content="{Binding Name}"
-                            IsChecked="{Binding IsSelected, Mode=TwoWay}" />
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </StackPanel>
-
-      <TextBlock Grid.Column="2"
-                 Classes="lib-count"
-                 VerticalAlignment="Center"
-                 Text="{Binding LibrarySummaryText}" />
-
-      <Popup PlacementTarget="{Binding #SortToggle}"
-             Placement="BottomEdgeAlignedLeft"
-             VerticalOffset="6"
-             IsLightDismissEnabled="True"
-             ShouldUseOverlayLayer="True"
-             IsOpen="{Binding #SortToggle.IsChecked, Mode=TwoWay}">
-        <!--
-          The popup itself opens and closes at once; the surface in it fades in.
-
-          It opens on the window's overlay layer rather than in a window of its own. A popup
-          window is exactly the size of the menu and cut its shadow off at the menu's edge; on
-          the overlay layer nothing clips the surface (Controls.axaml, OverlayPopupHost).
-        -->
-        <Border Classes="dropdown-popup reveal-soft"
-
-                MinWidth="160"
-                IsVisible="False"
-                controls:Reveal.IsOpen="{Binding #SortToggle.IsChecked}">
-
-          <ListBox x:Name="SortList"
-                   Classes="dropdown-list"
-                   SelectedIndex="{Binding SelectedSortIndex, Mode=TwoWay}"
-                   SelectionChanged="SortList_SelectionChanged">
-            <ListBoxItem AutomationProperties.Name="Alphabetic, A to Z">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <TextBlock Text="Alphabetic" VerticalAlignment="Center" />
-                <LucideIcon Kind="ArrowDown" Size="12" StrokeWidth="1.75" VerticalAlignment="Center" />
-              </StackPanel>
-            </ListBoxItem>
-            <ListBoxItem AutomationProperties.Name="Alphabetic, Z to A">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <TextBlock Text="Alphabetic" VerticalAlignment="Center" />
-                <LucideIcon Kind="ArrowUp" Size="12" StrokeWidth="1.75" VerticalAlignment="Center" />
-              </StackPanel>
-            </ListBoxItem>
-            <ListBoxItem AutomationProperties.Name="Folder size, largest first">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <TextBlock Text="Folder size" VerticalAlignment="Center" />
-                <LucideIcon Kind="ArrowDown" Size="12" StrokeWidth="1.75" VerticalAlignment="Center" />
-              </StackPanel>
-            </ListBoxItem>
-            <ListBoxItem AutomationProperties.Name="Folder size, smallest first">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <TextBlock Text="Folder size" VerticalAlignment="Center" />
-                <LucideIcon Kind="ArrowUp" Size="12" StrokeWidth="1.75" VerticalAlignment="Center" />
-              </StackPanel>
-            </ListBoxItem>
-            <ListBoxItem AutomationProperties.Name="Date added, newest first">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <TextBlock Text="Date added" VerticalAlignment="Center" />
-                <LucideIcon Kind="ArrowDown" Size="12" StrokeWidth="1.75" VerticalAlignment="Center" />
-              </StackPanel>
-            </ListBoxItem>
-            <ListBoxItem AutomationProperties.Name="Date added, oldest first">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <TextBlock Text="Date added" VerticalAlignment="Center" />
-                <LucideIcon Kind="ArrowUp" Size="12" StrokeWidth="1.75" VerticalAlignment="Center" />
-              </StackPanel>
-            </ListBoxItem>
-          </ListBox>
-        </Border>
-      </Popup>
-    </Grid>
-
-    <Grid Grid.Row="1">
+  <Grid Margin="32,0,32,46">
+    <Grid>
       <!--
-        The scroller reaches the edges of the content host, and the shelf's inset is the
-        repeater's margin inside it. A hovered card grows into that inset rather than being
-        cut at it, and rows scroll under the window's bottom edge. At the top the scroller
-        starts right under the control row (its -16 cancels the row's bottom margin) and the
-        repeater's 16 top margin is the gap, so at rest the first row sits 16px below the
-        filters with room for its hover growth. As soon as the shelf scrolls, the viewer's
-        code-behind masks the top 16px of the viewport, so covers never come closer than 16px
-        to the filters.
+        The scroller reaches every edge of the window, caption strip included, and the shelf's
+        inset is the repeater's margin inside it. A hovered card grows into that inset rather
+        than being cut at it, and rows scroll under the caption strip above and the window's
+        bottom edge below. The repeater's 44 top margin is the strip's 36 plus an 8 gap, so at
+        rest the first row sits 8px below the strip.
       -->
       <ScrollViewer x:Name="Shelf"
                     Classes="shelf"
                     HorizontalScrollBarVisibility="Disabled"
                     VerticalScrollBarVisibility="Auto"
-                    Margin="-32,-16,-32,-46"
+                    Margin="-32,0,-32,-46"
                     IsVisible="{Binding HasGames}">
         <!--
           Fill decides the width, CoverGrid derives the matching height, so columns
@@ -158,16 +31,17 @@
           The repeater clips its children to its own bounds unless told otherwise, and a card
           on the edge of the shelf grows past them on hover.
         -->
+        <StackPanel>
         <ItemsRepeater ItemsSource="{Binding DisplayedGames}"
                        ClipToBounds="False"
-                       Margin="32,16,32,46"
-                       controls:CoverGrid.TargetWidth="189"
-                       controls:CoverGrid.Gap="16">
+                       Margin="32,44,32,0"
+                       controls:CoverGrid.TargetWidth="204"
+                       controls:CoverGrid.Gap="26">
           <ItemsRepeater.Layout>
-            <UniformGridLayout MinItemWidth="189"
+            <UniformGridLayout MinItemWidth="204"
                                MinItemHeight="283"
-                               MinColumnSpacing="16"
-                               MinRowSpacing="16"
+                               MinColumnSpacing="26"
+                               MinRowSpacing="26"
                                ItemsStretch="Fill"
                                ItemsJustification="Start" />
           </ItemsRepeater.Layout>
@@ -199,17 +73,6 @@
                         Command="{Binding DataContext.SelectGameCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                         CommandParameter="{Binding}" />
 
-                <!--
-                  The strip spans the card, but only the ribbon in it takes the pointer, so the
-                  rest of the strip still opens the game. It sits below the cover's rounded
-                  corner, so it leaves the straight edge.
-                -->
-                <Button Classes="ribbon"
-                        ToolTip.Tip="{Binding FavoriteToolTip}"
-                        Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                        CommandParameter="{Binding}">
-                  <controls:FavoriteRibbon IsOn="{Binding IsFavorite}" />
-                </Button>
 
                 <StackPanel HorizontalAlignment="Left"
                             VerticalAlignment="Bottom"
@@ -232,6 +95,11 @@
             </DataTemplate>
           </ItemsRepeater.ItemTemplate>
         </ItemsRepeater>
+        <!-- The tally sits at the foot of the shelf, so it takes a scroll to reach. -->
+        <TextBlock Classes="lib-count"
+                   Margin="32,28,32,46"
+                   Text="{Binding LibrarySummaryText}" />
+        </StackPanel>
       </ScrollViewer>
 
       <StackPanel Classes="reveal"
@@ -262,6 +130,21 @@
                   Content="Scan a folder"
                   Command="{Binding ScanGamesCommand}" />
         </StackPanel>
+      </StackPanel>
+
+      <StackPanel Classes="reveal"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center"
+                  Spacing="16"
+                  IsVisible="False"
+                  controls:Reveal.IsOpen="{Binding IsEmptyViewVisible}">
+        <Image Width="200"
+               Height="144"
+               Stretch="Uniform"
+               Source="/Assets/shrimpSleep.png" />
+        <TextBlock Classes="empty-title"
+                   HorizontalAlignment="Center"
+                   Text="{Binding EmptyViewText}" />
       </StackPanel>
 
       <StackPanel Classes="reveal"

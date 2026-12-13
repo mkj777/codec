@@ -26,14 +26,7 @@
 
   <Grid Background="{DynamicResource CodecBackgroundBrush}">
     <!-- one warm bloom behind the first thing anyone sees of Codec -->
-    <Border>
-      <Border.Background>
-        <RadialGradientBrush Center="24%,34%" GradientOrigin="24%,34%" RadiusX="0.47" RadiusY="0.57">
-          <GradientStop Offset="0" Color="#1CE76C2B" />
-          <GradientStop Offset="1" Color="#00E76C2B" />
-        </RadialGradientBrush>
-      </Border.Background>
-    </Border>
+    <Border Background="{DynamicResource CodecBloomBrush}" />
 
     <Grid x:Name="IntroStep"
           Classes="reveal"
@@ -98,8 +91,8 @@
                   VerticalAlignment="Bottom"
                   HorizontalAlignment="Center"
                   CornerRadius="7,7,0,0"
-                  Background="#14120F"
-                  BorderBrush="#33C4956A"
+                  Background="{DynamicResource CodecCrateBackBrush}"
+                  BorderBrush="{DynamicResource CodecCrateBackLineBrush}"
                   BorderThickness="1,1,1,0" />
 
           <Canvas x:Name="FlightLayer"
@@ -112,22 +105,17 @@
                   VerticalAlignment="Bottom"
                   HorizontalAlignment="Center"
                   CornerRadius="5,5,12,12"
-                  BorderBrush="#66C4956A"
+                  Background="{DynamicResource CodecCrateFrontBrush}"
+                  BorderBrush="{DynamicResource CodecCrateFrontLineBrush}"
                   BorderThickness="1">
-            <Border.Background>
-              <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                <GradientStop Offset="0" Color="#2C2621" />
-                <GradientStop Offset="1" Color="#221E1A" />
-              </LinearGradientBrush>
-            </Border.Background>
             <Grid RowDefinitions="2,*">
               <!-- the rim catches the light; one slat gives it a crate's build -->
-              <Border Background="#8CC4956A" CornerRadius="5,5,0,0" />
+              <Border Background="{DynamicResource CodecCrateRimBrush}" CornerRadius="5,5,0,0" />
               <Border Grid.Row="1"
                       Height="1"
                       Margin="14,0"
                       VerticalAlignment="Center"
-                      Background="#2EC4956A" />
+                      Background="{DynamicResource CodecCrateSlatBrush}" />
             </Grid>
           </Border>
         </Grid>

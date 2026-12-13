@@ -42,6 +42,12 @@ public sealed partial class SettingsView : UserControl
             ViewModel.IsSettingsVisible = false;
     }
 
+    private void ThemeList_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        // Choosing a design closes the menu; the toggle owns the popup's open state.
+        ThemeToggle.IsChecked = false;
+    }
+
     private void ShowDisconnect_Click(object? sender, RoutedEventArgs e) => Reveal.SetIsOpen(DisconnectConfirmation, true);
     private void HideDisconnect_Click(object? sender, RoutedEventArgs e) => Reveal.SetIsOpen(DisconnectConfirmation, false);
 

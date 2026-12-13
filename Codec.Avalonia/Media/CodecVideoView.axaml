@@ -16,7 +16,7 @@
     this subtree only, with Codec's orange.
   -->
   <UserControl.Resources>
-    <SolidColorBrush x:Key="ThemeAccentBrush" Color="{StaticResource CodecPrimaryColor}" />
+    <SolidColorBrush x:Key="ThemeAccentBrush" Color="{DynamicResource CodecPrimaryColor}" />
   </UserControl.Resources>
 
   <Grid Background="Black" RowDefinitions="*,Auto">
@@ -24,7 +24,7 @@
 
     <Border Grid.Row="1"
             Padding="14,10"
-            Background="#CC141210"
+            Background="{DynamicResource CodecVeilTransportBrush}"
             BorderBrush="{DynamicResource CodecLineBrush}"
             BorderThickness="0,1,0,0">
       <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="12">

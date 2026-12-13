@@ -39,6 +39,34 @@ public sealed partial class MainWindow : Window
         Closing += OnClosing;
         Closed += OnClosed;
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(ContextRequestedEvent, OnContextRequested);
+    }
+
+    private void OnContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (DataContext is not MainViewModel { IsAnyModalOpen: false } ||
+            FindGameTarget(e.Source) is not { } target)
+        {
+            return;
+        }
+
+        GameMenu.PlacementTarget = target;
+        GameMenu.DataContext = target.DataContext;
+        GameMenu.IsOpen = true;
+        e.Handled = true;
+    }
+
+    private static Control? FindGameTarget(object? source)
+    {
+        for (var visual = source as Visual; visual != null; visual = visual.GetVisualParent())
+        {
+            if (visual is Control { DataContext: Game } control &&
+                (control.Classes.Contains("cover-card") || control.Classes.Contains("rail-item")))
+            {
+                return control;
+            }
+        }
+        return null;
     }
 
     public void ConfigureLifecycle(AvaloniaWindowService windowService, TrayService trayService)
@@ -342,6 +370,10 @@ public sealed partial class MainWindow : Window
         if (_windowService?.IsShutdownRequested == true || DataContext is not MainViewModel viewModel)
             return;
 
+        // A developer build always closes outright: no tray and no question about it.
+        if (viewModel.IsDebugMode)
+            return;
+
         if (viewModel.HasCloseBehaviorChoice && !viewModel.CloseToTray)
             return;
 
@@ -410,6 +442,7 @@ public sealed partial class MainWindow : Window
     private void Sidebar_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
         if (e.GetCurrentPoint(this).Properties.PointerUpdateKind != PointerUpdateKind.RightButtonPressed ||
+            IsInsideRailItem(e.Source) ||
             DataContext is not MainViewModel viewModel)
         {
             return;
@@ -417,6 +450,16 @@ public sealed partial class MainWindow : Window
 
         viewModel.ToggleSidebarCommand.Execute(null);
         e.Handled = true;
+    }
+
+    private static bool IsInsideRailItem(object? source)
+    {
+        for (var visual = source as Avalonia.Visual; visual != null; visual = visual.GetVisualParent())
+        {
+            if (visual is Button button && button.Classes.Contains("rail-item"))
+                return true;
+        }
+        return false;
     }
 
     private void SettingsButton_Click(object? sender, RoutedEventArgs e)

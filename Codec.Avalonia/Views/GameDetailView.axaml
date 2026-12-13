@@ -349,15 +349,15 @@
             </Grid.ColumnDefinitions>
 
             <StackPanel Classes="details-section">
-              <StackPanel>
+              <StackPanel IsVisible="{Binding SelectedGame.HasPublisher}">
                 <TextBlock Classes="d-label" Text="Publisher" />
                 <TextBlock Classes="d-value" Text="{Binding SelectedGame.Publisher, Converter={StaticResource FallbackConverter}}" />
               </StackPanel>
-              <StackPanel>
+              <StackPanel IsVisible="{Binding SelectedGame.HasDeveloper}">
                 <TextBlock Classes="d-label" Text="Developer" />
                 <TextBlock Classes="d-value" Text="{Binding SelectedGame.Developer, Converter={StaticResource FallbackConverter}}" />
               </StackPanel>
-              <StackPanel>
+              <StackPanel IsVisible="{Binding SelectedGame.HasIgdbGenres}">
                 <TextBlock Classes="d-label" Text="Genre" />
                 <TextBlock Classes="d-value" Text="{Binding SelectedGame.Genres, Converter={StaticResource ListConverter}}" />
               </StackPanel>
@@ -372,13 +372,13 @@
             </StackPanel>
 
             <StackPanel Grid.Row="1" Classes="details-section" Margin="0,-10,0,0">
-              <StackPanel>
+              <StackPanel IsVisible="{Binding SelectedGame.HasAgeRating}">
                 <TextBlock Classes="d-label" Text="Age Rating" />
                 <TextBlock Classes="d-value"
                            Opacity="{Binding SelectedGame.AgeRatingOpacity}"
                            Text="{Binding SelectedGame.DisplayAgeRating}" />
               </StackPanel>
-              <StackPanel>
+              <StackPanel IsVisible="{Binding SelectedGame.HasReleaseDate}">
                 <TextBlock Classes="d-label" Text="Release Date" />
                 <TextBlock Classes="d-value" Text="{Binding SelectedGame.ReleaseDate, Converter={StaticResource DateConverter}}" />
                 <!-- A remaster carries the date of the game it remade as well. -->
@@ -387,7 +387,7 @@
                            IsVisible="{Binding SelectedGame.HasOriginalReleaseDate}"
                            Text="{Binding SelectedGame.OriginalReleaseDisplay}" />
               </StackPanel>
-              <StackPanel>
+              <StackPanel IsVisible="{Binding SelectedGame.HasPrice}">
                 <TextBlock Classes="d-label" Text="Price" />
                 <TextBlock Classes="d-value">
                   <Run Text="{Binding SelectedGame.Price, Mode=OneWay, Converter={StaticResource FallbackConverter}}" />
@@ -410,7 +410,7 @@
                 <controls:Hairline Value="{Binding SelectedGame.SteamAchievementsUnlocked}"
                                    Maximum="{Binding SelectedGame.SteamAchievementsTotal}" />
               </StackPanel>
-              <StackPanel>
+              <StackPanel IsVisible="{Binding SelectedGame.HasSteamReviews}">
                 <TextBlock Classes="d-label" Text="Steam Reviews" />
                 <TextBlock Classes="d-value" Opacity="{Binding SelectedGame.SteamReviewOpacity}">
                   <Run Text="{Binding SelectedGame.DisplaySteamReviewSummary, Mode=OneWay}" />
@@ -419,13 +419,13 @@
                        Text="{Binding SelectedGame.DisplaySteamReviewCount, Mode=OneWay}" />
                 </TextBlock>
               </StackPanel>
-              <StackPanel>
+              <StackPanel IsVisible="{Binding SelectedGame.HasMainStory}">
                 <TextBlock Classes="d-label" Text="Main Story" />
                 <TextBlock Classes="d-value"
                            Opacity="{Binding SelectedGame.MainStoryOpacity}"
                            Text="{Binding SelectedGame.DisplayMainStory}" />
               </StackPanel>
-              <StackPanel>
+              <StackPanel IsVisible="{Binding SelectedGame.HasCompletionist}">
                 <TextBlock Classes="d-label" Text="Completionist" />
                 <TextBlock Classes="d-value"
                            Opacity="{Binding SelectedGame.CompletionistOpacity}"
@@ -551,8 +551,8 @@
               controls:Reveal.IsOpen="{Binding IsMediaOverlayOpen}">
         <Grid RowDefinitions="Auto,*">
           <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12">
-            <TextBlock Classes="heading" Text="Media" />
-            <Button Grid.Column="1" Classes="icon-quiet" Click="CloseMediaOverlay_Click" ToolTip.Tip="Close media"><LucideIcon Kind="X" Size="16" StrokeWidth="1.75" /></Button>
+            <TextBlock Classes="heading" VerticalAlignment="Center" Text="Media" />
+            <Button Grid.Column="1" Classes="icon-quiet" VerticalAlignment="Center" Click="CloseMediaOverlay_Click" ToolTip.Tip="Close media"><LucideIcon Kind="X" Size="16" StrokeWidth="1.75" /></Button>
           </Grid>
           <!--
             The carousel has no navigation of its own, so without the two steps only the

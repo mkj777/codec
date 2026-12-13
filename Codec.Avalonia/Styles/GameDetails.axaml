@@ -3,24 +3,13 @@
   <Styles.Resources>
     <!--
       The two actions on the art carry their own ground, the way the WinUI pills did: a part of
-      the canvas colour behind the label and a warm rim around it. The art itself stays as it is.
+      the canvas colour behind the label and a rim around it (both in Themes/). The art itself stays as it is.
     -->
-    <SolidColorBrush x:Key="DetailsHeroPlayFillBrush" Color="#861C1A17" />
-    <LinearGradientBrush x:Key="DetailsHeroPlayRimBrush" StartPoint="0%,0%" EndPoint="100%,100%">
-      <GradientStop Offset="0" Color="#D4E76C2B" />
-      <GradientStop Offset="0.42" Color="#52D4A832" />
-      <GradientStop Offset="1" Color="#26E76C2B" />
-    </LinearGradientBrush>
+    <SolidColorBrush x:Key="DetailsHeroPlayFillBrush" Color="{DynamicResource CodecHeroPlayFillColor}" />
     <!--
-      The shade behind a game's name when it stands in for a missing logo: the canvas colour,
+      The shade behind a game's name when it stands in for a missing logo: the canvas colour (DetailsTitleShadeBrush, in Themes/),
       strongest at the art's left edge and gone a little past the end of the name.
     -->
-    <LinearGradientBrush x:Key="DetailsTitleShadeBrush" StartPoint="0%,50%" EndPoint="100%,50%">
-      <GradientStop Offset="0" Color="#D91C1A17" />
-      <GradientStop Offset="0.45" Color="#B31C1A17" />
-      <GradientStop Offset="0.75" Color="#4D1C1A17" />
-      <GradientStop Offset="1" Color="#001C1A17" />
-    </LinearGradientBrush>
     <!-- Only the alpha matters: the shade is full across the middle and falls off above and below. -->
     <LinearGradientBrush x:Key="DetailsTitleShadeMask" StartPoint="50%,0%" EndPoint="50%,100%">
       <GradientStop Offset="0" Color="#00000000" />
@@ -29,18 +18,7 @@
       <GradientStop Offset="1" Color="#00000000" />
     </LinearGradientBrush>
     <!-- Dark from the window's top edge, gone by the foot of the scrim; the view sets its strength. -->
-    <LinearGradientBrush x:Key="DetailsTopScrimBrush" StartPoint="0%,0%" EndPoint="0%,100%">
-      <GradientStop Offset="0" Color="#FF1C1A17" />
-      <GradientStop Offset="0.5" Color="#8C1C1A17" />
-      <GradientStop Offset="1" Color="#001C1A17" />
-    </LinearGradientBrush>
     <!-- Dark in the corner itself, gone by the glow's edge; the view sets its strength. -->
-    <RadialGradientBrush x:Key="DetailsCornerGlowBrush" Center="100%,100%" GradientOrigin="100%,100%" RadiusX="100%" RadiusY="100%">
-      <GradientStop Offset="0" Color="#FF1C1A17" />
-      <GradientStop Offset="0.4" Color="#B31C1A17" />
-      <GradientStop Offset="0.75" Color="#3D1C1A17" />
-      <GradientStop Offset="1" Color="#001C1A17" />
-    </RadialGradientBrush>
   </Styles.Resources>
 
   <!--
@@ -400,17 +378,17 @@
     <Setter Property="Padding" Value="0" />
     <Setter Property="Margin" Value="6,0" />
     <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusPill}" />
-    <Setter Property="Background" Value="#B3141210" />
+    <Setter Property="Background" Value="{DynamicResource CodecVeilStepBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource CodecLineBrush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
   </Style>
   <Style Selector="Button.media-step:pointerover">
-    <Setter Property="Background" Value="#D9141210" />
+    <Setter Property="Background" Value="{DynamicResource CodecVeilStepHoverBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource CodecLineStrongBrush}" />
   </Style>
   <Style Selector="Button.media-step:pressed">
-    <Setter Property="Background" Value="#F0141210" />
+    <Setter Property="Background" Value="{DynamicResource CodecVeilStepPressedBrush}" />
   </Style>
 
   <!--

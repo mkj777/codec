@@ -302,62 +302,8 @@
     <Setter Property="Opacity" Value="1" />
   </Style>
 
-  <!--
-    The favourite ribbon. The button only carries the command, the tooltip and focus, and
-    draws nothing itself: without a background it takes no pointer, and FavoriteRibbon
-    decides where the target is. Disabled while the save runs, it keeps its look.
-  -->
-  <Style Selector="Button.ribbon">
-    <Setter Property="HorizontalAlignment" Value="Stretch" />
-    <Setter Property="VerticalAlignment" Value="Top" />
-    <Setter Property="Margin" Value="0,14,0,0" />
-    <Setter Property="Height" Value="28" />
-    <Setter Property="MinHeight" Value="0" />
-    <Setter Property="Padding" Value="0" />
-    <Setter Property="CornerRadius" Value="0" />
-    <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="Background" Value="{x:Null}" />
-    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-    <Setter Property="VerticalContentAlignment" Value="Stretch" />
-  </Style>
-  <Style Selector="Button.ribbon:pointerover, Button.ribbon:pressed">
-    <Setter Property="Background" Value="{x:Null}" />
-  </Style>
-  <Style Selector="Button.ribbon:disabled">
-    <Setter Property="Opacity" Value="1" />
-  </Style>
-
-  <Style Selector="controls|FavoriteRibbon">
-    <Setter Property="Fill" Value="{DynamicResource CodecAccentBrush}" />
-    <Setter Property="Scrim" Value="#B81C1A17" />
-    <Setter Property="Stroke" Value="{DynamicResource CodecAccentBrush}" />
-    <Setter Property="StrokeThickness" Value="1.25" />
-    <Setter Property="RenderTransformOrigin" Value="0%,50%" />
-    <Setter Property="RenderTransform" Value="none" />
-    <Setter Property="Transitions">
-      <Transitions>
-        <BrushTransition Property="Fill" Duration="0:0:0.15" />
-        <BrushTransition Property="Scrim" Duration="0:0:0.15" />
-        <BrushTransition Property="Stroke" Duration="0:0:0.15" />
-        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.15" />
-      </Transitions>
-    </Setter>
-  </Style>
-  <Style Selector="Button.ribbon:pointerover controls|FavoriteRibbon">
-    <Setter Property="Fill" Value="#E8BC46" />
-    <Setter Property="Scrim" Value="#D91C1A17" />
-    <Setter Property="Stroke" Value="#E8BC46" />
-  </Style>
-  <Style Selector="Button.ribbon:pressed controls|FavoriteRibbon">
-    <Setter Property="RenderTransform" Value="scale(0.96)" />
-  </Style>
-  <Style Selector="Button.ribbon:focus-visible controls|FavoriteRibbon">
-    <Setter Property="Stroke" Value="{DynamicResource CodecPrimaryBrush}" />
-    <Setter Property="StrokeThickness" Value="2" />
-  </Style>
-
   <Style Selector="Border.cover-tag">
-    <Setter Property="Background" Value="#D91C1A17" />
+    <Setter Property="Background" Value="{DynamicResource CodecCoverTagScrimBrush}" />
     <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusSmall}" />
     <Setter Property="Padding" Value="8,4" />
   </Style>
