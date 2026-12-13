@@ -15,6 +15,7 @@ namespace Codec.Tests
     /// Starting a scan opens a scan log, so these share the ScanLogFile collection.
     /// </summary>
     [Collection("ScanLogFile")]
+    [Trait("Story", "US-050")]
     public sealed class ScanIssueTests : IDisposable
     {
         private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);

@@ -11,6 +11,8 @@ namespace Codec.Tests
     /// Library refreshes must not move the search selection, and an install check must not
     /// write back over what a scan or sync changed while the disk was read.
     /// </summary>
+    [Trait("Story", "US-023")]
+    [Trait("Story", "US-091")]
     public sealed class MainViewModelRefreshTests
     {
         static MainViewModelRefreshTests()

@@ -5,6 +5,7 @@ using Xunit;
 
 namespace Codec.Tests;
 
+[Trait("Story", "US-053")]
 public sealed class SteamDetailsServiceTests
 {
     public static TheoryData<string, ControllerSupportLevel, bool> ControllerMetadataCases => new()

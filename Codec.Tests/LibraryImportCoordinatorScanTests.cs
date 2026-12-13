@@ -15,6 +15,7 @@ namespace Codec.Tests
     /// share the ScanLogFile collection and point the log at a temp folder.
     /// </summary>
     [Collection("ScanLogFile")]
+    [Trait("Story", "US-050")]
     public sealed class LibraryImportCoordinatorScanTests : IDisposable
     {
         private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);

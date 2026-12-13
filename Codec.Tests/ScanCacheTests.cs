@@ -4,6 +4,7 @@ using Xunit;
 
 namespace Codec.Tests
 {
+    [Trait("Story", "US-050")]
     public sealed class ScanCacheTests : IDisposable
     {
         private readonly string _root = Path.Combine(Path.GetTempPath(), $"codec-scan-cache-{Guid.NewGuid():N}");

@@ -3,6 +3,7 @@ using Xunit;
 
 namespace Codec.Tests;
 
+[Trait("Story", "US-023")]
 public sealed class FuzzySearchTests
 {
     [Theory]

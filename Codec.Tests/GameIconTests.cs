@@ -12,6 +12,7 @@ using Xunit;
 
 namespace Codec.Tests
 {
+    [Trait("Story", "US-053")]
     public sealed class GameIconTests : IDisposable
     {
         private const string ClientIconHash = "a4ce7b163832f35ffcbf560ca40974bccd5d4cd5";

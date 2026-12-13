@@ -5,6 +5,8 @@ using Xunit;
 
 namespace Codec.Tests
 {
+    [Trait("Story", "US-100")]
+    [Trait("Story", "US-006")]
     public sealed class LibraryStorageServiceTests : IDisposable
     {
         private readonly string _directory = Path.Combine(Path.GetTempPath(), "codec-storage-tests", Guid.NewGuid().ToString("N"));

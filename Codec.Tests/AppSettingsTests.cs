@@ -4,6 +4,7 @@ using Xunit;
 
 namespace Codec.Tests
 {
+    [Trait("Story", "US-081")]
     public sealed class AppSettingsTests
     {
         // Startup scanning is a choice onboarding asks for, so until it has been made the

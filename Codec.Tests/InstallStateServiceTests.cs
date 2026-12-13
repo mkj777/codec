@@ -10,6 +10,7 @@ namespace Codec.Tests
     /// The local install check against fake Steam libraries and Epic manifests in a temp folder.
     /// Nothing reads the real Steam, Epic or app data.
     /// </summary>
+    [Trait("Story", "US-012")]
     public sealed class InstallStateServiceTests : IDisposable
     {
         private const int AppId = 990080;

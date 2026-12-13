@@ -10,6 +10,7 @@ namespace Codec.Tests
     /// The franchise overlay's filter: Mainline, Extended and All, exactly one selected, and the
     /// timeline following the choice.
     /// </summary>
+    [Trait("Story", "US-034")]
     public sealed class MainViewModelFranchiseTests : IAsyncLifetime
     {
         private readonly ServiceHost _host = new();

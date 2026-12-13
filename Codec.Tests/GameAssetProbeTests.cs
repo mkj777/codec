@@ -4,6 +4,7 @@ using Xunit;
 
 namespace Codec.Tests
 {
+    [Trait("Story", "US-053")]
     public sealed class GameAssetProbeTests : IDisposable
     {
         private readonly string _root = Path.Combine(Path.GetTempPath(), $"codec-probe-{Guid.NewGuid():N}");

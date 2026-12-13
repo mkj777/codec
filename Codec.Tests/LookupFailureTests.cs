@@ -12,6 +12,7 @@ namespace Codec.Tests
     /// "The lookup failed" and "the lookup answered no" must lead to different results:
     /// only a definite answer may drop an id or a file the game already has.
     /// </summary>
+    [Trait("Story", "US-053")]
     public sealed class LookupFailureTests : IDisposable
     {
         private readonly string _root = Path.Combine(Path.GetTempPath(), $"codec-lookup-{Guid.NewGuid():N}");

@@ -5,6 +5,7 @@ using Xunit;
 
 namespace Codec.Tests
 {
+    [Trait("Story", "US-053")]
     public sealed class MetadataCacheTests : IDisposable
     {
         private readonly string _root = Path.Combine(Path.GetTempPath(), $"codec-metadata-cache-{Guid.NewGuid():N}");

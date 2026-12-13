@@ -5,6 +5,7 @@ using Xunit;
 
 namespace Codec.Tests
 {
+    [Trait("Story", "US-053")]
     public sealed class GameNameServiceTests
     {
         [Theory]

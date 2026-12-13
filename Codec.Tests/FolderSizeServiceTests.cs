@@ -3,6 +3,7 @@ using Xunit;
 
 namespace Codec.Tests
 {
+    [Trait("Story", "US-031")]
     public sealed class FolderSizeServiceTests : IDisposable
     {
         private readonly string _root = Path.Combine(Path.GetTempPath(), $"codec-size-{Guid.NewGuid():N}");

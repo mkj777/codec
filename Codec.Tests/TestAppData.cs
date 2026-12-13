@@ -28,6 +28,7 @@ namespace Codec.Tests
         }
     }
 
+    [Trait("Story", "US-102")]
     public sealed class TestAppDataTests
     {
         [Fact]

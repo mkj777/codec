@@ -4,6 +4,8 @@ using Xunit;
 
 namespace Codec.Tests
 {
+    [Trait("Story", "US-048")]
+    [Trait("Story", "US-049")]
     public sealed class GameHiddenStateTests
     {
         // Matches LibraryStorageService, which is what reads and writes library.json.

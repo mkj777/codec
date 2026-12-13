@@ -3,6 +3,8 @@ using Xunit;
 
 namespace Codec.Tests
 {
+    [Trait("Story", "US-100")]
+    [Trait("Story", "US-081")]
     public sealed class AppSettingsServiceTests : IDisposable
     {
         private readonly string _directory = Path.Combine(Path.GetTempPath(), "codec-storage-tests", Guid.NewGuid().ToString("N"));
@@ -67,6 +69,17 @@ namespace Codec.Tests
             await service.LoadAsync();
 
             Assert.Equal(StorageLoadOutcome.Unreadable, service.LastLoadOutcome);
+        }
+
+        [Fact]
+        public async Task SaveThenLoad_RoundTripsTheChosenTheme()
+        {
+            var service = new AppSettingsService(_directory);
+
+            Assert.Null(service.Load().Theme);
+            Assert.True(await service.SaveAsync(new AppSettings { Theme = "Classic" }));
+
+            Assert.Equal("Classic", new AppSettingsService(_directory).Load().Theme);
         }
 
         [Fact]

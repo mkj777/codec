@@ -10,6 +10,7 @@ namespace Codec.Tests
     /// A closed surface keeps the data it showed, because it is still on screen while it fades.
     /// Closing flips the open flag only; the next open replaces the data.
     /// </summary>
+    [Trait("Story", "US-122")]
     public sealed class MainViewModelClosingTests : IAsyncLifetime
     {
         // ServiceHost resolves every path through AppDataPaths, which TestAppData has redirected
@@ -85,6 +86,7 @@ namespace Codec.Tests
             viewModel.OpenGameSettingsCommand.Execute(null);
             viewModel.OpenMediaOverlayCommand.Execute(null);
 
+            viewModel.BackCommand.Execute(null);
             viewModel.BackCommand.Execute(null);
 
             Assert.False(viewModel.IsGameSettingsOpen);

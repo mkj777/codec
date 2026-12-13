@@ -10,6 +10,7 @@ namespace Codec.Tests
     /// Saves serialize the detached snapshot, so a persisted field the snapshot misses is lost
     /// from library.json without any error.
     /// </summary>
+    [Trait("Story", "US-100")]
     public sealed class GameSnapshotPersistenceTests
     {
         [Fact]

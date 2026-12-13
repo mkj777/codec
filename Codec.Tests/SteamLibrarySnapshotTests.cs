@@ -12,6 +12,7 @@ namespace Codec.Tests;
 /// handed (on the UI those are bound), and that what it would have written comes back as
 /// updates the UI thread applies instead.
 /// </summary>
+[Trait("Story", "US-061")]
 public sealed class SteamLibrarySnapshotTests
 {
     private static readonly IReadOnlyDictionary<int, GameCandidate> NothingInstalled =

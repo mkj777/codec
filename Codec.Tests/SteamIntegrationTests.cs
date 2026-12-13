@@ -5,6 +5,8 @@ using Xunit;
 
 namespace Codec.Tests;
 
+[Trait("Story", "US-061")]
+[Trait("Story", "US-062")]
 public sealed class SteamIntegrationTests
 {
     [Fact]

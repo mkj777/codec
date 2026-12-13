@@ -3,6 +3,7 @@ using Xunit;
 
 namespace Codec.Tests
 {
+    [Trait("Story", "US-090")]
     public sealed class NoticeBoardTests
     {
         private static readonly TimeSpan AutoHide = TimeSpan.FromSeconds(4);

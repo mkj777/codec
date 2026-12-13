@@ -5,6 +5,8 @@ using Xunit;
 
 namespace Codec.Tests
 {
+    [Trait("Story", "US-050")]
+    [Trait("Story", "US-052")]
     public sealed class LibraryImportCoordinatorTests
     {
         [Fact]

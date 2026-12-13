@@ -3,6 +3,7 @@ using Xunit;
 
 namespace Codec.Tests;
 
+[Trait("Story", "US-060")]
 public sealed class SteamAuthServiceTests : IDisposable
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "codec-steam-auth-" + Guid.NewGuid().ToString("N"));
