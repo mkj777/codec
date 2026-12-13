@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using Avalonia;
 using Avalonia.Threading;
+using Codec.Infrastructure;
 using Codec.Services.Storage;
 using Velopack;
 
@@ -16,6 +17,10 @@ internal static class Program
     {
         // Without this a crash is a silent disappearance: the process is a WinExe, so nothing
         // reaches a console and there is no window left to report into.
+        string? dataDir = ArgumentValue(args, "--data-dir");
+        if (dataDir is not null)
+            AppDataPaths.Redirect(dataDir);
+
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log("unhandled", e.ExceptionObject as Exception);
         TaskScheduler.UnobservedTaskException += (_, e) => { Log("unobserved task", e.Exception); e.SetObserved(); };
         Dispatcher.UIThread.UnhandledException += (_, e) => Log("dispatcher", e.Exception);
@@ -31,7 +36,17 @@ internal static class Program
             .OnBeforeUninstallFastCallback(_ => AppResetService.DeleteAppData())
             .Run();
 
+        string? perfLog = ArgumentValue(args, "--perf-log");
+        if (perfLog is not null)
+            PerfLog.Start(perfLog);
+
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    }
+
+    private static string? ArgumentValue(string[] args, string name)
+    {
+        int index = Array.IndexOf(args, name);
+        return index >= 0 && index + 1 < args.Length ? args[index + 1] : null;
     }
 
     private static void Log(string source, Exception? error)

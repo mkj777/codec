@@ -37,6 +37,7 @@ namespace Codec.ViewModels
         private readonly IUiDispatcher _uiDispatcher;
         private readonly IFilePickerService _filePicker;
         private readonly IWindowService _windowService;
+        private readonly IProcessLauncher _processLauncher;
         private readonly ServiceHost _services;
         private readonly LibraryImportCoordinator _importCoordinator;
         private CancellationTokenSource? _sidebarSearchDebounceCts;
@@ -63,12 +64,14 @@ namespace Codec.ViewModels
             ServiceHost services,
             IUiDispatcher uiDispatcher,
             IFilePickerService filePicker,
-            IWindowService windowService)
+            IWindowService windowService,
+            IProcessLauncher? processLauncher = null)
         {
             _services = services;
             _uiDispatcher = uiDispatcher;
             _filePicker = filePicker;
             _windowService = windowService;
+            _processLauncher = processLauncher ?? new SystemProcessLauncher();
             _importCoordinator = new LibraryImportCoordinator(
                 _services.GameImportPipeline,
                 new GameScanner(_services.GameName, _services.Igdb, _services.ScanResources),
@@ -109,6 +112,7 @@ namespace Codec.ViewModels
 
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(IsEmptyLibraryVisible))]
+        [NotifyPropertyChangedFor(nameof(IsEmptyViewVisible))]
         private bool _isInitialLoading = true;
 
         [ObservableProperty]
@@ -308,12 +312,25 @@ namespace Codec.ViewModels
         [RelayCommand]
         private void Back()
         {
+            if (IsMediaOverlayOpen)
+            {
+                IsMediaOverlayOpen = false;
+                return;
+            }
+
+            if (IsFranchiseOverlayOpen)
+            {
+                IsFranchiseOverlayOpen = false;
+                return;
+            }
+
+            if (IsGameSettingsOpen)
+            {
+                IsGameSettingsOpen = false;
+                return;
+            }
+
             IsDetailsVisible = false;
-            IsGameSettingsOpen = false;
-            IsMediaOverlayOpen = false;
-            IsFranchiseOverlayOpen = false;
-            // SelectedGame stays: Details fades out showing exactly what it showed, and the next
-            // open replaces it.
             SidebarSelectedItem = null;
         }
 
@@ -335,6 +352,8 @@ namespace Codec.ViewModels
             CloseToTray = _appSettings.CloseToTray ?? false;
             SelectedSortIndex = _appSettings.SelectedSortIndex;
             IsSidebarCollapsed = _appSettings.IsSidebarCollapsed;
+            SelectedThemeIndex = Math.Max(0, Array.FindIndex(CodecThemes.Names,
+                name => string.Equals(name, _appSettings.Theme, StringComparison.OrdinalIgnoreCase)));
             _suppressSettingsSave = false;
             OnPropertyChanged(nameof(HasCloseBehaviorChoice));
             InitializeSteamIntegration();
@@ -549,6 +568,21 @@ namespace Codec.ViewModels
             _ = _services.AppSettings.SaveAsync(_appSettings);
         }
 
+        /// <summary>The design's place in <see cref="CodecThemes.Names"/>; the settings menu binds to it.</summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(SelectedThemeName))]
+        private int _selectedThemeIndex;
+
+        public string SelectedThemeName => CodecThemes.Names[Math.Clamp(SelectedThemeIndex, 0, CodecThemes.Names.Length - 1)];
+
+        partial void OnSelectedThemeIndexChanged(int value)
+        {
+            CodecThemes.Apply(SelectedThemeName);
+            if (_suppressSettingsSave) return;
+            _appSettings.Theme = SelectedThemeName;
+            _ = _services.AppSettings.SaveAsync(_appSettings);
+        }
+
         partial void OnScanOnStartupChanged(bool value)
         {
             if (_suppressSettingsSave) return;
@@ -604,7 +638,7 @@ namespace Codec.ViewModels
                 return $"steam.exe not found at:\n{path}";
             try
             {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path, "-silent") { UseShellExecute = true });
+                _processLauncher.Start(new System.Diagnostics.ProcessStartInfo(path, "-silent") { UseShellExecute = true });
                 return null;
             }
             catch (Exception ex)
@@ -945,6 +979,7 @@ namespace Codec.ViewModels
             OnPropertyChanged(nameof(HasGames));
             OnPropertyChanged(nameof(IsEmptyLibrary));
             OnPropertyChanged(nameof(IsEmptyLibraryVisible));
+            OnPropertyChanged(nameof(IsEmptyViewVisible));
             OnPropertyChanged(nameof(SidebarEmptyMessage));
         }
 
@@ -1084,7 +1119,10 @@ namespace Codec.ViewModels
 
         private void RefreshDisplayedGames()
         {
-            var sortedFiltered = GetSortedGames(Games.Where(MatchesActiveFilters)).ToList();
+            var filtered = Games.Where(MatchesActiveFilters);
+            var sortedFiltered = LibraryTab == 2
+                ? filtered.OrderByDescending(game => game.LastPlayedUtc).ThenBy(game => game.Id).ToList()
+                : GetSortedGames(filtered).ToList();
 
             // A wholesale change (filter chip, tab, sort) is one Reset. Dozens of single
             // Remove/Insert notifications leave the shelf's UniformGridLayout with a stale

@@ -38,6 +38,7 @@ public partial class MainViewModel
         // sorted place with its favourite, play data, artwork and launch options intact.
         game.IsHidden = false;
         await _services.LibraryStorage.SaveAsync(Games.ToList());
+        ShowActionResult("Game restored", game.Name, failed: false);
     }
 
     private void RefreshHiddenGames()

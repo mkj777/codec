@@ -46,6 +46,14 @@ namespace Codec.Services.Storage
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             LibraryStorageService.AppDataFolderName);
 
+        /// <summary>Points <see cref="Root"/> at another folder, for measuring runs started with --data-dir.</summary>
+        public static void Redirect(string root)
+        {
+            string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+            Directory.CreateDirectory(full);
+            _override = full;
+        }
+
         /// <summary>Test hosts only: redirects <see cref="Root"/>.</summary>
         internal static void RedirectForTests(string root)
         {

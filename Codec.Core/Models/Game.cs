@@ -142,8 +142,12 @@ namespace Codec.Models
         [NotifyPropertyChangedFor(nameof(EffectiveSteamMetadataAppId))]
         [NotifyPropertyChangedFor(nameof(UsesAlternateMetadataLookupName))]
         private string? metadataLookupName;
-        [ObservableProperty] private string? publisher;
-        [ObservableProperty] private string? developer;
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(HasPublisher))]
+        private string? publisher;
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(HasDeveloper))]
+        private string? developer;
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(IsIgdbTaxonomyChecked))]
         [NotifyPropertyChangedFor(nameof(HasIgdbGenres))]
@@ -166,14 +170,18 @@ namespace Codec.Models
         [NotifyPropertyChangedFor(nameof(HasAnyIgdbTaxonomy))]
         private List<string>? gameModes;
         [ObservableProperty] private List<string>? categories;
-        [ObservableProperty] private string? price;
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(HasPrice))]
+        private string? price;
         [ObservableProperty] private string? priceDiscount;
         [ObservableProperty] private string? description;
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(PlatformLogoUris))]
         private List<string>? platforms;
 
-        [ObservableProperty] private DateTime? releaseDate;
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(HasReleaseDate))]
+        private DateTime? releaseDate;
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(HasOriginalReleaseDate))]
         [NotifyPropertyChangedFor(nameof(OriginalReleaseDisplay))]
@@ -198,7 +206,9 @@ namespace Codec.Models
         [NotifyPropertyChangedFor(nameof(HasSteamAchievementProgress))]
         [NotifyPropertyChangedFor(nameof(SteamAchievementProgressDisplay))]
         private int? steamAchievementsTotal;
-        [ObservableProperty] private string? ageRating;
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(HasAgeRating))]
+        private string? ageRating;
         [ObservableProperty] private int? timeToCompleteMainStory;
         [ObservableProperty] private int? timeToCompleteCompletionist;
         [ObservableProperty]
@@ -225,6 +235,30 @@ namespace Codec.Models
                 .DistinctBy(p => p!.Key, StringComparer.OrdinalIgnoreCase)
                 .OrderBy(p => p!.Order)
                 .Select(p => p!.LogoUri);
+
+        [JsonIgnore]
+        public bool HasPublisher => !string.IsNullOrWhiteSpace(Publisher);
+
+        [JsonIgnore]
+        public bool HasDeveloper => !string.IsNullOrWhiteSpace(Developer);
+
+        [JsonIgnore]
+        public bool HasPrice => !string.IsNullOrWhiteSpace(Price);
+
+        [JsonIgnore]
+        public bool HasReleaseDate => ReleaseDate.HasValue;
+
+        [JsonIgnore]
+        public bool HasAgeRating => !IsUnavailableText(AgeRating, "Not Rated");
+
+        [JsonIgnore]
+        public bool HasSteamReviews => HasSteamReview;
+
+        [JsonIgnore]
+        public bool HasMainStory => HasCompletionTime(TimeToCompleteMainStory);
+
+        [JsonIgnore]
+        public bool HasCompletionist => HasCompletionTime(TimeToCompleteCompletionist);
 
         public string DisplayAgeRating => IsUnavailableText(AgeRating, "Not Rated")
             ? NotAvailableText
@@ -833,6 +867,7 @@ namespace Codec.Models
             OnPropertyChanged(nameof(DisplaySteamReviewSummary));
             OnPropertyChanged(nameof(DisplaySteamReviewCount));
             OnPropertyChanged(nameof(SteamReviewOpacity));
+            OnPropertyChanged(nameof(HasSteamReviews));
         }
 
         partial void OnSteamReviewTotalChanged(int? value)
@@ -850,12 +885,14 @@ namespace Codec.Models
         {
             OnPropertyChanged(nameof(DisplayMainStory));
             OnPropertyChanged(nameof(MainStoryOpacity));
+            OnPropertyChanged(nameof(HasMainStory));
         }
 
         partial void OnTimeToCompleteCompletionistChanged(int? value)
         {
             OnPropertyChanged(nameof(DisplayCompletionist));
             OnPropertyChanged(nameof(CompletionistOpacity));
+            OnPropertyChanged(nameof(HasCompletionist));
         }
 
         private bool HasSteamReview =>

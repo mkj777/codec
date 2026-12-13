@@ -27,6 +27,7 @@ namespace Codec.Services.Importing
         private readonly DisplayedAssetService _displayedAssets;
         private readonly ScanResourceLimiter? _resourceLimiter;
         private readonly GameIconService? _icons;
+        private readonly MetadataLadder _ladder;
 
         public GameImportPipeline(
             GameNameService gameName,
@@ -48,6 +49,12 @@ namespace Codec.Services.Importing
             _displayedAssets = displayedAssets;
             _resourceLimiter = resourceLimiter;
             _icons = icons;
+            _ladder = new MetadataLadder(
+                _steamDetails.PopulateFromSteamAsync,
+                _hltb.PopulateAsync,
+                _igdb.FindIgdbIdBySteamIdAsync,
+                _igdb.PopulateFromIgdbAsync,
+                _rawgDetails.PopulateAsync);
         }
 
         public async Task<GameImportResult> ImportAsync(GameImportRequest request, IReadOnlyCollection<Game> librarySnapshot, CancellationToken cancellationToken = default)
@@ -369,44 +376,7 @@ namespace Codec.Services.Importing
                     ? CalculateFolderSizeAsync(folderLocation, cancellationToken)
                     : null;
 
-                int? steamMetadataId = game.EffectiveSteamMetadataAppId;
-                if (steamMetadataId.HasValue)
-                {
-                    // Steam first (assets, release date), then HLTB (preferred TTB source), then IGDB (fills gaps).
-                    // These providers take no token yet, so cancellation is checked between them.
-                    cancellationToken.ThrowIfCancellationRequested();
-                    await _steamDetails.PopulateFromSteamAsync(game).ConfigureAwait(false);
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var hltbTask = _hltb.PopulateAsync(game);
-                    var igdbIdTask = game.IgdbId.HasValue
-                        ? Task.FromResult<int?>(game.IgdbId.Value)
-                        : _igdb.FindIgdbIdBySteamIdAsync(steamMetadataId.Value);
-                    await Task.WhenAll(hltbTask, igdbIdTask).ConfigureAwait(false);
-
-                    game.IgdbId = igdbIdTask.Result;
-                    cancellationToken.ThrowIfCancellationRequested();
-
-                    if (game.IgdbId.HasValue)
-                    {
-                        await _igdb.PopulateFromIgdbAsync(game).ConfigureAwait(false);
-                    }
-                }
-                else
-                {
-                    // Non-Steam: HLTB first, then IGDB. RAWG is only a metadata fallback.
-                    cancellationToken.ThrowIfCancellationRequested();
-                    await _hltb.PopulateAsync(game).ConfigureAwait(false);
-                    cancellationToken.ThrowIfCancellationRequested();
-
-                    if (game.IgdbId.HasValue)
-                    {
-                        await _igdb.PopulateFromIgdbAsync(game).ConfigureAwait(false);
-                    }
-                    else if (game.RawgID.HasValue)
-                    {
-                        await _rawgDetails.PopulateAsync(game).ConfigureAwait(false);
-                    }
-                }
+                await _ladder.PopulateAsync(game, cancellationToken).ConfigureAwait(false);
 
                 if (folderSizeTask != null)
                 {

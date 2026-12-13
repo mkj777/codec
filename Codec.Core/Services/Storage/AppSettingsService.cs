@@ -16,6 +16,9 @@ namespace Codec.Services.Storage
         public string? EpicLauncherPath { get; set; }
         public int SelectedSortIndex { get; set; }
         public bool IsSidebarCollapsed { get; set; }
+
+        // The design's name ("Codec" or "Classic"); null or anything unknown means Codec.
+        public string? Theme { get; set; }
         public string? SteamAccountName { get; set; }
         public DateTime? LastSteamSyncUtc { get; set; }
         public ulong? SteamId64 { get; set; }

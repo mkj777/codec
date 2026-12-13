@@ -35,11 +35,13 @@ public sealed partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
+            // Settings are read synchronously here because two things must be settled before the
+            // first frame: the design, so a saved one never flashes the default, and the window's
+            // placement, or it opens at the default size and visibly jumps.
+            var settings = Services.AppSettings.Load();
+            CodecThemes.Apply(settings.Theme);
             var window = new MainWindow();
-
-            // Placement has to be applied before the window is shown, or it opens at the
-            // default size and visibly jumps. That is why AppSettingsService has a sync load.
-            WindowChrome.RestorePlacement(window, Services.AppSettings.Load());
+            WindowChrome.RestorePlacement(window, settings);
 
             var dispatcher = new AvaloniaUiDispatcher();
             var filePicker = new AvaloniaFilePickerService(() => window);

@@ -203,7 +203,6 @@ namespace Codec.ViewModels
                 .ToList();
         }
 
-        [RelayCommand]
         private async Task SetLaunchScriptAsync(string launchScriptPath)
         {
             if (SelectedGame == null)
@@ -231,7 +230,6 @@ namespace Codec.ViewModels
                 await SetLaunchScriptAsync(selectedPath);
         }
 
-        [RelayCommand]
         private async Task SetExecutableAsync(string executablePath)
         {
             if (SelectedGame == null)
@@ -339,7 +337,7 @@ namespace Codec.ViewModels
 
                 if (SelectedGame.CanInstall)
                 {
-                    Process.Start(new ProcessStartInfo
+                    _processLauncher.Start(new ProcessStartInfo
                     {
                         FileName = LauncherUris.SteamInstall(SelectedGame.SteamID!.Value),
                         UseShellExecute = true
@@ -356,11 +354,11 @@ namespace Codec.ViewModels
                 }
                 else if (isSteamGame)
                 {
-                    bool steamRunning = Process.GetProcessesByName("steam").Length > 0;
-                    if (!steamRunning)
+                    bool steamRunning = _processLauncher.IsRunning("steam");
+                    if (LaunchSteamSilent && !steamRunning)
                         TryLaunchSteamSilent();
 
-                    Process.Start(new ProcessStartInfo
+                    _processLauncher.Start(new ProcessStartInfo
                     {
                         FileName = $"steam://rungameid/{SelectedGame.SteamID!.Value}",
                         UseShellExecute = true
@@ -369,7 +367,7 @@ namespace Codec.ViewModels
                 }
                 else if (isEpicGame)
                 {
-                    Process.Start(new ProcessStartInfo
+                    _processLauncher.Start(new ProcessStartInfo
                     {
                         FileName = LauncherUris.EpicLaunch(SelectedGame.EpicAppId!),
                         UseShellExecute = true
@@ -401,6 +399,7 @@ namespace Codec.ViewModels
             if (!isInstallRequest && SelectedGame != null)
             {
                 SelectedGame.LastPlayedUtc = DateTime.UtcNow;
+                _recentGames = null; // the next visit to Recent counts this launch
                 await _services.LibraryStorage.SaveAsync(Games.ToList());
             }
 
@@ -434,12 +433,12 @@ namespace Codec.ViewModels
             }
         }
 
-        private static bool TryLaunchFile(string? filePath)
+        private bool TryLaunchFile(string? filePath)
         {
             if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
                 return false;
 
-            Process.Start(new ProcessStartInfo
+            _processLauncher.Start(new ProcessStartInfo
             {
                 FileName = filePath,
                 UseShellExecute = true,
@@ -470,12 +469,12 @@ namespace Codec.ViewModels
                 }
                 else
                 {
-                    Debug.WriteLine($"Cannot open folder for {SelectedGame.Name}: folder not found at {folderPath}");
+                    ShowActionResult("Folder not found", SelectedGame.Name, failed: true);
                 }
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Failed to open folder for {SelectedGame.Name}: {ex.Message}");
+                ShowActionResult("Could not open the folder", ex.Message, failed: true);
             }
         }
 

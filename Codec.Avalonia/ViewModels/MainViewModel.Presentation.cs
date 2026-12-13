@@ -22,41 +22,29 @@ public partial class MainViewModel
     // -----------------------------------------------------------------------------
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsAllTabActive))]
-    [NotifyPropertyChangedFor(nameof(IsInstalledTabActive))]
-    [NotifyPropertyChangedFor(nameof(IsRecentTabActive))]
     private int _libraryTab = 1; // Installed, every launch; the tab is not remembered.
-
-    public bool IsAllTabActive => LibraryTab == 0;
-    public bool IsInstalledTabActive => LibraryTab == 1;
-    public bool IsRecentTabActive => LibraryTab == 2;
-
-    [RelayCommand]
-    private void SelectLibraryTab(string? index)
-    {
-        if (int.TryParse(index, out int tab))
-            LibraryTab = tab;
-    }
 
     partial void OnLibraryTabChanged(int value)
     {
         _recentGames = null;
         RefreshSidebarFilteredGames();
         RefreshDisplayedGames();
+        OnPropertyChanged(nameof(IsEmptyViewVisible));
+        OnPropertyChanged(nameof(EmptyViewText));
     }
 
     private HashSet<Game>? _recentGames;
 
     /// <summary>
-    /// Recent is the twelve most recently played games. LastPlayedUtc is only
-    /// populated for Steam-owned titles, so anything else falls back to the date
-    /// it was added.
+    /// Recent is the twelve most recently played games, and only games that have been played:
+    /// LastPlayedUtc is set by a launch from Codec and by Steam's own play history. A game with
+    /// neither is not recent, however new it is to the library, so a fresh scan shows none.
     /// </summary>
     private bool IsRecentGame(Game game)
     {
         _recentGames ??= Games
-            .Where(IsReadyForLibrary)
-            .OrderByDescending(candidate => candidate.LastPlayedUtc ?? candidate.DateAdded)
+            .Where(candidate => IsReadyForLibrary(candidate) && candidate.LastPlayedUtc.HasValue)
+            .OrderByDescending(candidate => candidate.LastPlayedUtc)
             .Take(RecentGameCount)
             .ToHashSet();
 
@@ -109,6 +97,19 @@ public partial class MainViewModel
     /// </summary>
     public string LibrarySummaryText => $"{LibraryGameCount} {LibraryGameLabel}, {LibraryTotalSizeText}";
 
+    /// <summary>
+    /// The Installed or Recent view with nothing in it, while the library itself has games.
+    /// A search that finds nothing does not count.
+    /// </summary>
+    public bool IsEmptyViewVisible =>
+        LibraryTab is 1 or 2 && !IsEmptyLibrary && !IsInitialLoading &&
+        DisplayedGames.Count == 0 && string.IsNullOrEmpty(_appliedSearchText) &&
+        string.IsNullOrEmpty(SelectedImportFilter);
+
+    public string EmptyViewText => LibraryTab == 1
+        ? "None installed! Wow, do you even need me?"
+        : "No recents.";
+
     public bool IsSidebarEmpty => SidebarFilteredGames.Count == 0;
 
     public string SidebarEmptyMessage => HasGames ? "Nothing found" : "No games yet";
@@ -118,19 +119,6 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(IsSidebarEmpty));
         OnPropertyChanged(nameof(SidebarEmptyMessage));
     }
-
-    // -----------------------------------------------------------------------------
-    // Details disclosure
-    // -----------------------------------------------------------------------------
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DetailMoreLabel))]
-    private bool _isDetailMoreOpen;
-
-    public string DetailMoreLabel => IsDetailMoreOpen ? "Less" : "More";
-
-    [RelayCommand]
-    private void ToggleDetailMore() => IsDetailMoreOpen = !IsDetailMoreOpen;
 
     // -----------------------------------------------------------------------------
     // First-run scan, shown as the closing step of onboarding
