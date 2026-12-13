@@ -16,3 +16,16 @@ One line per decision: `YYYY-MM-DD: decision — short reason`. Oldest first.
 2026-12-04: Library tabs are All, Installed and Recent, with a one-line count — no "not installed only" view, no two-line installed and storage summary.
 2026-12-04: No full-screen scan overlay, first-run progress lives in onboarding and later scans in a notice — progress is shown without blocking the library.
 2026-12-04: Drop the superpowers spec and plan workflow — the retired specs were folded into the design doc.
+2026-12-05: Designs are colour-only token files (Codec, Classic) switched live from a Settings dropdown — Classic brings back the neutral grey of the first mockup without touching layout.
+2026-12-05: The favourite ribbon is gone from library covers — covers stay clean; the rail still marks favourites with a star.
+2026-12-05: Developer builds close the window outright, with no tray and no close-behaviour question.
+2026-12-05: View, sort and source moved from the library into one filter popup beside the rail search, and the count moved to the foot of the shelf — the shelf is only covers.
+2026-12-06: Settings carries version and a GitHub icon on one foot line (the footer link is gone), is taller, and its close button is centred on the title; onboarding shows the window buttons.
+2026-12-06: Recent shows only games that have a last-played time, no longer falling back to the date added, and says "No recents." when empty.
+2026-12-12: The PRD (docs/prd.md) records the current feature set as user stories with a status each, and is the checklist for finishing the Avalonia migration — the consolidation of 2026-12-05 had left the product requirements without a home.
+2026-12-12: Favouriting is right-click only, through Codec's own context menu on covers and rail rows — the shelf stays clean without the ribbon, and the menu has room for more actions later.
+2026-12-12: An empty Installed view says "None installed! Wow, do you even need me?" — the same empty look as Recent, with Codec's voice.
+2026-12-12: The startup and rail-hover stutter is put down to the Visual Studio debugger and set aside.
+2026-12-12: The README follows the structure in CLAUDE.md: one sentence, screenshot, features, installation, development, build, thanks.
+2026-12-12: Every PRD story has tests tagged `Story` with its id (`dotnet test --filter Story=US-014`), written before the migration is finished; a failing test marks a story the code does not meet yet, and runtime-only criteria are `Explicit` tests.
+2026-12-12: Performance stories are measured by `--perf-log` runs of the published ReadyToRun build in explicit local tests, not in CI; the logic seams are `IProcessLauncher` and `MetadataLadder`.
