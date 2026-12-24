@@ -11,7 +11,7 @@ mod tray;
 mod video;
 
 pub use app::{Closing, Config, Interface, Messenger, Place, Shell};
-pub use frame::{is_running, reach_running, wait_for, window};
+pub use frame::{claim, wait_for, window};
 pub use render::prepare;
 pub use report::{report, report_to};
 pub use tray::wait_in_tray;

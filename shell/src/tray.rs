@@ -1,6 +1,6 @@
 //! The icon in the notification area, and an app that is nothing but this icon until somebody needs it.
 
-use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
 use windows::Win32::UI::Shell::{
@@ -9,7 +9,7 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, w};
 
-use crate::frame::{INSTANCE, WM_SHOW_AGAIN};
+use crate::frame::{WM_SHOW_AGAIN, mark};
 
 /// Sent by the icon to its window.
 pub const WM_TRAY: u32 = WM_APP + 0x51;
@@ -98,7 +98,7 @@ pub fn wait_in_tray(title: &str, instance: u32) -> bool {
             CreateWindowExW(WS_EX_TOOLWINDOW, class.lpszClassName, &title, WS_POPUP, 0, 0, 0, 0, None, None, Some(module.into()), None);
         let Ok(hwnd) = window else { return true };
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, new_taskbar() as isize);
-        let _ = SetPropW(hwnd, INSTANCE, Some(HANDLE(instance as usize as _)));
+        mark(hwnd, instance);
         add(hwnd);
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {

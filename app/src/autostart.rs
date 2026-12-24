@@ -12,6 +12,7 @@ const VERDICTS: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Explo
 
 /// The entry that lets Windows start Codec without a window. The registry alone knows whether it is on, since it can
 /// be switched off outside of Codec as well.
+#[derive(Clone)]
 pub struct Autostart {
     name: HSTRING,
     command: HSTRING,

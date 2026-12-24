@@ -1,9 +1,12 @@
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::sync::atomic::{AtomicIsize, Ordering};
+use std::time::Duration;
 
 use blitz_dom::{BaseDocument, LocalName};
-use windows::Win32::Foundation::{COLORREF, CloseHandle, HANDLE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{
+    COLORREF, CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM,
+};
 use windows::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{
     CreateSolidBrush, DeleteObject, FillRect, HDC, MONITOR_DEFAULTTONULL, MonitorFromPoint, ScreenToClient,
@@ -12,16 +15,16 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
 use windows::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent};
-use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject};
+use windows::Win32::System::Threading::{CreateMutexW, OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{BOOL, PCWSTR, w};
+use windows::core::{BOOL, HSTRING, PCWSTR, w};
 
 use crate::app::{Config, Messenger, Place, Wish};
 use crate::tray::{self, Choice, WM_TRAY};
 
 pub const WM_SHOW_AGAIN: u32 = WM_APP + 0x52;
-pub const INSTANCE: PCWSTR = w!("Codec.Instance");
+const INSTANCE: PCWSTR = w!("Codec.Instance");
 
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
 
@@ -33,6 +36,17 @@ pub fn window() -> isize {
 /// Asks like the system does, so the app may stay open instead.
 pub fn ask_to_close() {
     let _ = unsafe { PostMessageW(Some(HWND(window() as _)), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+}
+
+/// Marks the window that stands for an instance. Programs with fewer rights may reach it too, for when Codec runs as
+/// administrator.
+pub fn mark(hwnd: HWND, instance: u32) {
+    unsafe {
+        let _ = SetPropW(hwnd, INSTANCE, Some(HANDLE(instance as usize as _)));
+        for message in [WM_SHOW_AGAIN, tray::new_taskbar()] {
+            let _ = ChangeWindowMessageFilterEx(hwnd, message, MSGFLT_ALLOW, None);
+        }
+    }
 }
 
 /// The window of an instance that already runs, or the one behind its icon.
@@ -49,16 +63,32 @@ fn running(instance: u32) -> Option<HWND> {
     (!search.1.is_invalid()).then_some(search.1)
 }
 
-pub fn is_running(instance: u32) -> bool {
-    running(instance).is_some()
-}
-
-/// Brings an instance that already runs to the front. False when there is none.
-pub fn reach_running(instance: u32) -> bool {
-    running(instance).is_some_and(|window| unsafe {
-        let _ = AllowSetForegroundWindow(ASFW_ANY);
-        PostMessageW(Some(window), WM_SHOW_AGAIN, WPARAM(0), LPARAM(0)).is_ok()
-    })
+/// Makes this program the only one of its instance until it ends. False when another one runs, which then comes to
+/// the front if `show` is set.
+pub fn claim(instance: u32, show: bool) -> bool {
+    let name = HSTRING::from(format!("Codec.{instance:08x}"));
+    // One that is starting has no window yet, and one that is ending has none any more.
+    for _ in 0..200 {
+        unsafe {
+            // One that runs as administrator does not even let others open its mutex.
+            if let Ok(mutex) = CreateMutexW(None, false, &name) {
+                if GetLastError() != ERROR_ALREADY_EXISTS {
+                    return true;
+                }
+                let _ = CloseHandle(mutex);
+            }
+            if !show {
+                return false;
+            }
+            if let Some(window) = running(instance) {
+                let _ = AllowSetForegroundWindow(ASFW_ANY);
+                let _ = PostMessageW(Some(window), WM_SHOW_AGAIN, WPARAM(0), LPARAM(0));
+                return false;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    false
 }
 
 /// Waits a few seconds for another process to end.
@@ -128,7 +158,7 @@ impl Frame {
                 }
             }
             WINDOW.store(hwnd.0 as isize, Ordering::Relaxed);
-            let _ = SetPropW(hwnd, INSTANCE, Some(HANDLE(config.instance as usize as _)));
+            mark(hwnd, config.instance);
             let move_only = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
             if let Some(place) = config.place {
                 let grip = POINT { x: place.x + 60, y: place.y + 20 };
@@ -184,6 +214,12 @@ impl Frame {
         if self.in_tray.replace(false) {
             tray::remove(self.hwnd);
         }
+    }
+
+    /// Makes way for the next start, which would otherwise reach a window that is about to go.
+    pub fn retire(&self) {
+        self.leave_tray();
+        let _ = unsafe { RemovePropW(self.hwnd, INSTANCE) };
     }
 
     pub fn show(&self, page: Weak<RefCell<BaseDocument>>) {

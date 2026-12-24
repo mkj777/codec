@@ -27,10 +27,10 @@ use crate::library::{Fields, Library};
 use crate::settings::Settings;
 
 const DATA_FOLDER: &str = "Codec Game Library";
-/// Everything Codec keeps in its data folder. A reset deletes exactly this.
+/// Everything Codec keeps in its data folder. A reset deletes exactly this, in this order.
 const DATA_FOLDERS: [&str; 4] = ["Assets", "Cache", "Logs", "Pictures"];
 const LOG: &str = "crash.log";
-const DATA_FILES: [&str; 5] = ["library.json", "settings.json", "scan-cache.json", "steam-token.dat", LOG];
+const DATA_FILES: [&str; 5] = [LOG, "scan-cache.json", "steam-token.dat", "settings.json", "library.json"];
 
 struct Arguments {
     data: PathBuf,
@@ -119,7 +119,7 @@ impl App {
             "play" => {
                 let settings = self.data.settings.lock().unwrap();
                 let quiet = settings.text("SteamClientPath").filter(|_| settings.is("LaunchSteamSilent"));
-                Some(launch::play(&game(value.as_str()?)?, quiet))
+                Some(launch::play(game(value.as_str()?).as_ref(), quiet))
             }
             "open" => Some(launch::open(value.as_str()?).into()),
             "folder" => {
@@ -147,7 +147,7 @@ impl App {
         let (messenger, owner) = (self.messenger.clone(), shell::window());
         std::thread::spawn(move || {
             let (title, kind, pattern) = match what.as_str() {
-                "script" => ("Choose a launch script", "Scripts and shortcuts", "*.bat;*.cmd;*.ps1;*.lnk;*.url;*.exe"),
+                "script" => ("Choose a launch script", "Scripts and shortcuts", "*.bat;*.cmd;*.lnk;*.url;*.exe"),
                 _ => ("Choose a game", "Programs", "*.exe"),
             };
             let path = launch::pick(owner, title, kind, pattern, folder.as_deref());
@@ -157,17 +157,27 @@ impl App {
     }
 
     fn reset(&self) {
-        self.core.stop();
-        self.autostart.set(false);
-        let (data, messenger) = (self.data.clone(), self.messenger.clone());
+        let (data, core) = (self.data.clone(), self.core.clone());
+        let (autostart, messenger) = (self.autostart.clone(), self.messenger.clone());
         std::thread::spawn(move || {
-            erase(&data.folder);
-            let program = std::env::current_exe().unwrap_or_default();
-            let id = std::process::id().to_string();
-            let next = std::process::Command::new(program).arg("--data-dir").arg(&data.folder).args(["--after", &id]).spawn();
+            core.end();
+            // Otherwise a change from a moment ago would be saved into the empty folder.
+            data.save();
+            let next = stored(&data.folder).iter().try_for_each(|path| delete(path)).and_then(|()| {
+                let id = std::process::id().to_string();
+                let mut program = std::process::Command::new(std::env::current_exe()?);
+                program.arg("--data-dir").arg(&data.folder).args(["--after", &id]).spawn()
+            });
             match next {
-                Ok(_) => std::process::exit(0),
-                Err(error) => messenger.send(json!({ "on": "reset-failed", "error": error.to_string() }).to_string()),
+                Ok(_) => {
+                    autostart.set(false);
+                    std::process::exit(0);
+                }
+                Err(error) => {
+                    shell::report("reset", error);
+                    core.resume();
+                    messenger.send(json!({ "on": "reset-failed" }).to_string());
+                }
             }
         });
     }
@@ -190,16 +200,18 @@ fn place(settings: &Settings) -> Option<Place> {
     })
 }
 
-/// Deletes what Codec keeps in its data folder, and nothing else that may lie there.
-fn erase(folder: &Path) {
-    for name in DATA_FOLDERS {
-        let _ = std::fs::remove_dir_all(folder.join(name));
-    }
-    for file in std::fs::read_dir(folder).into_iter().flatten().flatten() {
-        if DATA_FILES.iter().any(|name| file.file_name().to_string_lossy().starts_with(name)) {
-            let _ = std::fs::remove_file(file.path());
-        }
-    }
+/// What Codec keeps in its data folder, and nothing else that may lie there. The library comes last, so Codec can go
+/// on with it when something before it cannot be deleted.
+fn stored(folder: &Path) -> Vec<PathBuf> {
+    let files: Vec<_> = std::fs::read_dir(folder).into_iter().flatten().flatten().collect();
+    let named = |name| files.iter().filter(move |file| file.file_name().to_string_lossy().starts_with(name));
+    let folders = DATA_FOLDERS.iter().map(|name| folder.join(name));
+    folders.chain(DATA_FILES.into_iter().flat_map(named).map(|file| file.path())).collect()
+}
+
+fn delete(path: &Path) -> std::io::Result<()> {
+    let delete = || if path.is_dir() { std::fs::remove_dir_all(path) } else { std::fs::remove_file(path) };
+    file::retry(|| file::found(delete())).map(|_| ())
 }
 
 /// Does without a window what a start does: once the computer is calm it looks for new games and keeps the library
@@ -220,7 +232,7 @@ fn wait_in_background(folder: &Path, instance: u32) -> bool {
             let scan = settings.is("ScanOnStartup");
             let data = Data::new(folder, library, settings);
             let done = move |message: String| {
-                if message == r#"{"on":"idle"}"# {
+                if message == core::IDLE {
                     let _ = stop.send(());
                 }
             };
@@ -244,7 +256,9 @@ fn main() {
     if let Some(step) = std::env::args().find(|argument| argument.starts_with("--veloapp-")) {
         if step == "--veloapp-uninstall" {
             arguments.autostart(0).set(false);
-            erase(&arguments.data);
+            for path in stored(&arguments.data) {
+                let _ = delete(&path);
+            }
         }
         return;
     }
@@ -254,11 +268,10 @@ fn main() {
     let mut hasher = DefaultHasher::new();
     arguments.data.to_string_lossy().to_lowercase().hash(&mut hasher);
     let instance = hasher.finish() as u32 | 1;
-    if arguments.background {
-        if shell::is_running(instance) || !wait_in_background(&arguments.data, instance) {
-            return;
-        }
-    } else if shell::reach_running(instance) {
+    if !shell::claim(instance, !arguments.background) {
+        return;
+    }
+    if arguments.background && !wait_in_background(&arguments.data, instance) {
         return;
     }
     shell::prepare();

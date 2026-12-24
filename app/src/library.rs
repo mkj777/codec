@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde_json::value::RawValue;
 use serde_json::{Map, Value};
 
-use crate::file::{Outcome, SafeFile, text};
+use crate::file::{Outcome, SafeFile, Stamp, stamp, text};
 
 pub type Fields = Map<String, Value>;
 
@@ -26,6 +26,8 @@ struct Entry {
 /// The player's games. They stay on disk; in memory is only where each one lies and what is not saved yet.
 pub struct Library {
     file: SafeFile,
+    /// The state of the file that the places belong to.
+    stamp: Stamp,
     entries: Vec<Entry>,
     changes: HashMap<String, Fields>,
     added: Vec<String>,
@@ -38,36 +40,62 @@ struct Identity {
     id: String,
 }
 
+/// Every game in the content of the file, with the place it lies in.
+fn places(content: &[u8]) -> serde_json::Result<Vec<(Entry, &str)>> {
+    let start = content.len() - text(content).len();
+    let base = text(content).as_ptr() as usize;
+    let games: Vec<&RawValue> = serde_json::from_slice(text(content))?;
+    let place = |game: &RawValue| start + game.get().as_ptr() as usize - base;
+    Ok(games
+        .into_iter()
+        .filter_map(|game| {
+            let Identity { id } = serde_json::from_str(game.get()).ok()?;
+            Some((Entry { id, place: place(game)..place(game) + game.get().len() }, game.get()))
+        })
+        .collect())
+}
+
 impl Library {
     /// Opens the library and returns the listed fields of its games as a JSON array.
     pub fn open(path: &Path) -> (Self, Outcome, String) {
         let mut file = SafeFile::new(path.to_owned());
+        let mut stamp = stamp(path);
         let (outcome, content) = file.load(|content| serde_json::from_slice::<Vec<&RawValue>>(content).is_ok());
         let content = content.unwrap_or_default();
         if outcome == Outcome::Recovered {
-            let _ = file.save(&content);
+            stamp = file.save(&content).unwrap_or_default();
         }
-        let start = content.len() - text(&content).len();
-        let games: Vec<&RawValue> = serde_json::from_slice(text(&content)).unwrap_or_default();
-        let base = text(&content).as_ptr() as usize;
-        let mut entries = Vec::with_capacity(games.len());
+        let mut entries = Vec::new();
         let mut listed = String::from("[");
-        for game in games {
-            let source = game.get();
-            let Ok(Identity { id }) = serde_json::from_str(source) else { continue };
-            let place = start + source.as_ptr() as usize - base;
-            entries.push(Entry { id, place: place..place + source.len() });
+        for (entry, source) in places(&content).unwrap_or_default() {
+            entries.push(entry);
             if listed.len() > 1 {
                 listed.push(',');
             }
             append_listed(&mut listed, source);
         }
         listed.push(']');
-        let library = Self { file, entries, changes: HashMap::new(), added: Vec::new(), gone: HashSet::new() };
+        let library = Self { file, stamp, entries, changes: HashMap::new(), added: Vec::new(), gone: HashSet::new() };
         (library, outcome, listed)
     }
 
-    pub fn game(&self, id: &str) -> Option<Fields> {
+    /// Looks for the games again when another program has written the file since.
+    fn follow(&mut self) -> std::io::Result<()> {
+        let now = stamp(&self.file.path);
+        if now == self.stamp {
+            return Ok(());
+        }
+        let content = std::fs::read(&self.file.path)?;
+        self.entries = places(&content)?.into_iter().map(|(entry, _)| entry).collect();
+        self.stamp = now;
+        let there: HashSet<&str> = self.entries.iter().map(|entry| entry.id.as_str()).collect();
+        self.added.retain(|id| !there.contains(id.as_str()));
+        self.changes.retain(|id, _| there.contains(id.as_str()) || self.added.contains(id));
+        Ok(())
+    }
+
+    pub fn game(&mut self, id: &str) -> Option<Fields> {
+        self.follow().ok()?;
         let mut game = Fields::new();
         if let Some(entry) = self.entries.iter().find(|e| e.id == id) {
             let mut file = File::open(&self.file.path).ok()?;
@@ -80,9 +108,14 @@ impl Library {
         (!game.is_empty() && !self.gone.contains(id)).then_some(game)
     }
 
+    /// Changes a game that is there. Only a whole record, which names its `Id`, adds one.
     pub fn change(&mut self, id: &str, set: &Fields) {
+        let is_known = self.added.iter().any(|a| a == id) || self.entries.iter().any(|e| e.id == id);
+        if (!is_known || self.gone.contains(id)) && !set.contains_key("Id") {
+            return;
+        }
         self.gone.remove(id);
-        if !self.added.iter().any(|a| a == id) && !self.entries.iter().any(|e| e.id == id) {
+        if !is_known {
             self.added.push(id.to_owned());
         }
         self.changes.entry(id.to_owned()).or_default().extend(set.clone());
@@ -98,6 +131,7 @@ impl Library {
         if self.changes.is_empty() && self.gone.is_empty() {
             return Ok(());
         }
+        self.follow()?;
         let old = if self.entries.is_empty() { Vec::new() } else { std::fs::read(&self.file.path)? };
         let mut new = Vec::with_capacity(old.len() + 64 * 1024);
         let mut entries = Vec::with_capacity(self.entries.len() + self.added.len());
@@ -120,7 +154,7 @@ impl Library {
             entries.push(Entry { id: id.clone(), place: start..new.len() });
         }
         new.extend(if entries.is_empty() { &b"[]"[..] } else { &b"\n]"[..] });
-        self.file.save(&new)?;
+        self.stamp = self.file.save(&new)?;
         self.entries = entries;
         self.changes = HashMap::new();
         self.added = Vec::new();
@@ -184,7 +218,7 @@ mod tests {
         library.change("c", &fields(json!({ "Name": "Später" })));
         library.save().unwrap();
 
-        let (library, outcome, listed) = Library::open(&path);
+        let (mut library, outcome, listed) = Library::open(&path);
         assert_eq!(outcome, Outcome::Loaded);
         assert_eq!(library.game("a").unwrap()["Future"], json!([1, 2]));
         assert_eq!(library.game("c").unwrap()["Name"], "Später");
@@ -202,7 +236,7 @@ mod tests {
             library.save().unwrap();
         }
         std::fs::write(&path, "[{\"Id\":\"a\"").unwrap();
-        let (library, outcome, _) = Library::open(&path);
+        let (mut library, outcome, _) = Library::open(&path);
         assert_eq!(outcome, Outcome::Recovered);
         assert_eq!(library.game("a").unwrap()["Name"], "Eins");
         assert!(std::fs::read_dir(&folder).unwrap().flatten().any(|f| f.file_name().to_string_lossy().contains(".corrupt-")));
@@ -210,5 +244,47 @@ mod tests {
         std::fs::write(&path, "nichts").unwrap();
         std::fs::write(folder.join("library.json.bak"), "nichts").unwrap();
         assert_eq!(Library::open(&path).1, Outcome::Unreadable);
+    }
+
+    #[test]
+    fn two_programs_can_write_the_same_library() {
+        let path = folder("shared").join("library.json");
+        let (mut first, ..) = Library::open(&path);
+        for (id, name) in [("a", "Portal"), ("b", "Haste")] {
+            first.change(id, &fields(json!({ "Id": id, "Name": name })));
+        }
+        first.save().unwrap();
+        let (mut second, ..) = Library::open(&path);
+        second.change("a", &fields(json!({ "Name": "Portal with a much longer name" })));
+        second.change("c", &fields(json!({ "Id": "c", "Name": "Balatro" })));
+        second.save().unwrap();
+
+        assert_eq!(first.game("b").unwrap()["Name"], "Haste");
+        first.change("b", &fields(json!({ "IsFavorite": true })));
+        first.save().unwrap();
+
+        let (_, outcome, listed) = Library::open(&path);
+        assert_eq!(outcome, Outcome::Loaded);
+        assert_eq!(
+            listed,
+            r#"[{"Id":"a","Name":"Portal with a much longer name"},{"Id":"b","Name":"Haste","IsFavorite":true},{"Id":"c","Name":"Balatro"}]"#
+        );
+    }
+
+    #[test]
+    fn a_game_that_is_gone_does_not_come_back_with_a_late_change() {
+        let path = folder("gone").join("library.json");
+        let (mut library, ..) = Library::open(&path);
+        library.change("a", &fields(json!({ "Id": "a", "Name": "Portal" })));
+        library.save().unwrap();
+        library.remove("a");
+        library.change("a", &fields(json!({ "LastPlayedUtc": "2026-12-24T18:00:00Z" })));
+        library.change("never there", &fields(json!({ "IsFavorite": true })));
+        library.save().unwrap();
+        assert_eq!(Library::open(&path).2, "[]");
+
+        library.change("a", &fields(json!({ "Id": "a", "Name": "Portal" })));
+        library.save().unwrap();
+        assert_eq!(Library::open(&path).2, r#"[{"Id":"a","Name":"Portal"}]"#);
     }
 }

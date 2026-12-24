@@ -112,9 +112,12 @@ fn is_steam_running() -> bool {
 }
 
 /// Starts or installs a game and says what the player should be told.
-pub fn play(game: &Fields, quiet_steam: Option<&str>) -> Value {
-    let name = game.get("Name").and_then(Value::as_str).unwrap_or_default();
+pub fn play(game: Option<&Fields>, quiet_steam: Option<&str>) -> Value {
     let failed = |title: String, detail: String| json!({ "state": "failed", "title": title, "detail": detail });
+    let Some(game) = game else {
+        return failed("Couldn't start that game".into(), "Codec could not read it from your library. Try again in a moment.".into());
+    };
+    let name = game.get("Name").and_then(Value::as_str).unwrap_or_default();
     match target(game) {
         Target::Address { address, install, steam } => {
             if steam && !install && let Some(client) = quiet_steam.filter(|_| !is_steam_running()) {
