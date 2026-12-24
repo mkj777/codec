@@ -17,7 +17,7 @@ namespace Codec.Services.Storage
         public int SelectedSortIndex { get; set; }
         public bool IsSidebarCollapsed { get; set; }
 
-        // The design's name ("Codec" or "Classic"); null or anything unknown means Codec.
+        // The design's name ("Classic" or "Codec"); null or anything unknown means the default.
         public string? Theme { get; set; }
         public string? SteamAccountName { get; set; }
         public DateTime? LastSteamSyncUtc { get; set; }

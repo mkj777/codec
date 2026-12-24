@@ -77,7 +77,7 @@ function Card({ notice }: { notice: Shown }) {
   const Icon = icons[notice.kind];
   const tone = notice.kind === "error" ? "text-danger" : notice.kind === "warning" ? "text-star" : "text-muted";
   return (
-    <div class={`reveal rise ${here && !notice.leaving ? "shown" : ""} relative overflow-hidden rounded-medium border border-line bg-raised shadow-[0_18px_44px_#00000080]`}>
+    <div class={`reveal rise ${here && !notice.leaving ? "shown" : ""} popup menu relative overflow-hidden rounded-medium`}>
       <div class="flex gap-3 px-4 py-3">
         <Icon size={16} strokeWidth={1.75} class={`mt-[2px] flex-none ${tone} ${notice.kind === "working" ? "spin" : ""}`} />
         <div class="min-w-0 flex-1">

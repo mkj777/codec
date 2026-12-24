@@ -207,7 +207,7 @@ fn main() {
     let (library, outcome, games) = Library::open(&arguments.data.join("library.json"));
     let settings = Settings::open(&arguments.data.join("settings.json"));
     let place = place(&settings);
-    let background = if settings.text("Theme") == Some("Classic") { [0x20, 0x20, 0x20] } else { [0x1c, 0x1a, 0x17] };
+    let background = if settings.text("Theme") == Some("Codec") { [0x1c, 0x1a, 0x17] } else { [0x20, 0x20, 0x20] };
     let token = arguments.data.join("steam-token.dat");
     let games: Value = serde_json::from_str(&games).unwrap_or_default();
     let first = json!({

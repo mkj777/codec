@@ -79,7 +79,7 @@ export function Tip() {
   if (!tip) return null;
   return (
     <div class="tip pointer-events-none absolute top-0 left-0" style={{ transform: `translate(${Math.round(tip.x)}px, ${Math.round(tip.y)}px)` }}>
-      <div class="-translate-x-1/2 rounded-small border border-line bg-raised px-2 py-[3px] text-[12px] leading-4 whitespace-nowrap text-ink">{tip.text}</div>
+      <div class="popup menu -translate-x-1/2 rounded-small px-2 py-[3px] text-[12px] leading-4 whitespace-nowrap text-ink">{tip.text}</div>
     </div>
   );
 }
@@ -99,7 +99,7 @@ export const MenuItem = (props: { on?: boolean; first?: boolean; onClick: () => 
   <button
     data-first={props.first || undefined}
     onClick={props.onClick}
-    class={`flex h-[31px] w-full items-center gap-2 rounded-small px-2 transition-colors duration-[140ms] ${
+    class={`flex h-8 w-full items-center gap-2 rounded-small px-[10px] transition-colors duration-[140ms] ${
       props.on ? "bg-wash-selected font-semibold text-ink" : "text-muted hover:bg-wash hover:text-ink"
     }`}
   >
@@ -107,18 +107,21 @@ export const MenuItem = (props: { on?: boolean; first?: boolean; onClick: () => 
   </button>
 );
 
-export function Button(props: { kind?: "primary" | "ghost" | "text"; disabled?: boolean; first?: boolean; onClick: (e: MouseEvent) => void; children: ComponentChildren }) {
-  const looks = {
-    primary: "bg-primary px-4 text-on-primary hover:opacity-90",
-    ghost: "border border-line px-3 text-ink-soft hover:border-line-strong hover:bg-wash hover:text-ink",
-    text: "px-2 text-muted hover:text-ink",
-  };
+/** The colours of everything that is pressed: the one next step, any other, and what cannot be undone. */
+export const looks = {
+  primary: "bg-primary text-on-primary hover:opacity-90",
+  quiet: "bg-wash text-ink-soft hover:bg-wash-press hover:text-ink",
+  danger: "bg-danger text-on-primary hover:opacity-90",
+  warning: "bg-wash text-danger",
+};
+
+export function Button(props: { kind?: "primary" | "quiet" | "danger"; disabled?: boolean; first?: boolean; onClick: (e: MouseEvent) => void; children: ComponentChildren }) {
   return (
     <button
       disabled={props.disabled}
       data-first={props.first || undefined}
       onClick={props.onClick}
-      class={`flex h-8 flex-none items-center justify-center gap-2 rounded-small text-[13px] font-semibold whitespace-nowrap transition-[color,background-color,border-color,opacity] duration-150 active:opacity-80 disabled:opacity-40 ${looks[props.kind ?? "ghost"]}`}
+      class={`flex h-8 min-w-[76px] flex-none items-center justify-center gap-2 rounded-small px-3 text-[13px] font-semibold whitespace-nowrap transition-[color,background-color,opacity] duration-150 active:opacity-80 disabled:opacity-40 ${looks[props.kind ?? "quiet"]}`}
     >
       {props.children}
     </button>

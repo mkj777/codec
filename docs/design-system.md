@@ -16,12 +16,12 @@ The Codec v2 reference (an 1800 px frame) set the direction; Codec ships a 1280x
 
 ## Designs
 
-Codec ships two designs and a design changes colours only: no layout, type, radius or motion differs. Each is a block of colour tokens at the top of `ui/src/app.css`: `[data-design="codec"]`, the default, and the root values for Classic. The choice is made in Options, which saves the name in `settings.json` (`Theme`). Every colour class follows the tokens, so a new colour is a token in both blocks; never a hex in a component. The only fixed colours are constants that belong to no design: the favourite gold, the Windows close red and black shadows.
+Codec ships two designs and a design changes colours only: no layout, type, radius or motion differs. Each is a block of colour tokens at the top of `ui/src/app.css`: the root values are Classic, the default, and `[data-design="codec"]` is Codec. The choice is made in Options, which saves the name in `settings.json` (`Theme`). Every colour class follows the tokens, so a new colour is a token in both blocks; never a hex in a component. The only fixed colours are constants that belong to no design: the favourite gold, the Windows close red and black shadows. Work is designed and checked in Classic first.
 
+- **Classic**: neutral grey, so the covers bring the only colour. Canvas `#202020`, surface `#272727`, raised `#2C2C2C`, rail `#191919`, white text, muted `#8A8A8A`. Primary is light grey `#F0F0F0` with dark `#1C1C1C` label text, and washes and lines are white alpha. The favourite gold stays.
 - **Codec**: the warm palette below.
-- **Classic**: the neutral grey of the first mockup. Canvas `#202020`, surface `#272727`, rail `#191919`, white text, muted `#8A8A8A`. Primary is light grey `#F0F0F0` with dark `#1C1C1C` label text, and washes and lines are white alpha. The favourite gold stays.
 
-The palette values in the next section are Codec's.
+The palette values in the next section, and in the colour table under Tokens, are Codec's.
 
 - Background: `#1C1A17`
 - Primary action: `#E76C2B`
@@ -45,8 +45,7 @@ The palette values in the next section are Codec's.
 | Onboarding subtitle        | 28   | 700       |                             |
 | Screen title               | 26   | 700       |                             |
 | Empty title                | 24   | 700       |                             |
-| Title (Options)            | 21   | 700       |                             |
-| Wordmark                   | 18   | 700       |                             |
+| Wordmark, pop-up title     | 18   | 700       | line height 24              |
 | Heading                    | 16   | 700       |                             |
 | Blurb                      | 15   | 500       | line height 25, `#E6F3EDC9` |
 | Body, rail row             | 13.5 | 500 / 600 | body line height 21         |
@@ -109,9 +108,9 @@ Display tracking is -0.015 em, written in pixels for each size (18 → -0.27, 56
 
 ## Layout rules
 
-- Options is one surface, 440 wide, and never wider: the 252 px question card opens to its right and the 200 px debug card to its left, which together fill a 980 px window. Its height follows the window (the window height less a 32 px margin at the top and bottom, at most 480) and the content of the open section scrolls inside it, so the surface is always fully inside the window and text never shrinks to fit. A header (title left, close button right, on one centre line) is followed by a section selector, then the scrolling section, then the foot: the version on the left and the GitHub mark (Simple Icons, since Lucide carries no brand marks) on the right as a quiet icon button. The foot stays visible in every section.
-- The section selector is a row of three equal tabs under the header, each an icon and a short label side by side, with a hairline under the row across the whole surface. Library (Lucide library glyph): Add games, Scan for games, Hidden and ignored. Steam (Steam's mark from Simple Icons): the account with Connect, Sync now and Disconnect, then Launch Steam quietly. App (Lucide sliders glyph): Scan on startup, Close to tray, Design, then Check for updates and Reset Codec. A section that does not apply is absent, not disabled (Hidden and ignored exists only while something is hidden). Options opens on Library. A tab is a plain `Button` that runs one command with its section as parameter and takes the `on` class one-way from the view model; the chosen tab shows its icon and label in the text colour and a 2 px primary-colour underline that grows from its centre and fades in over 150 ms, while the others stay muted and answer a hover with the wash. The fill stays out of the tabs: orange fill is Play's. Tab reaches the tabs, Left and Right move between them and keep the keyboard on the chosen one, and a section change closes an open question and scrolls the content to its top.
-- Options rows are text-led: a 13.5 px 600 label, a caption beneath only where the choice is not obvious, and the control on the right. A row that is one action is a whole-row button (`setting-action`) that answers anywhere along it; a row and an action share one padding and minimum height (44), so rows without a caption are equally tall. Rows carry no icons; groups are separated by space or one hairline, with no headings. Toggles carry no On/Off text. A question (Reset, Disconnect) is a 252 px card beside the surface, never a row that opens inside it. Opening Options puts the keyboard on the chosen tab, Tab cycles inside it, and closing returns the keyboard to where it was. Steam's mark leads Connect. Onboarding keeps the window buttons reachable above it. In a debug build the debug tools sit in a 200 px card beside the surface on its left, so they never move a row.
+- Options is the app in small: a rail of pages on the left (184 wide, on `surface`) and the open page beside it, 680x472 in all, and never taller than the window less 32 px above and below; then the page scrolls. The rail names the pages the way the game list names games, with the same marker, and ends with the GitHub link. Its pages are Library (Find games, Add a game, Hidden games), Steam (Steam account, Launch Steam quietly) and App (Scan on startup, Close to tray, Design, Updates, Start over). What does not apply is absent, not disabled: Hidden games exists only while something is hidden. Options opens on Library.
+- A design is chosen by its picture, not by its name: each is the player's own first covers in a small Codec wearing those colours. It is the one ornament in Options.
+- Game Settings is a panel on the game's art and never leaves it: flush with the right edge, below the caption strip, with one gap above and below. It keeps its own card, its gold labels and its two actions at the foot, and asks "Are you sure?" over them.
 - The sidebar holds the brand row, search, the game list, the mascot and Options, in that order; Add and Scan live in Options, not in the sidebar. Its rows answer in primary-colour washes (orange in Codec, white in Classic), never in a neutral grey that is not the design's primary, and long names truncate rather than widening or scrolling the list sideways. A favorited game carries a star in its row, and the rail marks the current game however it was opened.
 - Game Details artwork reaches the top edge of the window and the caption strip sits on the picture. Where a game has a logo, the logo is the title; the name is not repeated as text beneath it. While the logo loads the name holds its place on the logo's skeleton. With no logo, or one that failed, the name stands in a shade rather than on a label: a canvas-colour gradient that starts at the art's left edge, runs out to the right and is gone a little past the end of the name, with a soft vertical falloff so it has no edge or corner. The name is set at 42px (`hero-name`, page-title at 75%) and the shade bleeds out through negative margins, so nothing shifts when it goes.
 - The two halves of Game Details come from the page's own height, so nothing below the art moves when it arrives. The art is anchored to its foot and fills the band; a hero that cannot load gives way to the cover.
@@ -129,6 +128,24 @@ Display tracking is -0.015 em, written in pixels for each size (18 → -0.27, 56
 - An overlay's title, its filter chips and its close button share one top row on one centre line, with no caption under the title. An overlay hugs its content's height and keeps a 32 px margin from the window and 20 px of padding.
 - A set of exclusive choices (the franchise filter) is a row of chips; exactly one is always selected.
 - Use 8 px as the small spacing rhythm, 14-22 px between related groups, and 32-48 px for major insets.
+
+## Pop-ups
+
+Whatever opens over the app is one of these, built from `ui/src/popup.tsx` and the `popup` class (the `raised` colour, one hairline, one shadow).
+
+| Kind     | What it is for                         | Shape                                                                             |
+| -------- | -------------------------------------- | --------------------------------------------------------------------------------- |
+| Dialog   | Options, Media, Franchise              | radius 14 over the scrim, a heading line of 56 with the title and the way out      |
+| Question | anything that needs a yes              | 368 wide, centred, over whatever is open: title, one or two sentences, two answers |
+| Menu     | filter, right click, a choice of a row | radius 10 at the control that opened it, rows of 32                                |
+| Notice   | what Codec is doing                    | radius 10, 320 wide, bottom right                                                  |
+
+- One text edge. Title, rows and the right end of the controls stand 24 px from the edge of a dialog (12 outside, 12 inside the row), 16 px in a menu (6 and 10). The wash of a hovered row reaches 12 px past its text on both sides.
+- A row says what it is on the left and how to change it on the right. The left is a name (14, 600) and at most one line that says what it does (12.5, muted); the right is a switch, a button, or the verb of a row that does one thing. Name and verb never repeat each other: "Find games", "Scan". A row that has one thing to do answers anywhere along it, and its verb lights up with it.
+- Rows are 56 high. Rows that belong together touch; groups are kept apart by one hairline on the text edge with 8 px on both sides. No headings over groups, no cards, no icons in rows.
+- Buttons are 32 high and at least 76 wide, so the right edge of a page reads as one column. Quiet is the rule; the filled primary button is for the one step that gets the player further (Connect, the yes of a question), and red for what cannot be undone.
+- A question names its answers by what they do ("Reset", "Keep open"), never Yes, No or OK, and puts the one that does it first. The keyboard starts on Cancel. A click elsewhere and Escape take the question back; they answer nothing.
+- Muted text on a pop-up is one step lighter than on the canvas (`--note`), so it keeps its contrast on the lighter ground.
 
 ## Interaction rules
 

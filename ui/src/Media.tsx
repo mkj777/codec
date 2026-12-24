@@ -1,6 +1,7 @@
-import { ChevronLeft, ChevronRight, Pause, Play, X } from "lucide-preact";
+import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-preact";
 import { useEffect, useRef, useState } from "react";
 import { IconButton, openLink } from "./parts";
+import { Heading } from "./popup";
 import { type Detail, set } from "./store";
 
 const isPicture = (address: string) => /\.(jpe?g|png|webp|gif)(\?|$)/i.test(address);
@@ -23,12 +24,9 @@ export function Media({ game }: { game: Detail }) {
   return (
     <div class="relative flex h-full items-center justify-center bg-scrim px-8 pt-11 pb-8">
       <div class="absolute inset-0" onClick={() => set({ overlay: null })} />
-      <div class="relative flex max-h-full w-full max-w-[1180px] flex-col gap-3 rounded-large border border-line bg-raised p-5 shadow-[0_24px_60px_#00000080]">
-        <header class="flex items-center justify-between">
-          <h2 class="text-[18px] leading-6 font-bold">Media</h2>
-          <IconButton icon={X} label="Close media" onClick={() => set({ overlay: null })} />
-        </header>
-        <div class="relative aspect-video w-full overflow-hidden rounded-medium bg-surface">
+      <div class="popup relative flex max-h-full w-full max-w-[1180px] flex-col rounded-large">
+        <Heading name="Media" label="Close media" onClose={() => set({ overlay: null })} />
+        <div class={`relative mx-6 aspect-video overflow-hidden rounded-medium bg-surface ${all.length > 1 ? "" : "mb-6"}`}>
           {isPicture(address) ? (
             <img key={address} src={address} class="absolute inset-0 h-full w-full object-contain" />
           ) : (
@@ -36,7 +34,7 @@ export function Media({ game }: { game: Detail }) {
           )}
         </div>
         {all.length > 1 && (
-          <footer class="flex items-center justify-center gap-4 text-[12px] text-muted">
+          <footer class="flex h-14 flex-none items-center justify-center gap-4 text-[12px] text-muted">
             <IconButton icon={ChevronLeft} label="Previous" onClick={() => step(-1)} />
             <span class="w-14 text-center">{index + 1} / {all.length}</span>
             <IconButton icon={ChevronRight} label="Next" onClick={() => step(1)} />

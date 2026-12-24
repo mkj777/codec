@@ -359,7 +359,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want per-game settings behind the gear on the art, so that the page stays clean.
 
 **Acceptance Criteria:**
-- [ ] The gear opens a drawer that slides in from the right; the gear, a click outside or Escape closes it.
+- [ ] The gear opens a panel on the right edge of the game's art, never over the facts below it; the gear, a click outside or Escape closes it.
 - [ ] Verify in the running app.
 
 #### US-046: Change the executable or launch script
@@ -393,7 +393,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want to bring back a game I hid, so that a mistake is never permanent.
 
 **Acceptance Criteria:**
-- [x] Options shows "Hidden and ignored" (Library section) with a count only while something is hidden; it opens the list in place.
+- [x] Options shows "Hidden games" (Library page) with a count only while something is hidden; it opens the list in place.
 - [x] Restore returns the game to the library with a notice; the row leaves with the last one.
 - [ ] Verify in the running app.
 
@@ -469,7 +469,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 **Acceptance Criteria:**
 - [ ] When connected, owned games are added in the background at launch and with "Sync now".
-- [ ] Sync shows progress as a hairline under the Steam row and a notice; the button reads "Syncing..." meanwhile.
+- [ ] Sync shows progress as a hairline under the Steam row and a notice; the button reads "Syncing" meanwhile.
 - [x] Owned-only games are shown only while Steam is connected.
 - [ ] Verify in the running app.
 
@@ -487,7 +487,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want to disconnect Steam, so that Codec stops using my account.
 
 **Acceptance Criteria:**
-- [x] Disconnect asks beside the surface, not inside it ("Steam-owned games will be hidden until you connect again.").
+- [x] Disconnect asks first and says what happens ("Games you own on Steam leave your library until you connect again.").
 - [ ] Cancel, Escape or a click outside closes the question and keeps the account.
 - [x] After confirming, the token is removed and owned-only games leave the library views.
 - [ ] Verify in the running app.
@@ -499,24 +499,23 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want all app settings and the library actions in one calm panel with three clear sections, so that I find them without hunting.
 
 **Acceptance Criteria:**
-- [x] Options opens from the rail as one surface, 440 wide, over a scrim. Its height follows the window and stays fully inside it, the content of the section scrolls, and text keeps its size.
-- [x] A selector of three tabs, each an icon and a short label, sits under the title: Library (Add games, Scan for games, Hidden and ignored), Steam (account, Launch Steam quietly) and App (Scan on startup, Close to tray, Design, Check for updates, Reset Codec). Options opens on Library and shows only the chosen section's rows.
-- [x] The chosen tab takes the `on` class, the text colour and a primary underline that grows from its centre; Left and Right move between tabs. The version and the GitHub mark stay visible in every section.
-- [x] Rows carry no icons, and rows without a caption are equally tall.
-- [ ] Title and close button sit on one centre line; the version is at the foot on the left, the GitHub mark on the right with a hover wash.
+- [x] Options opens from the rail as one surface over a scrim. It stays fully inside the window, the open page scrolls, and text keeps its size.
+- [x] A rail on its left names three pages, each with an icon: Library (Find games, Add a game, Hidden games), Steam (Steam account, Launch Steam quietly) and App (Scan on startup, Close to tray, Design, Updates, Start over). Options opens on Library.
+- [x] Up and Down move between the pages and open them, Right goes into the page. The GitHub link stays visible on every page; the version stands with Updates.
+- [x] Every row that does something says so with a verb on its right.
 - [x] Toggles: Scan on startup, Launch Steam quietly, Close to tray; each saves at once.
 - [x] A click anywhere on a toggle, Design or action row does what its control does, and a click on the control itself does it once.
 - [x] Rows keep their places and the surface its size while a question is open.
-- [x] The scrim, the close button and Escape close it; the GitHub mark opens the project page.
+- [x] The scrim, the close button and Escape close it; the GitHub link opens the project page.
 - [ ] Every control in Options is clicked by a UI test on the real window.
 - [ ] Verify in the running app.
 
 #### US-071: Choose a design
 **Status:** Verified
-**Description:** As a player, I want to choose between the warm Codec design and the neutral Classic one, so that the app looks the way I like.
+**Description:** As a player, I want to choose between the neutral Classic design and the warm Codec one, so that the app looks the way I like.
 
 **Acceptance Criteria:**
-- [x] The Design dropdown offers Codec and Classic and recolours the whole app at once, without a restart.
+- [x] Options shows both designs as small pictures of the player's own shelf; a click recolours the whole app at once, without a restart. Classic is the default.
 - [ ] The choice is saved and applied before the first frame at the next launch.
 - [x] Classic is neutral throughout: toggles show a dark knob on a light track; only the favourite gold stays coloured.
 - [ ] Onboarding and the startup overlay look right in both designs.
@@ -527,7 +526,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want Codec to update itself, so that I always have the latest version without reinstalling.
 
 **Acceptance Criteria:**
-- [x] Updates are checked and downloaded through Velopack; "Check for updates" does it on demand and, in a build that is not installed, does nothing worse than say so.
+- [x] Updates are checked and downloaded through Velopack; "Check" beside Updates does it on demand and, in a build that is not installed, does nothing worse than say so.
 - [ ] A ready update shows a notice with an action that applies it and restarts.
 - [x] "Codec is up to date" and "Update failed" are shown as notices.
 - [ ] Verify with a packaged build against a test release feed.
@@ -537,7 +536,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want to wipe Codec back to a clean state, so that I can start over.
 
 **Acceptance Criteria:**
-- [x] "Reset Codec" asks beside the surface, not inside it, so no row moves; it names what is removed (library, artwork, settings, logs, Steam sign-in).
+- [x] "Start over" asks "Reset Codec?" and names what is removed (library, artwork, settings, logs, Steam sign-in) and that the games stay installed.
 - [x] Cancel closes only the question; Escape closes the question first and Options second; a click outside is not an answer. Nothing is deleted until Reset is pressed.
 - [x] The keyboard lands on Cancel when the question opens and returns to the Reset row when it closes.
 - [ ] During the reset a full-screen veil says "Your data is being deleted"; Codec restarts clean into onboarding.

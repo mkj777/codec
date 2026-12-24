@@ -1,6 +1,7 @@
 @import "tailwindcss" source(".");
 
-:root {
+:root,
+[data-design="classic"] {
   --canvas: #202020;
   --surface: #272727;
   --raised: #2c2c2c;
@@ -8,12 +9,15 @@
   --primary: #f0f0f0;
   --on-primary: #1c1c1c;
   --star: #d4a832;
+  --star-wash: #d4a83218;
+  --star-line: #d4a83255;
   --danger: #e5766b;
   --ink: #ffffff;
   --ink-soft: #ffffffcc;
   --ink-quiet: #ffffffb3;
   --blurb: #ffffffe6;
   --muted: #8a8a8a;
+  --note: #a0a0a0;
   --faint: #585858;
   --scrim: #101010b8;
   --line: #ffffff17;
@@ -43,6 +47,7 @@
   --ink-quiet: #f3edc9b3;
   --blurb: #f3edc9e6;
   --muted: #9e8e78;
+  --note: #ab9b84;
   --faint: #62584b;
   --scrim: #141311b8;
   --line: #f3edc917;
@@ -68,6 +73,8 @@
   --color-primary: var(--primary);
   --color-on-primary: var(--on-primary);
   --color-star: var(--star);
+  --color-star-wash: var(--star-wash);
+  --color-star-line: var(--star-line);
   --color-danger: var(--danger);
   --color-ink: var(--ink);
   --color-ink-soft: var(--ink-soft);
@@ -119,6 +126,50 @@
   }
 }
 
+/* What opens over the app stands on one surface; a menu lies lower than a dialog. */
+@layer components {
+  .popup {
+    --muted: var(--note);
+    border: 1px solid var(--line);
+    background: var(--raised);
+    box-shadow: 0 24px 64px #0000008c;
+  }
+  .popup.menu {
+    box-shadow: 0 12px 32px #00000073;
+  }
+  .side {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: var(--radius-small);
+    transition:
+      background-color 0.15s var(--ease-codec),
+      color 0.15s var(--ease-codec);
+  }
+}
+.line:hover .verb {
+  background: var(--wash-press);
+}
+button.design:focus-visible {
+  border-radius: var(--radius-medium);
+  outline-offset: 6px;
+}
+.design > span {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  transition: outline-color 0.15s var(--ease-codec);
+}
+.design:hover > span {
+  outline-color: var(--line-strong);
+}
+.design.on > span {
+  outline-color: var(--primary);
+}
+
 /* Anything that comes and goes: a fade, with a small rise where it stands on its own. */
 .reveal {
   opacity: 0;
@@ -158,7 +209,7 @@ button:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
-button[data-row]:focus-visible,
+button.line:focus-visible,
 aside > div > button:focus-visible {
   outline-offset: -2px;
 }
@@ -239,6 +290,14 @@ aside > div > button:focus-visible {
   to {
     transform: rotate(360deg);
   }
+}
+
+/* Stands on the right edge of the art, below the caption strip, with the same gap above and below. */
+.game-settings {
+  --gap: clamp(12px, min(calc(var(--page) * 0.02 - 9px), calc(6vh - 30px)), 24px);
+  top: calc(36px + var(--gap));
+  width: clamp(300px, calc(var(--page) * 0.25), 420px);
+  height: calc(60% - 36px - 2 * var(--gap));
 }
 
 .hero-title {
@@ -377,18 +436,6 @@ aside > div > button:focus-visible {
   }
   &:active {
     transform: scale(0.985);
-  }
-}
-
-.tab-line {
-  transform: scaleX(0);
-  opacity: 0;
-  transition:
-    transform 0.15s var(--ease-codec),
-    opacity 0.15s var(--ease-codec);
-  .on > & {
-    transform: none;
-    opacity: 1;
   }
 }
 

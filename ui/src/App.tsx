@@ -5,8 +5,10 @@ import { Library } from "./Library";
 import { walk } from "./input";
 import { kept, windowAction } from "./native";
 import { Notices } from "./notices";
-import { Closing, ContextMenu, FilterPopup, Options, Resetting } from "./Overlays";
+import { Options } from "./Options";
+import { ContextMenu, FilterPopup, Resetting } from "./Overlays";
 import { IconButton, Tip } from "./parts";
+import { Question } from "./popup";
 import { Rail } from "./Rail";
 import { back, configure, isModal, maintain, set, useApp } from "./store";
 import { Welcome } from "./Welcome";
@@ -18,7 +20,7 @@ export function App() {
   const hidden = useApp((s) => s.hidden);
   const covered = useApp(isModal);
   useEffect(() => {
-    document.documentElement.dataset.design = theme === "Classic" ? "classic" : "codec";
+    document.documentElement.dataset.design = theme === "Codec" ? "codec" : "classic";
   }, [theme]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -57,8 +59,8 @@ export function App() {
       <Caption />
       <FilterPopup />
       <Options />
-      <Closing />
       <ContextMenu />
+      <Question />
       {!welcome && <Notices />}
       <Resetting />
       <Launch />

@@ -43,3 +43,7 @@ One line per decision: `YYYY-MM-DD: decision — short reason`. Oldest first.
 2026-12-24: IGDB is asked for the exact title before it is searched — a title query shares its request with nine others, a search does not.
 2026-12-24: Closing Options while the Steam code is waiting cancels the sign-in — nobody can scan a code that is gone, and the work process would keep running for it.
 2026-12-24: A Steam sync fetches details and covers first, shows games as they are ready and reads achievements last — Steam answers one achievement request every 1.5 seconds, so a first sync showed nothing new for minutes.
+2026-12-24: Classic is the default design and the one everything is checked in; Codec stays as the second choice.
+2026-12-24: Options is rebuilt as the app in small, a rail of pages beside the page, and sets the pattern for every pop-up; this replaces the tabs on top (2026-12-13) — the rows had no common edge and nothing showed which of them did something.
+2026-12-24: Every question is one centred card; this replaces the card beside the surface (2026-12-13) — one way of asking, and it fits every window. Game Settings keeps its own on the panel.
+2026-12-24: Game Settings stays a panel on the game's art, as in Avalonia, not a drawer over the whole height.

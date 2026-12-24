@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { create } from "zustand";
-import { ask, type GameRecord, type Message, type Start, searchable, tell, toGame } from "./native";
+import { ask, type GameRecord, type Message, type Start, searchable, tell, toGame, windowAction } from "./native";
 import { dismiss, dismissWork, notify, percent } from "./notices";
 
 /** What the shelf and the rail know about every game. */
@@ -37,8 +37,18 @@ export type Settings = {
 };
 
 export type View = "all" | "installed" | "recent";
-export type Panel = "filter" | "options" | "closing" | null;
+export type Panel = "filter" | "options" | null;
 export type Overlay = "settings" | "media" | "franchise" | null;
+/** What Codec asks before it goes on. Without `refuse` the second answer only takes the question back. */
+export type Question = {
+  title: string;
+  text: string;
+  yes: string;
+  no?: string;
+  danger?: boolean;
+  answer: () => void;
+  refuse?: () => void;
+};
 /** What the page of a game shows: everything stored about it, and what its play button does. */
 export type Detail = GameRecord & { Id: string; Name: string; Launch: "play" | "install" | "broken" | "none" };
 
@@ -61,8 +71,7 @@ type State = {
   panel: Panel;
   overlay: Overlay;
   menu: { game: string; x: number; y: number } | null;
-  /** Asked beside Options; `top` is the height of its row, from the middle of the window. */
-  question: { name: "disconnect" | "reset"; top: number } | null;
+  question: Question | null;
   steam: { token: boolean; busy: boolean; waiting: boolean; share: number | null; code: string[] | null };
   importing: { active: boolean; scanning: boolean; added: number; left: number; outcome: string };
   welcome: "hello" | "scanning" | "done" | null;
@@ -102,7 +111,7 @@ export const set = useApp.setState;
 const now = useApp.getState;
 
 /** A dialog covers everything else, so the keyboard stays inside it. */
-export const isModal = (s: State) => s.panel === "options" || s.panel === "closing" || s.resetting || s.welcome !== null;
+export const isModal = (s: State) => s.panel === "options" || s.question !== null || s.resetting || s.welcome !== null;
 
 export function begin(start: Start) {
   document.documentElement.toggleAttribute("data-still", start.still);
@@ -240,7 +249,7 @@ export function receive(message: Message) {
       if (!now().welcome) back();
       break;
     case "closing":
-      set({ panel: "closing" });
+      set({ question: closing });
       break;
     case "reset-failed":
       set({ resetting: false });
@@ -249,6 +258,20 @@ export function receive(message: Message) {
     case "idle":
       settle();
   }
+}
+
+const closing: Question = {
+  title: "Keep Codec open?",
+  text: "Codec can stay in the tray when you close the window, so it opens at once the next time.",
+  yes: "Keep open",
+  no: "Close Codec",
+  answer: () => closeWith(true),
+  refuse: () => closeWith(false),
+};
+
+function closeWith(tray: boolean) {
+  configure({ CloseToTray: tray });
+  windowAction("close");
 }
 
 /** The core program has ended. After a crash its last messages are missing, so nothing may stay busy. */

@@ -1,7 +1,6 @@
-import { X } from "lucide-preact";
 import { useMemo, useState } from "react";
 import type { GameRecord } from "./native";
-import { IconButton } from "./parts";
+import { Heading } from "./popup";
 import { type Detail, set } from "./store";
 import { platforms } from "./text";
 
@@ -37,17 +36,13 @@ export function Franchise({ game }: { game: Detail }) {
   return (
     <div class="relative flex h-full items-center justify-center bg-scrim px-8 pt-11 pb-8">
       <div class="absolute inset-0" onClick={() => set({ overlay: null })} />
-      <div class="relative flex max-h-full w-full max-w-[1180px] flex-col gap-4 rounded-large border border-line bg-raised p-5 shadow-[0_24px_60px_#00000080]">
-        <header class="flex items-center gap-4">
-          <h2 class="text-[18px] leading-6 font-bold">Franchise</h2>
-          <div class="flex flex-1 gap-[6px]">
-            {filters.map(([name, fits], i) => (
-              <Chip key={name} on={i === filter} onClick={() => setFilter(i)}>{name} {all.filter(fits).length}</Chip>
-            ))}
-          </div>
-          <IconButton icon={X} label="Close franchise" onClick={() => set({ overlay: null })} />
-        </header>
-        <div class="overflow-x-auto overflow-y-hidden">
+      <div class="popup relative flex max-h-full w-full max-w-[1180px] flex-col rounded-large">
+        <Heading name="Franchise" label="Close franchise" onClose={() => set({ overlay: null })}>
+          {filters.map(([name, fits], i) => (
+            <Chip key={name} on={i === filter} onClick={() => setFilter(i)}>{name} {all.filter(fits).length}</Chip>
+          ))}
+        </Heading>
+        <div class="mx-6 mt-2 mb-4 overflow-x-auto overflow-y-hidden">
           <div class="relative flex" style={{ width: shown.length * 152, height: shown.length > 1 ? 520 : 274 }}>
             <div class="absolute inset-x-0 top-[260px] h-px bg-line-strong" />
             {shown.map((entry, i) => (

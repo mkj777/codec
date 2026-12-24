@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { SteamCode } from "./Code";
-import { SteamMark } from "./Overlays";
+import { SteamMark } from "./marks";
+import { tell } from "./native";
 import { Button } from "./parts";
 import { configure, connectSteam, type Game, isConnected, scan, set, useApp } from "./store";
 
@@ -74,7 +75,11 @@ function Scan() {
       <div class="h-11">{over && <Begin onClick={failed ? scan : finish}>{failed ? "Try again" : "Open library"}</Begin>}</div>
       <div class="absolute right-20 bottom-7 flex w-[220px] flex-col items-center" data-window="page">
         {steam.waiting ? (
-          <SteamCode side={180} />
+          <div class="flex flex-col items-center gap-3">
+            <SteamCode side={168} />
+            <span class="text-[12.5px] leading-[18px] text-muted">Scan with the Steam mobile app.</span>
+            <Button onClick={() => tell("core", { do: "steam-cancel" })}>Cancel</Button>
+          </div>
         ) : (
           !connected && (
             <Button onClick={connectSteam}>

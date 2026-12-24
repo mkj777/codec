@@ -1,8 +1,8 @@
-import { X } from "lucide-preact";
+import { Library, Settings, X } from "lucide-preact";
 import type { ComponentChildren } from "preact";
 import { useState } from "react";
 import { ask, tell } from "./native";
-import { Button, IconButton, MenuItem, Reveal } from "./parts";
+import { IconButton, MenuItem, Reveal } from "./parts";
 import { type Detail, hide, patch, set } from "./store";
 import { size } from "./text";
 
@@ -28,57 +28,79 @@ export function GameSettings({ game }: { game: Detail }) {
     tell("pick", { what, game: game.Id });
   };
   return (
-    <aside class="flex h-full w-[340px] flex-col gap-5 border-l border-line bg-raised px-5 pt-11 pb-5 shadow-[-18px_0_44px_#00000066]">
-      <header class="flex items-center justify-between">
-        <h2 class="text-[18px] leading-6 font-bold">Game Settings</h2>
-        <IconButton icon={X} label="Close game settings" onClick={() => set({ overlay: null })} />
-      </header>
-      {!!game.IsSteamOwned && !/^steam/i.test(source) && <p class="text-muted">You also own this on Steam</p>}
-      <Group label="FOLDER SIZE">
-        <div class="flex items-baseline gap-2">
-          <span class="text-[15px] font-semibold">{Number(game.FolderSize) ? size(Number(game.FolderSize)) : "Unknown"}</span>
-          {source && <span class="text-[12px] text-muted">via {source}</span>}
-        </div>
-      </Group>
-      <Group label="LAUNCH OPTIONS">
-        <p class="leading-5 break-all text-ink-soft">{launchTarget(game)}</p>
-        <div class="relative flex gap-2">
-          <Button onClick={() => setChanging(!changing)}>Change</Button>
-          {changed && (
-            <Button kind="text" onClick={() => patch(game.Id, { LaunchScript: null, UseLaunchScriptOverride: false, UseExecutableOverride: false })}>
-              Reset
-            </Button>
+    <aside class="h-full overflow-y-auto rounded-l-large border border-r-0 border-line bg-canvas">
+      <div class="flex min-h-full flex-col gap-3 p-4">
+        <header class="flex items-center gap-2">
+          <Settings size={14} strokeWidth={1.75} class="text-muted" />
+          <h2 class="flex-1 text-[16px] leading-6 font-bold">Game Settings</h2>
+          <IconButton icon={X} size={15} label="Close game settings" onClick={() => set({ overlay: null })} />
+        </header>
+        <div class="rounded-medium border border-line bg-surface px-3 py-1">
+          {!!game.IsSteamOwned && !/^steam/i.test(source) && (
+            <p class="mt-2 flex w-fit items-center gap-2 rounded-small border border-star-line bg-star-wash px-2 py-1 text-[11.5px] leading-4 font-semibold">
+              <Library size={12} strokeWidth={1.75} class="text-star" />
+              You also own this on Steam
+            </p>
           )}
-          <Reveal open={changing} rise class="absolute top-9 left-0 w-[180px] rounded-medium border border-line bg-raised p-[6px] shadow-[0_18px_44px_#00000080]">
-            <MenuItem onClick={() => pick("script")}>Launch script</MenuItem>
-            <MenuItem onClick={() => pick("executable")}>Executable</MenuItem>
-          </Reveal>
-        </div>
-      </Group>
-      <Group label="LIBRARY">
-        {sure ? (
-          <div class="flex flex-col gap-2">
-            <span class="font-semibold">Are you sure?</span>
-            <p class="text-[12px] leading-4 text-muted">Hidden from your library and ignored by scans. Undo it in Options.</p>
-            <div class="flex gap-2">
-              <Button kind="primary" onClick={() => hide(game.Id)}>Yes</Button>
-              <Button kind="text" onClick={() => setSure(false)}>No</Button>
+          <div class="flex items-center py-2">
+            <div class="flex-1">
+              <Label>FOLDER SIZE</Label>
+              <Value>{Number(game.FolderSize) ? size(Number(game.FolderSize)) : "Unknown"}</Value>
+            </div>
+            {source && (
+              <div class="flex items-center gap-1 border-l border-line py-2 pl-3">
+                <span class="text-[12px] leading-4 text-muted">via</span>
+                <Value>{source}</Value>
+              </div>
+            )}
+          </div>
+          <div class="border-t border-line py-2">
+            <Label>LAUNCH OPTIONS</Label>
+            <p class="text-[12px] leading-[17px] font-semibold break-all">{launchTarget(game)}</p>
+            <div class="relative mt-2 flex gap-2">
+              <Act onClick={() => setChanging(!changing)}>Change</Act>
+              {changed && <Act onClick={() => patch(game.Id, { LaunchScript: null, UseLaunchScriptOverride: false, UseExecutableOverride: false })}>Reset</Act>}
+              {changing && <div class="fixed inset-0" onClick={() => setChanging(false)} />}
+              <Reveal open={changing} rise class="popup menu absolute top-9 left-0 z-1 w-[180px] rounded-medium p-[6px]">
+                <MenuItem onClick={() => pick("script")}>Launch script</MenuItem>
+                <MenuItem onClick={() => pick("executable")}>Executable</MenuItem>
+              </Reveal>
             </div>
           </div>
-        ) : (
-          <div class="flex gap-2">
-            {!!game.FolderLocation && <Button onClick={() => ask("folder", game.Id)}>Open Folder</Button>}
-            <Button onClick={() => setSure(true)}>Hide and ignore</Button>
+        </div>
+        <div class="relative mt-auto">
+          <Label>LIBRARY</Label>
+          <div class="mt-2 grid grid-cols-2 gap-2">
+            <Act wide disabled={!game.FolderLocation} onClick={() => ask("folder", game.Id)}>Open Folder</Act>
+            <Act wide strong onClick={() => setSure(true)}>Hide and ignore</Act>
           </div>
-        )}
-      </Group>
+          <Reveal open={sure} rise class="popup menu absolute right-0 bottom-0 left-0 z-1 rounded-medium p-3">
+            <Value>Are you sure?</Value>
+            <p class="mt-[2px] text-[12px] leading-4 text-muted">Hidden from your library and ignored by scans. Undo it in Options.</p>
+            <div class="mt-3 grid grid-cols-2 gap-2">
+              <Act wide onClick={() => setSure(false)}>No</Act>
+              <Act wide strong onClick={() => hide(game.Id)}>Yes</Act>
+            </div>
+          </Reveal>
+        </div>
+      </div>
     </aside>
   );
 }
 
-const Group = (props: { label: string; children: ComponentChildren }) => (
-  <section class="flex flex-col gap-2">
-    <h3 class="text-[11.5px] leading-4 font-semibold tracking-[0.6px] text-muted">{props.label}</h3>
+const Label = (props: { children: string }) => <h3 class="text-[11px] leading-[15px] font-semibold tracking-[0.44px] text-star">{props.children}</h3>;
+const Value = (props: { children: ComponentChildren }) => <span class="block text-[13px] leading-[18px] font-semibold">{props.children}</span>;
+
+const Act = (props: { wide?: boolean; strong?: boolean; disabled?: boolean; onClick: () => void; children: string }) => (
+  <button
+    disabled={props.disabled}
+    onClick={props.onClick}
+    class={`flex items-center justify-center rounded-small border font-semibold transition-colors duration-150 disabled:opacity-40 ${props.wide ? "h-9 text-[13px]" : "h-[30px] px-3 text-[12px]"} ${
+      props.strong
+        ? "border-primary-line bg-row-hover text-star hover:bg-row-selected"
+        : "border-line bg-surface text-ink-soft hover:border-line-strong hover:bg-wash hover:text-ink"
+    }`}
+  >
     {props.children}
-  </section>
+  </button>
 );

@@ -25,7 +25,7 @@ export function Details() {
       {shown && (
         <>
           {overlay === "settings" && <div class="absolute inset-0" onClick={() => set({ overlay: null })} />}
-          <Reveal open={!!game && overlay === "settings"} layer from="right" class="absolute inset-y-0 right-0">
+          <Reveal open={!!game && overlay === "settings"} layer from="right" class="game-settings absolute right-0">
             <GameSettings game={shown} />
           </Reveal>
           <Reveal open={!!game && overlay === "media"} layer class="absolute inset-0">
