@@ -66,6 +66,12 @@ internal sealed partial class Session
         var services = new ServiceHost();
         AppSettings settings = await services.AppSettings.LoadAsync();
         List<Game> games = await services.LibraryStorage.LoadAsync();
+        // Without the games it knows, a scan would add every one of them again.
+        if (services.AppSettings.LastLoadOutcome == StorageLoadOutcome.Unreadable ||
+            services.LibraryStorage.LastLoadOutcome == StorageLoadOutcome.Unreadable)
+        {
+            throw new IOException("The library or the settings cannot be read right now.");
+        }
         return new Session(services, wire, games, settings);
     }
 
@@ -108,13 +114,29 @@ internal sealed partial class Session
         _wire.Send("rest");
         while (await _inbox.Reader.ReadAsync() is { } answer)
         {
-            if (!answer.Contains("\"saved\"", StringComparison.Ordinal))
+            if (answer != "{\"do\":\"saved\"}")
+            {
+                GiveBack(answer);
                 continue;
+            }
             string library = Path.Combine(AppDataPaths.Root, "library.json");
             if (File.Exists(library))
                 _services.GameAssets.CommitPendingPrunes(await File.ReadAllTextAsync(library));
             return;
         }
+    }
+
+    /// <summary>
+    /// The app sent this before it read that the work is over, so its next process has to do it. What the player
+    /// changed about a game is saved by then and needs no second time.
+    /// </summary>
+    private void GiveBack(string line)
+    {
+        if (line.Length == 0)
+            return;
+        using JsonDocument command = JsonDocument.Parse(line);
+        if (command.RootElement.GetProperty("do").GetString() != "patch")
+            _wire.Send("again", writer => { writer.WritePropertyName("command"); command.RootElement.WriteTo(writer); });
     }
 
     private void Handle(string line)

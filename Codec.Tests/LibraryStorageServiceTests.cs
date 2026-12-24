@@ -204,6 +204,39 @@ namespace Codec.Tests
         }
 
         [Fact]
+        public async Task Load_WhileAnotherProgramHoldsTheFile_WaitsForIt()
+        {
+            await new LibraryStorageService(_directory).SaveAsync([NewGame("Here")]);
+            var held = new FileStream(LibraryPath, FileMode.Open, FileAccess.Read, FileShare.None);
+            Task release = Task.Run(() => { Thread.Sleep(200); held.Dispose(); }, TestContext.Current.CancellationToken);
+
+            var service = new LibraryStorageService(_directory);
+            var loaded = await service.LoadAsync();
+            await release;
+
+            Assert.Equal(StorageLoadOutcome.Loaded, service.LastLoadOutcome);
+            Assert.Equal("Here", Assert.Single(loaded).Name);
+        }
+
+        [Fact]
+        public async Task Load_WhenTheFileStaysInUse_TouchesNeitherItNorTheBackup()
+        {
+            var writer = new LibraryStorageService(_directory);
+            await writer.SaveAsync([NewGame("Backup")]);
+            await writer.SaveAsync([NewGame("Newest")]);
+
+            var service = new LibraryStorageService(_directory);
+            using (new FileStream(LibraryPath, FileMode.Open, FileAccess.Read, FileShare.None))
+                Assert.Empty(await service.LoadAsync());
+
+            Assert.Equal(StorageLoadOutcome.Unreadable, service.LastLoadOutcome);
+            Assert.False(await service.SaveAsync([NewGame("Empty shelf")]));
+            Assert.Contains("Newest", File.ReadAllText(LibraryPath));
+            Assert.Contains("Backup", File.ReadAllText(BackupPath));
+            Assert.Empty(CorruptCopies("library.json"));
+        }
+
+        [Fact]
         public async Task OverlappingSaves_LeaveTheNewestStateOnDisk()
         {
             var service = new LibraryStorageService(_directory);

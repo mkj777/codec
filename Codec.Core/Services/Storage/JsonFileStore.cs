@@ -34,7 +34,7 @@ namespace Codec.Services.Storage
     /// </summary>
     public sealed class JsonFileStore
     {
-        private const int IoAttempts = 3;
+        private const int IoAttempts = 5;
         private const string CorruptMarker = ".corrupt-";
 
         private readonly object _lock = new();
@@ -87,6 +87,9 @@ namespace Codec.Services.Storage
                 return (StorageLoadOutcome.Loaded, value);
             }
 
+            if (main == ReadResult.Locked)
+                return LeaveAlone<T>(Path);
+
             if (main == ReadResult.Corrupt)
             {
                 // A bad file that could not be preserved must not be written over: it may be
@@ -100,6 +103,8 @@ namespace Codec.Services.Storage
             var backup = TryRead<T>(BackupPath, options, out T? backupValue);
             if (backup == ReadResult.Ok)
                 return (StorageLoadOutcome.RecoveredFromBackup, backupValue);
+            if (backup == ReadResult.Locked)
+                return LeaveAlone<T>(BackupPath);
 
             // A crash between the two renames inside File.Replace leaves only the backup, so a
             // missing target is only a fresh install when there is no backup either.
@@ -113,6 +118,16 @@ namespace Codec.Services.Storage
             return main == ReadResult.Missing && !_targetSetAside && _writeBlockedReason is null
                 ? (StorageLoadOutcome.Missing, null)
                 : (StorageLoadOutcome.Unreadable, null);
+        }
+
+        /// <summary>
+        /// Nothing says that a file is damaged which another program holds, so it keeps its name and is not written
+        /// over, and no older generation takes its place.
+        /// </summary>
+        private (StorageLoadOutcome, T?) LeaveAlone<T>(string path) where T : class
+        {
+            _writeBlockedReason = new IOException($"Another program holds {path}.");
+            return (StorageLoadOutcome.Unreadable, null);
         }
 
         /// <summary>
@@ -234,9 +249,10 @@ namespace Codec.Services.Storage
                 stream.Flush(flushToDisk: true);
             }
 
-            if (!targetVerified && File.Exists(Path) && TryValidate(Path) != ReadResult.Ok)
+            if (!targetVerified && File.Exists(Path))
             {
-                if (!TrySetAside(Path))
+                ReadResult found = TryValidate(Path);
+                if (found == ReadResult.Locked || (found != ReadResult.Ok && !TrySetAside(Path)))
                     throw new IOException($"Could not set aside the unreadable file {Path}.");
             }
 
@@ -252,13 +268,13 @@ namespace Codec.Services.Storage
                 _targetVerified = true;
         }
 
-        private enum ReadResult { Ok, Missing, Corrupt }
+        private enum ReadResult { Ok, Missing, Corrupt, Locked }
 
         private static ReadResult TryRead<T>(string path, JsonSerializerOptions options, out T? value) where T : class
         {
             value = null;
             if (!TryReadBytes(path, out byte[]? bytes))
-                return ReadResult.Corrupt;
+                return ReadResult.Locked;
             if (bytes is null)
                 return ReadResult.Missing;
             if (bytes.Length == 0)
@@ -280,7 +296,7 @@ namespace Codec.Services.Storage
         private static ReadResult TryValidate(string path)
         {
             if (!TryReadBytes(path, out byte[]? bytes))
-                return ReadResult.Corrupt;
+                return ReadResult.Locked;
             if (bytes is null)
                 return ReadResult.Missing;
             if (bytes.Length == 0)

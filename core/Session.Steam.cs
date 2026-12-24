@@ -11,7 +11,7 @@ internal sealed partial class Session
     private const int MaxBackgroundSyncFailures = 3;
 
     private readonly SemaphoreSlim _steamTurn = new(1, 1);
-    private CancellationTokenSource? _steamCancellation;
+    private volatile CancellationTokenSource? _steamCancellation;
     private volatile bool _steamProgressEnded;
 
     private bool IsSteamConnected => !string.IsNullOrWhiteSpace(_settings.SteamAccountName) && _services.SteamLibrary.HasStoredToken;
@@ -43,10 +43,13 @@ internal sealed partial class Session
 
     private async Task SyncSteamAsync(bool useCode, bool background)
     {
-        if (!await _steamTurn.WaitAsync(0))
+        // What the player asks for makes the work that runs give way; the sync does all of it again.
+        if (!background)
+            _steamCancellation?.Cancel();
+        if (!await _steamTurn.WaitAsync(background ? 0 : Timeout.Infinite))
             return;
         bool signOut = false;
-        using var cancellation = new CancellationTokenSource();
+        var cancellation = new CancellationTokenSource();
         _steamCancellation = cancellation;
         _steamProgressEnded = false;
         IDisposable pause = _artworkPause.Hold();
@@ -147,17 +150,24 @@ internal sealed partial class Session
     {
         if (!IsSteamConnected || _settings.SteamId64 is not ulong account || !await _steamTurn.WaitAsync(0))
             return;
+        var cancellation = new CancellationTokenSource();
+        _steamCancellation = cancellation;
         try
         {
             SteamAchievementRefreshResult result = await _services.SteamLibrary.RefreshAchievementsAsync(
-                Copies(), account, _settings.SteamAchievementsRetryAfterUtc, ApplyAchievementsAsync);
+                Copies(), account, _settings.SteamAchievementsRetryAfterUtc, ApplyAchievementsAsync,
+                cancellationToken: cancellation.Token);
             if (_settings.SteamId64 != account)
                 return;
             _settings.SteamAchievementsRetryAfterUtc = result.RetryAfterUtc;
             ReportSettings();
         }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+        }
         finally
         {
+            _steamCancellation = null;
             _steamTurn.Release();
         }
     }

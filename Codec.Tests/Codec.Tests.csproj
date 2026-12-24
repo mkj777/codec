@@ -23,5 +23,6 @@
   <ItemGroup>
     <ProjectReference Include="..\Codec.Core\Codec.Core.csproj" />
     <ProjectReference Include="..\Codec.Avalonia\Codec.Avalonia.csproj" />
+    <Compile Include="..\core\*.cs" Exclude="..\core\Program.cs" LinkBase="Core" />
   </ItemGroup>
 </Project>

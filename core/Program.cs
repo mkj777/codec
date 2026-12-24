@@ -11,6 +11,14 @@ if (data >= 0 && data + 1 < args.Length)
 
 ThreadPool.SetMinThreads(64, 64);
 
-var session = await Session.OpenAsync(new Wire(Console.OpenStandardOutput()));
-await session.RunAsync(Console.OpenStandardInput());
-return 0;
+try
+{
+    Session session = await Session.OpenAsync(new Wire(Console.OpenStandardOutput()));
+    await session.RunAsync(Console.OpenStandardInput());
+    return 0;
+}
+catch (IOException error)
+{
+    Console.Error.WriteLine(error.Message);
+    return 1;
+}
