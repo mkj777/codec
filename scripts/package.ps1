@@ -3,18 +3,34 @@ param(
     [ValidatePattern('^\d+\.\d+\.\d+([+-][0-9A-Za-z.-]+)?$')]
     [string]$Version
 )
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
 
 $repo = Split-Path -Parent $PSScriptRoot
-$publish = Join-Path $repo 'obj\publish-avalonia'
-$releases = Join-Path $repo 'obj\velopack-releases'
+$package = Join-Path $repo 'target\package'
+$releases = Join-Path $repo 'target\releases'
+$env:Path += ";${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+$env:CODEC_VERSION = $Version
 
-dotnet publish (Join-Path $repo 'Codec.Avalonia\Codec.Avalonia.csproj') `
-    -c Release -r win-x64 --self-contained true `
-    -p:Platform=x64 -p:PublishSingleFile=false -o $publish
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+Push-Location $repo
+try {
+    if (Test-Path $package) { Remove-Item -Recurse -Force $package }
+    New-Item -ItemType Directory $package | Out-Null
 
-vpk pack --packId Codec --packVersion $Version --packDir $publish `
-    --mainExe Codec.exe --packTitle Codec `
-    --icon (Join-Path $repo 'Codec.Avalonia\Assets\icon.ico') `
-    --outputDir $releases
-exit $LASTEXITCODE
+    pnpm --dir ui install --frozen-lockfile
+    pnpm --dir ui exec vite build
+    Copy-Item -Recurse ui\dist $package\ui
+
+    dotnet publish core\core.csproj -c Release -o target\core -p:Version=$Version
+    Copy-Item target\core\codec-core.exe $package
+
+    cargo build --locked --release -p codec
+    Copy-Item target\release\codec.exe $package
+
+    vpk pack --packId Codec --packVersion $Version --packDir $package `
+        --mainExe codec.exe --packTitle Codec `
+        --icon Codec.Avalonia\Assets\icon.ico --outputDir $releases
+}
+finally {
+    Pop-Location
+}

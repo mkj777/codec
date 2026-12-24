@@ -17,6 +17,7 @@ inherits = "release"
 lto = false
 codegen-units = 16
 incremental = true
+panic = "unwind"
 
 [patch.crates-io]
 blitz-dom = { path = "vendor/blitz-dom" }
