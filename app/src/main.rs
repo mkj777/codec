@@ -348,3 +348,39 @@ fn main() {
         }),
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use std::fs::OpenOptions;
+    use std::os::windows::fs::OpenOptionsExt;
+
+    use super::*;
+
+    #[test]
+    fn us_073_a_reset_stops_at_a_file_in_use_and_deletes_the_library_last() {
+        let folder = std::env::temp_dir().join(format!("codec-test-{}-reset", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(folder.join("Assets/a")).unwrap();
+        for name in ["Assets/a/cover.jpg", "crash.log", "library.json", "library.json.bak", "settings.json", "notes.txt"] {
+            std::fs::write(folder.join(name), "here").unwrap();
+        }
+        let erase = || stored(&folder).iter().try_for_each(|path| delete(path));
+
+        let held = OpenOptions::new().read(true).share_mode(0).open(folder.join("settings.json")).unwrap();
+        assert!(erase().is_err());
+        assert!(folder.join("library.json").exists());
+
+        drop(held);
+        erase().unwrap();
+        let left: Vec<_> = std::fs::read_dir(&folder).unwrap().map(|file| file.unwrap().file_name()).collect();
+        assert_eq!(left, ["notes.txt"]);
+    }
+
+    #[test]
+    fn us_080_only_the_first_start_gets_a_library() {
+        let (one, other) = (std::process::id(), !std::process::id());
+        assert!(shell::claim(one, true));
+        assert!(!shell::claim(one, false));
+        assert!(shell::claim(other, false));
+    }
+}

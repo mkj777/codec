@@ -313,6 +313,19 @@ mod tests {
     }
 
     #[test]
+    fn us_073_an_end_waits_until_the_work_is_over() {
+        let (core, ..) = pretend("end");
+        let other = core.clone();
+        let work = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(150));
+            other.line.lock().unwrap().active = false;
+        });
+        core.end();
+        assert!(!core.line.lock().unwrap().active);
+        work.join().unwrap();
+    }
+
+    #[test]
     fn a_core_that_cannot_start_says_so() {
         let (core, _, heard) = pretend("missing");
         *core.line.lock().unwrap() = Line::default();
