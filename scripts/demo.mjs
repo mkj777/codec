@@ -146,7 +146,7 @@ await Promise.all(
 
 // Riot's games are not on Steam; their art ships with the app.
 const assets = path.join(root, "Codec.Avalonia/Assets");
-await cp(path.join(assets, "Riot"), path.join(demo, "riot"), { recursive: true });
+await cp(path.join(root, "Codec.Core/Assets/Riot"), path.join(demo, "riot"), { recursive: true });
 await cp(path.join(assets, "Platforms"), path.join(demo, "Platforms"), { recursive: true });
 await cp(path.join(assets, "shrimpSleep.png"), path.join(demo, "shrimpSleep.png"));
 for (const [i, [folder, prefix, name, last, size, released, genres]] of riot.entries()) {
@@ -161,5 +161,5 @@ for (const [i, [folder, prefix, name, last, size, released, genres]] of riot.ent
 }
 const done = library.filter(Boolean);
 await writeFile(path.join(demo, "library.json"), JSON.stringify(done, null, 1));
-await writeFile(path.join(demo, "settings.json"), JSON.stringify({ OnboardingCompleted: true, CloseToTray: false, Theme: "Codec" }, null, 1));
+await writeFile(path.join(demo, "settings.json"), JSON.stringify({ OnboardingCompleted: true, CloseToTray: false, Theme: "Classic" }, null, 1));
 console.log(`${done.length} games, ${done.filter((g) => !g.LibHeroCache || !g.LibLogoCache || !g.LibCapsuleCache).length} with missing art`);

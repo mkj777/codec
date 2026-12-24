@@ -56,7 +56,7 @@ function Press($code) {
 function Save($name) {
   $r = New-Object Codec.Win+Rect
   [void][Codec.Win]::GetWindowRect($window, [ref]$r)
-  $picture = [Drawing.Bitmap]::new($r.R - $r.L, $r.B - $r.T)
+  $picture = [Drawing.Bitmap]::new($r.R - $r.L, $r.B - $r.T, [Drawing.Imaging.PixelFormat]::Format24bppRgb)
   $canvas = [Drawing.Graphics]::FromImage($picture)
   $dc = $canvas.GetHdc()
   [void][Codec.Win]::PrintWindow($window, $dc, 2)
