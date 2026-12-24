@@ -542,7 +542,7 @@ namespace Codec.Services.Fetching
             return union == 0 ? 0 : (int)Math.Round(overlap / (double)union * 60);
         }
 
-        private static string NormalizeIgdbLookupName(string? name)
+        internal static string NormalizeIgdbLookupName(string? name)
         {
             if (string.IsNullOrWhiteSpace(name))
             {
@@ -553,7 +553,7 @@ namespace Codec.Services.Fetching
             normalized = TrademarkRegex.Replace(normalized, " ");
             normalized = Regex.Replace(normalized, @"(?<=[a-z])(?=[A-Z])", " ");
             normalized = Regex.Replace(normalized, @"\b(tm|r)\b", " ", RegexOptions.IgnoreCase);
-            normalized = Regex.Replace(normalized, @"[^A-Za-z0-9]+", " ");
+            normalized = Regex.Replace(normalized, @"[^\p{L}\p{N}]+", " ");
             return Regex.Replace(normalized, @"\s+", " ").Trim().ToLowerInvariant();
         }
 

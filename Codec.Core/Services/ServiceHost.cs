@@ -18,7 +18,7 @@ namespace Codec.Services
         public MetadataCache Cache { get; }
         public LibraryStorageService LibraryStorage { get; }
         public AppSettingsService AppSettings { get; }
-        public AppResetService AppReset { get; }
+        public AppResetService AppReset { get; set; }
 
         // Resolving
         public GameDetailsService GameDetails { get; }

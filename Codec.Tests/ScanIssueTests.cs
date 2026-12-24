@@ -161,11 +161,11 @@ namespace Codec.Tests
         [Fact]
         public void EveryReason_HasItsOwnPlainLine()
         {
-            Assert.Equal("Artwork could not be downloaded", ImportIssue.Describe(ImportIssueReason.ArtworkMissing));
-            Assert.Equal("Something needed for this game is missing", ImportIssue.Describe(ImportIssueReason.FilesMissing));
-            Assert.Equal("Could not be checked online", ImportIssue.Describe(ImportIssueReason.CouldNotCheckOnline));
-            Assert.Equal("This game could not be read", ImportIssue.Describe(ImportIssueReason.Unreadable));
-            Assert.Equal("Something went wrong while adding it", ImportIssue.Describe(ImportIssueReason.Unexpected));
+            Assert.Equal("Artwork could not be downloaded. Check your connection and scan again", ImportIssue.Describe(ImportIssueReason.ArtworkMissing));
+            Assert.Equal("A file this game needs is missing. Check its folder and scan again", ImportIssue.Describe(ImportIssueReason.FilesMissing));
+            Assert.Equal("Could not be checked online. Check your connection and scan again", ImportIssue.Describe(ImportIssueReason.CouldNotCheckOnline));
+            Assert.Equal("This game could not be read. Check its folder and scan again", ImportIssue.Describe(ImportIssueReason.Unreadable));
+            Assert.Equal("Something went wrong while adding it. Try scanning again", ImportIssue.Describe(ImportIssueReason.Unexpected));
 
             var lines = Enum.GetValues<ImportIssueReason>().Select(ImportIssue.Describe).ToList();
             Assert.Equal(lines.Count, lines.Distinct().Count());
@@ -205,8 +205,8 @@ namespace Codec.Tests
             Assert.Equal(
                 new[]
                 {
-                    new NoticeDetailItem("alpha", "Artwork could not be downloaded"),
-                    new NoticeDetailItem("Zeta", "This game could not be read"),
+                    new NoticeDetailItem("alpha", "Artwork could not be downloaded. Check your connection and scan again"),
+                    new NoticeDetailItem("Zeta", "This game could not be read. Check its folder and scan again"),
                 },
                 rows);
         }
