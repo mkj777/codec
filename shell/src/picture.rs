@@ -383,6 +383,10 @@ impl Widget for Picture {
         }
     }
 
+    fn takes_input(&self) -> bool {
+        false
+    }
+
     fn requires_redraw(&self) -> bool {
         self.shown_at.is_some_and(|at| at.elapsed().as_secs_f64() < FADE)
     }

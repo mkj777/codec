@@ -249,6 +249,7 @@ pub(crate) fn handle_dom_event(
     if let Some(widget_data) = node
         .element_data_mut()
         .and_then(|el| el.custom_widget_data_mut())
+        .filter(|data| data.widget.takes_input())
     {
         let set_focus = matches!(
             &event.data,

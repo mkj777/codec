@@ -420,6 +420,21 @@ button:focus-visible {
     animation: rise 0.4s var(--ease-codec) 1.48s both;
   }
 }
+/* With Windows' animations off, everything is at rest from the start. */
+:root[data-still] * {
+  transition: none !important;
+  animation: none !important;
+}
+:root[data-still] .launch {
+  & .mosaic {
+    opacity: 0.28;
+    transform: scale(0.84);
+  }
+  & .sweep {
+    display: none;
+  }
+}
+
 @keyframes rise {
   from {
     opacity: 0;

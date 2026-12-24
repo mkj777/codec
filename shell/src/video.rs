@@ -116,6 +116,10 @@ impl Widget for Video {
         }
     }
 
+    fn takes_input(&self) -> bool {
+        false
+    }
+
     fn paint(&mut self, ctx: &mut dyn RenderContext, _: &ComputedStyles, width: u32, height: u32, _: f64) -> Scene {
         let mut scene = Scene::new();
         let Some((player, fresh)) = &self.player else { return scene };

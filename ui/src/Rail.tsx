@@ -13,6 +13,7 @@ export function Rail() {
   return (
     <aside
       class={`relative h-full flex-none overflow-hidden bg-rail transition-[width] duration-[180ms] ease-out ${open ? "w-60" : "w-0"}`}
+      onContextMenu={() => !useApp.getState().menu && configure({ IsSidebarCollapsed: true })}
     >
       <div
         class={`flex h-full w-60 flex-col border-r border-line transition-opacity duration-[160ms] ease-out ${open ? "" : "opacity-0"}`}
@@ -98,6 +99,7 @@ const Row = memo(({ game, on }: { game: Game; on: boolean }) => (
     onClick={() => set({ game: game.id, overlay: null })}
     onContextMenu={(e) => {
       e.preventDefault();
+      e.stopPropagation();
       set({ menu: { game: game.id, x: e.clientX, y: e.clientY } });
     }}
     class={`relative mb-px flex h-7 w-full items-center gap-2 rounded-small pr-2 pl-[7px] transition-colors duration-[140ms] ${

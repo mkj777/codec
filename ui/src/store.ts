@@ -47,6 +47,7 @@ type State = {
   settings: Partial<Settings>;
   ready: boolean;
   quiet: boolean;
+  still: boolean;
   unreadable: boolean;
   version: string | null;
   /** The window is closed to the tray: nothing is drawn, so nothing is kept. */
@@ -76,6 +77,7 @@ export const useApp = create<State>()(() => ({
   settings: {},
   ready: false,
   quiet: false,
+  still: false,
   unreadable: false,
   version: null,
   hidden: false,
@@ -97,6 +99,7 @@ export const set = useApp.setState;
 const now = useApp.getState;
 
 export function begin(start: Start) {
+  document.documentElement.toggleAttribute("data-still", start.still);
   const games = start.games.map((record) => ({ name: "", key: "", words: "", ...fresh, ...toGame(record) }) as Game);
   const unreadable = start.outcome === "unreadable";
   set({
@@ -104,6 +107,7 @@ export function begin(start: Start) {
     settings: start.settings,
     unreadable,
     quiet: start.quiet,
+    still: start.still,
     version: start.version,
     ready: true,
     welcome: !games.length && !start.settings.OnboardingCompleted && !unreadable ? "hello" : null,

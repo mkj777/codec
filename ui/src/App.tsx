@@ -125,18 +125,20 @@ function CaptionButton(props: { part: string; label: string; close?: boolean; on
 let seen = !!kept;
 
 const LAUNCH_AT_LEAST = 2200;
+const LAUNCH_AT_LEAST_STILL = 450;
 const LAUNCH_LEAVES = 300;
 
 /** Covers the start until both the sequence has played and the library is there. */
 function Launch() {
   const games = useApp((s) => s.games);
   const ready = useApp((s) => s.ready);
+  const still = useApp((s) => s.still);
   const [played, setPlayed] = useState(seen);
   const [gone, setGone] = useState(seen);
   const tiles = useMemo(() => games.filter((g) => g.installed && !g.hidden && g.cover).slice(0, 9), [ready]);
   useEffect(() => {
     if (!ready || played) return;
-    const timer = setTimeout(() => setPlayed(true), LAUNCH_AT_LEAST);
+    const timer = setTimeout(() => setPlayed(true), still ? LAUNCH_AT_LEAST_STILL : LAUNCH_AT_LEAST);
     return () => clearTimeout(timer);
   }, [ready]);
   useEffect(() => {
@@ -145,7 +147,7 @@ function Launch() {
       setGone(true);
       seen = true;
       maintain();
-    }, LAUNCH_LEAVES);
+    }, still ? 0 : LAUNCH_LEAVES);
     return () => clearTimeout(timer);
   }, [played]);
   if (gone) return null;

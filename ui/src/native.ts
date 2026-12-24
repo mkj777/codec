@@ -19,6 +19,8 @@ export type Start = {
   version: string | null;
   /** Set for measurements and tests: no background work starts by itself. */
   quiet: boolean;
+  /** Animations are switched off in Windows. */
+  still: boolean;
 };
 
 /** What the native side and the core process report. */
@@ -77,7 +79,7 @@ export function listen(receive: (message: Message) => void) {
 export async function start(): Promise<Start> {
   if (globalThis.native) return ask("start")!;
   const games: GameRecord[] = (stored = await (await fetch("/library.json")).json());
-  return { games, settings: { OnboardingCompleted: true, Theme: "Classic" }, outcome: "loaded", administrator: false, steam: true, version: null, quiet: true };
+  return { games, settings: { OnboardingCompleted: true, Theme: "Classic" }, outcome: "loaded", administrator: false, steam: true, version: null, quiet: true, still: false };
 }
 
 export const windowAction = (action: "minimize" | "maximize" | "close") => void globalThis.native?.invoke("window", action);

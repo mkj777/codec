@@ -107,6 +107,11 @@ pub trait Widget {
         false
     }
 
+    /// Whether the widget handles input itself. One that does not is clicked like any other element.
+    fn takes_input(&self) -> bool {
+        true
+    }
+
     /// Handle input events (mouse, keyboard, etc)
     ///
     /// A drag over the widget is refused unless the widget sets the `dropEffect` of the
