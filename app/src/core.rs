@@ -115,6 +115,8 @@ impl Core {
         let mut child = Command::new(&self.program)
             .arg("--data-dir")
             .arg(&self.data.folder)
+            // Collects garbage after every 4 MB (hexadecimal) instead of after the size of the processor's cache.
+            .env("DOTNET_GCgen0size", "400000")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
