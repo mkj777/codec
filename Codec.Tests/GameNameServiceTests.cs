@@ -1,3 +1,4 @@
+using System.Text;
 using Codec.Services.Resolving;
 using Codec.Services.Storage;
 using System.Reflection;
@@ -8,6 +9,31 @@ namespace Codec.Tests
     [Trait("Story", "US-053")]
     public sealed class GameNameServiceTests
     {
+        [Theory]
+        [InlineData(1, 100)]
+        [InlineData(1, 32 * 1024 - 310)]
+        [InlineData(1, 32 * 1024 - 12)]
+        [InlineData(1, 70_000)]
+        [InlineData(2, 32 * 1024 - 301)]
+        [InlineData(2, 32 * 1024 - 12)]
+        [InlineData(2, 70_000)]
+        public void FindCopyrightSnippet_FindsNoticeWhereverItLies(int bytesPerChar, int position)
+        {
+            Encoding encoding = bytesPerChar == 1 ? Encoding.Latin1 : Encoding.Unicode;
+            string text = new string('\n', position) + "Copyright (C) 2019 Example Studio\n" + new string('\n', 40_000) + "(c) 2021 Later";
+            using var file = new MemoryStream(encoding.GetBytes(text));
+
+            Assert.Equal("Copyright (C) 2019 Example Studio", GameNameService.FindCopyrightSnippet(file, encoding, bytesPerChar));
+        }
+
+        [Fact]
+        public void FindCopyrightSnippet_ReturnsNullWithoutNotice()
+        {
+            using var file = new MemoryStream(new byte[100_000]);
+
+            Assert.Null(GameNameService.FindCopyrightSnippet(file, Encoding.Latin1, 1));
+        }
+
         [Theory]
         [InlineData("resident evil 2", "resident evil 4")]
         [InlineData("resident evil ii", "resident evil 4")]
