@@ -61,7 +61,7 @@ type State = {
   panel: Panel;
   overlay: Overlay;
   menu: { game: string; x: number; y: number } | null;
-  steam: { token: boolean; busy: boolean; waiting: boolean; code: string[] | null };
+  steam: { token: boolean; busy: boolean; waiting: boolean; share: number | null; code: string[] | null };
   importing: { active: boolean; scanning: boolean; added: number; left: number; outcome: string };
   welcome: "hello" | "scanning" | "done" | null;
   resetting: boolean;
@@ -89,7 +89,7 @@ export const useApp = create<State>()(() => ({
   panel: null,
   overlay: null,
   menu: null,
-  steam: { token: false, busy: false, waiting: false, code: null },
+  steam: { token: false, busy: false, waiting: false, share: null, code: null },
   importing: { active: false, scanning: false, added: 0, left: 0, outcome: "None" },
   welcome: null,
   resetting: false,
@@ -114,7 +114,7 @@ export function begin(start: Start) {
     version: start.version,
     ready: true,
     welcome: !games.length && !start.settings.OnboardingCompleted && !unreadable ? "hello" : null,
-    steam: { token: start.steam, busy: false, waiting: false, code: null },
+    steam: { token: start.steam, busy: false, waiting: false, share: null, code: null },
   });
   if (start.administrator)
     notify({ id: "admin", kind: "warning", text: "Running as Administrator", detail: "Some features may not work correctly.", closes: true });
@@ -314,17 +314,18 @@ function showSteam(state: Extract<Message, { on: "steam" }>) {
       token: state.state === "off" || state.state === "sign-in-needed" ? false : s.steam.token || state.state === "syncing" || state.state === "done",
       busy,
       waiting: state.state === "code",
+      share: state.state === "syncing" && state.total ? (state.done / state.total) * 100 : null,
       code: state.state === "code" ? s.steam.code : null,
     },
   }));
   if (state.state === "sign-in-needed") notify({ id: "steam", kind: "warning", text: "Steam needs a new sign-in", closes: true });
   if (state.background) return;
-  if (state.state === "syncing" || state.state === "achievements") {
-    const share = state.total ? (state.done / state.total) * 100 : null;
+  if (state.state === "syncing") {
+    const { share } = now().steam;
     notify({ id: "steam", kind: "working", text: share === null ? "Syncing Steam library" : percent("Syncing Steam library", share), percent: share });
   } else if (state.state === "stopped") {
     notify({ id: "steam", kind: "error", text: "Steam sync stopped", detail: state.message, closes: true });
-  } else if (state.state === "cancelled" || state.state === "done" || state.state === "off") {
+  } else if (state.state !== "code") {
     dismiss("steam");
   }
 }

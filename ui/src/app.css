@@ -141,6 +141,19 @@
   }
 }
 
+.sweeping {
+  background: linear-gradient(to right, transparent, var(--primary), transparent);
+  animation: sweeping 1.4s ease-in-out infinite;
+}
+@keyframes sweeping {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
 button:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;

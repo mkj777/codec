@@ -149,6 +149,17 @@ export function Reveal(props: { open: boolean; rise?: boolean; from?: "right"; i
   );
 }
 
+/** Progress as a line one pixel high: filled from the left, or sweeping while nobody knows how far it is. */
+export const Hairline = (props: { share: number | null; class?: string }) => (
+  <div class={`relative h-px overflow-hidden bg-line ${props.class ?? ""}`}>
+    {props.share === null ? (
+      <span class="sweeping absolute inset-y-0 left-0 w-2/5" />
+    ) : (
+      <span class="absolute inset-y-0 left-0 bg-primary transition-[width] duration-200" style={{ width: `${props.share}%` }} />
+    )}
+  </div>
+);
+
 /** Which rows of a long list are near enough to the viewport to exist. */
 export function useWindowed(rows: number, height: number, overscan: number) {
   const ref = useRef<HTMLDivElement>(null);

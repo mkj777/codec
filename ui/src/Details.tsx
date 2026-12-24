@@ -5,7 +5,7 @@ import { Franchise, timeline } from "./Franchise";
 import { GameSettings } from "./GameSettings";
 import { Media } from "./Media";
 import { ask, type PictureTones } from "./native";
-import { IconButton, openLink, Reveal, usePulse } from "./parts";
+import { Hairline, IconButton, openLink, Reveal, usePulse } from "./parts";
 import { type Detail, play, set, useApp } from "./store";
 import { controller, count, date, platforms, playtime } from "./text";
 
@@ -147,7 +147,15 @@ function Page({ game }: { game: Detail }) {
           </Fact>
         </div>
         <div class="facts-main">
-          <Fact label="Steam Achievements">{total > 0 && `${unlocked} / ${total}`}</Fact>
+          {total > 0 && (
+            <div class="flex flex-col gap-1">
+              <div class="flex items-center justify-between gap-3">
+                <span class="text-[13px] leading-[18px] text-muted">Steam Achievements</span>
+                <span class="text-[15px] leading-5 font-semibold">{`${unlocked} / ${total}`}</span>
+              </div>
+              <Hairline share={(unlocked / total) * 100} />
+            </div>
+          )}
           <Fact label="Steam Reviews">
             {text(game.SteamReviewSummary) && (
               <span class="flex items-baseline gap-2">

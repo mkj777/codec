@@ -366,6 +366,9 @@
     focus() {
       host.focus(this.$);
     }
+    click() {
+      this.dispatchEvent(Object.assign(new Event("click"), { bubbles: true, cancelable: true, button: 0 }));
+    }
     blur() {
       if (document.activeElement === this) host.focus(0);
     }

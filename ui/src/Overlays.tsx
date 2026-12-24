@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { SteamCode } from "./Code";
 import { Chip } from "./Franchise";
 import { tell, windowAction } from "./native";
-import { Button, IconButton, MenuItem, openLink, Reveal } from "./parts";
+import { Button, Hairline, IconButton, MenuItem, openLink, Reveal } from "./parts";
 import {
   configure, connectSteam, isConnected, restore, scan, type Settings, set, toggleFavourite, useApp, useReady, type View,
 } from "./store";
@@ -236,6 +236,7 @@ function SteamTab() {
           )}
         </Setting>
       )}
+      {steam.busy && !steam.waiting && <Hairline share={steam.share} class="mx-6" />}
       {steam.waiting && (
         <div class="py-2">
           <SteamCode side={180} />

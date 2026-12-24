@@ -39,3 +39,4 @@ One line per decision: `YYYY-MM-DD: decision — short reason`. Oldest first.
 2026-12-24: Prices and reviews come from Steam's store API instead of SteamSpy and the review address — the review address now leads to the store's home page, so no game had reviews, and one request answers for fifty games.
 2026-12-24: IGDB is asked for the exact title before it is searched — a title query shares its request with nine others, a search does not.
 2026-12-24: Closing Options while the Steam code is waiting cancels the sign-in — nobody can scan a code that is gone, and the work process would keep running for it.
+2026-12-24: A Steam sync fetches details and covers first, shows games as they are ready and reads achievements last — Steam answers one achievement request every 1.5 seconds, so a first sync showed nothing new for minutes.
