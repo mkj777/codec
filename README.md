@@ -20,7 +20,7 @@ With 40 games on the PC, half of them stand on the shelf a tenth of a second aft
 | | Codec 0.8.0 | Codec now |
 |---|---:|---:|
 | First search, every game on the shelf | 17 s | **1.2 s** |
-| First search, every detail loaded | 17 s | **4.7 s** |
+| First search, every detail loaded | 17 s | **4.8 s** |
 | Later search, nothing new | 1.7 s | **0.1 s** |
 | Window on the screen | 0.4 s | **0.09 s** |
 | Memory | 240 MB | **28 MB** |
