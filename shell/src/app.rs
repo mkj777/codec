@@ -1,0 +1,272 @@
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime};
+
+use blitz_dom::FontContext;
+use blitz_traits::shell::{ColorScheme, Viewport};
+use blitz_shell::{BlitzApplication, BlitzShellEvent, BlitzShellProxy, WindowConfig, create_default_event_loop};
+use parley::fontique::{Blob, Collection, CollectionOptions, SourceCache};
+use peniko::Color;
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use windows::Win32::Foundation::HWND;
+use windows::Win32::UI::HiDpi::GetDpiForSystem;
+use winit::application::ApplicationHandler;
+use winit::event::WindowEvent;
+use winit::event_loop::{ActiveEventLoop, ControlFlow};
+use winit::window::{WindowAttributes, WindowId};
+
+use crate::frame::Frame;
+use crate::page::Page;
+use crate::picture::{Pictures, PicturesReady};
+use crate::render::{D2dWindowRenderer, DRAWN};
+use crate::script::Invoke;
+
+pub enum Interface {
+    Built { script: &'static str, style: &'static str },
+    /// Reads `app.js` and `app.css` from a folder and follows their changes.
+    Folder(PathBuf),
+}
+
+pub struct Config {
+    pub title: &'static str,
+    pub size: (f64, f64),
+    pub min_size: (f64, f64),
+    pub background: [u8; 3],
+    pub fonts: Vec<&'static [u8]>,
+    pub interface: Interface,
+    /// The folder that relative picture paths start from.
+    pub pictures: PathBuf,
+    pub invoke: Invoke,
+}
+
+struct Reload;
+
+/// Set by `CODEC_SYNTHETIC_INPUT` for tests: they post pointer messages while the real pointer is elsewhere,
+/// and their window must not take the focus away from whoever is using the computer.
+pub fn synthetic_input() -> bool {
+    std::env::var_os("CODEC_SYNTHETIC_INPUT").is_some()
+}
+
+struct App {
+    blitz: BlitzApplication<D2dWindowRenderer>,
+    config: Config,
+    frame: Option<&'static Frame>,
+    shown: bool,
+    pace: Option<Pace>,
+}
+
+/// How long frames take and how evenly they come, printed on exit when `CODEC_FRAMES` is set.
+#[derive(Default)]
+struct Pace {
+    work: Vec<f64>,
+    resolve: Vec<f64>,
+    paint: Vec<f64>,
+    submit: Vec<f64>,
+    gaps: Vec<f64>,
+    last: Option<Instant>,
+}
+
+impl Pace {
+    fn frame(&mut self, start: Instant) {
+        let [begin, painted, drawn] = DRAWN.get();
+        if drawn < start {
+            return;
+        }
+        let span = |from: Instant, to: Instant| (to - from).as_secs_f64() * 1e3;
+        self.work.push(span(start, drawn));
+        self.resolve.push(span(start, begin));
+        self.paint.push(span(begin, painted));
+        self.submit.push(span(painted, drawn));
+        if let Some(last) = self.last.replace(drawn) {
+            let gap = (drawn - last).as_secs_f64() * 1e3;
+            // A longer pause means that nothing was moving.
+            if gap < 100.0 {
+                self.gaps.push(gap);
+            }
+        }
+    }
+}
+
+impl Drop for Pace {
+    fn drop(&mut self) {
+        let Self { work, resolve, paint, submit, gaps, .. } = self;
+        for (name, values) in
+            [("work", work), ("- resolve", resolve), ("- paint", paint), ("- submit", submit), ("gap", gaps)]
+        {
+            values.sort_by(f64::total_cmp);
+            let at = |part: f64| values.get(((values.len() as f64 - 1.0) * part) as usize).copied().unwrap_or(0.0);
+            eprintln!(
+                "{name}: {} frames, median {:.2} ms, p95 {:.2} ms, p99 {:.2} ms, max {:.2} ms",
+                values.len(), at(0.5), at(0.95), at(0.99), at(1.0)
+            );
+        }
+    }
+}
+
+impl Config {
+    fn page(&self, proxy: &BlitzShellProxy, kept: Option<String>) -> Page {
+        let (script, style) = match &self.interface {
+            Interface::Built { script, style } => (script.to_string(), style.to_string()),
+            Interface::Folder(folder) => {
+                let read = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap_or_default();
+                (read("app.js"), read("app.css"))
+            }
+        };
+        let mut fonts = FontContext {
+            source_cache: SourceCache::new_shared(),
+            collection: Collection::new(CollectionOptions { shared: false, system_fonts: true }),
+        };
+        for font in &self.fonts {
+            fonts.collection.register_fonts(Blob::new(Arc::new(*font)), None);
+        }
+        let pictures = Rc::new(Pictures::new(self.pictures.clone(), proxy.clone()));
+        let scale = unsafe { GetDpiForSystem() } as f64 / 96.0;
+        let physical = |length: f64| (length * scale).round() as u32;
+        let viewport = Viewport::new(physical(self.size.0), physical(self.size.1), scale as f32, ColorScheme::Dark);
+        Page::new(&script, &style, viewport, fonts, pictures, self.invoke.clone(), kept)
+    }
+}
+
+#[cfg(feature = "devtools")]
+fn is_devtools_key(event: &WindowEvent) -> bool {
+    use winit::keyboard::{Key, NamedKey};
+    matches!(event, WindowEvent::KeyboardInput { event, .. }
+        if event.state.is_pressed() && event.logical_key == Key::Named(NamedKey::F12))
+}
+
+fn follow(folder: PathBuf, proxy: BlitzShellProxy) {
+    let stamp = move || {
+        ["app.js", "app.css"].map(|name| {
+            folder.join(name).metadata().and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH)
+        })
+    };
+    std::thread::spawn(move || {
+        let mut seen = stamp();
+        loop {
+            std::thread::sleep(Duration::from_millis(50));
+            let now = stamp();
+            if now != seen {
+                seen = now;
+                std::thread::sleep(Duration::from_millis(40));
+                proxy.send_event(BlitzShellEvent::embedder_event(Reload));
+            }
+        }
+    });
+}
+
+pub fn run(config: Config) {
+    let event_loop = create_default_event_loop();
+    let (proxy, queue) = BlitzShellProxy::new(event_loop.create_proxy());
+    if let Interface::Folder(folder) = &config.interface {
+        follow(folder.clone(), proxy.clone());
+    }
+    let page = config.page(&proxy, None);
+    let mut blitz = BlitzApplication::new(proxy, queue);
+    let attributes = WindowAttributes::default()
+        .with_title(config.title)
+        .with_surface_size(winit::dpi::LogicalSize::new(config.size.0, config.size.1))
+        .with_min_surface_size(winit::dpi::LogicalSize::new(config.min_size.0, config.min_size.1))
+        .with_active(!synthetic_input())
+        .with_visible(false);
+    let pace = std::env::var_os("CODEC_FRAMES").map(|_| Pace::default());
+    let [r, g, b] = config.background;
+    let renderer = D2dWindowRenderer::new(Color::from_rgb8(r, g, b));
+    blitz.add_window(WindowConfig::with_attributes(Box::new(page), renderer, attributes));
+    event_loop.run_app(Box::new(App { blitz, config, frame: None, shown: false, pace })).unwrap();
+}
+
+impl App {
+    fn handle(&mut self, event_loop: &dyn ActiveEventLoop, event: BlitzShellEvent) {
+        let BlitzShellEvent::Embedder(message) = &event else {
+            let ready = matches!(event, BlitzShellEvent::ResumeReady { .. });
+            self.blitz.handle_blitz_shell_event(event_loop, event);
+            if ready && !self.shown {
+                self.show();
+            }
+            return;
+        };
+        let proxy = self.blitz.proxy.clone();
+        for view in self.blitz.windows.values_mut() {
+            if message.is::<PicturesReady>() {
+                view.downcast_doc_mut::<Page>().deliver_pictures();
+                view.request_redraw();
+            } else if message.is::<Reload>() {
+                let kept = view.downcast_doc_mut::<Page>().script.keep();
+                let page = self.config.page(&proxy, kept);
+                if let Some(frame) = self.frame {
+                    frame.show(Rc::downgrade(page.document()));
+                }
+                view.replace_document(Box::new(page), false);
+            }
+        }
+    }
+
+    /// The window appears with its first picture already drawn.
+    fn show(&mut self) {
+        self.shown = true;
+        for view in self.blitz.windows.values_mut() {
+            view.is_visible = true;
+            view.redraw();
+            view.window.set_visible(true);
+        }
+    }
+}
+
+impl ApplicationHandler for App {
+    fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.blitz.can_create_surfaces(event_loop);
+        for view in self.blitz.windows.values_mut() {
+            let Ok(RawWindowHandle::Win32(handle)) = view.window.window_handle().map(|h| h.as_raw()) else { continue };
+            let page = Rc::downgrade(view.downcast_doc_mut::<Page>().document());
+            self.frame.get_or_insert_with(|| Frame::attach(HWND(handle.hwnd.get() as _), page, self.config.size));
+        }
+    }
+
+    fn destroy_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.blitz.destroy_surfaces(event_loop);
+    }
+
+    fn window_event(&mut self, event_loop: &dyn ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        let resized = matches!(event, WindowEvent::SurfaceResized(_));
+        let start = matches!(event, WindowEvent::RedrawRequested).then(Instant::now);
+        #[cfg(feature = "devtools")]
+        if is_devtools_key(&event)
+            && let Some(view) = self.blitz.windows.get(&id)
+        {
+            let document = view.doc.inner().id();
+            self.blitz.open_devtools(document);
+            return;
+        }
+        self.blitz.window_event(event_loop, id, event);
+        if resized
+            && self.shown
+            && let Some(view) = self.blitz.windows.get_mut(&id)
+        {
+            view.redraw();
+        }
+        if let (Some(pace), Some(start)) = (&mut self.pace, start) {
+            pace.frame(start);
+        }
+    }
+
+    fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
+        while let Ok(event) = self.blitz.event_queue.try_recv() {
+            self.handle(event_loop, event);
+        }
+    }
+
+    fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.blitz.about_to_wait(event_loop);
+        for view in self.blitz.windows.values_mut() {
+            let script = view.downcast_doc_mut::<Page>().script.clone();
+            script.run_timers();
+            let Some(timer) = script.next_timer() else { continue };
+            let next = match event_loop.control_flow() {
+                ControlFlow::WaitUntil(other) => other.min(timer),
+                _ => timer,
+            };
+            event_loop.set_control_flow(ControlFlow::WaitUntil(next.max(Instant::now())));
+        }
+    }
+}
