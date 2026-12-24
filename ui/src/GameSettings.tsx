@@ -29,7 +29,8 @@ export function GameSettings({ game }: { game: Detail }) {
   };
   return (
     <aside class="h-full overflow-y-auto rounded-l-large border border-r-0 border-line bg-canvas">
-      <div class="flex min-h-full flex-col gap-3 p-4">
+      <div class="relative flex min-h-full flex-col gap-3 p-4">
+        {changing && <div class="absolute inset-0" onClick={() => setChanging(false)} />}
         <header class="flex items-center gap-2">
           <Settings size={14} strokeWidth={1.75} class="text-muted" />
           <h2 class="flex-1 text-[16px] leading-6 font-bold">Game Settings</h2>
@@ -60,7 +61,6 @@ export function GameSettings({ game }: { game: Detail }) {
             <div class="relative mt-2 flex gap-2">
               <Act onClick={() => setChanging(!changing)}>Change</Act>
               {changed && <Act onClick={() => patch(game.Id, { LaunchScript: null, UseLaunchScriptOverride: false, UseExecutableOverride: false })}>Reset</Act>}
-              {changing && <div class="fixed inset-0" onClick={() => setChanging(false)} />}
               <Reveal open={changing} rise class="popup menu absolute top-9 left-0 z-1 w-[180px] rounded-medium p-[6px]">
                 <MenuItem onClick={() => pick("script")}>Launch script</MenuItem>
                 <MenuItem onClick={() => pick("executable")}>Executable</MenuItem>

@@ -25,7 +25,7 @@ Codec is a Windows app made of two programs. `codec.exe` is written in Rust: it 
 - A control shows its `data-tip` when the pointer rests on it.
 - Long lists only contain the rows near the viewport (`useWindowed`).
 
-What the engine does not do: `backdrop-filter`, `mix-blend-mode`, conic gradients, `drop-shadow` filters, colour emoji. `user-select` has to be set on every element. An absolutely positioned child needs a positioned parent, or it lies above its siblings.
+What the engine does not do: `backdrop-filter`, `mix-blend-mode`, conic gradients, `drop-shadow` filters, colour emoji. `user-select` has to be set on every element. An absolutely positioned child needs a positioned parent, or it lies above its siblings. An element with `position: fixed` takes the pointer from everything else, whatever its `z-index`.
 
 ## The core program
 
