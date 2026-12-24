@@ -50,3 +50,5 @@ One line per decision: `YYYY-MM-DD: decision — short reason`. Oldest first.
 2026-12-24: A found game goes onto the shelf with its name and cover, and its details follow — waiting for both kept the 40 games of a first scan away for 10 s instead of 1.3 s.
 2026-12-24: Codec chooses the Steam server itself, the first one to answer — a new client is sent to servers anywhere in the world, and a far one cost up to 5 s.
 2026-12-24: The first scan is prepared while the greeting is on screen — opening the connections took up to 0.9 s after the click on Begin.
+2026-12-24: Releases come from a tag `v1.2.3` on `master` and are built and tried out by GitHub Actions — nobody has to build on their own PC, and what players get was installed, updated and removed once before.
+2026-12-24: Reviews of pull requests come from `mkj777/claude-review`; only the small file that starts them lies here.

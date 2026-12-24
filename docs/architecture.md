@@ -66,8 +66,16 @@ A surface that fades out (Details, Game Settings, an overlay, Options, a notice)
 
 `--data-dir <folder>` decides where Codec stores things; without it that is `%LOCALAPPDATA%\Codec Game Library`. A file is written next to the old one and swapped in, with the previous version kept as `.bak`. A library that cannot be read is set aside, never deleted. Problems and crashes of both programs are written to `crash.log`.
 
+## Releases
+
+- A tag `v1.2.3` on `master` starts `.github/workflows/release.yml`. The version comes from the tag alone; the project files stay at 0.0.0.
+- `package.yml` builds the package with `scripts/package.ps1` and tries it out with `scripts/try-package.ps1` on a runner: the published version updates to it, it starts, it updates itself, it is installed from scratch and removed. A pull request that changes the packaging runs the same.
+- Then the release waits for the CI of that commit, publishes all files at once and checks that the latest release serves the new version. Every installed Codec and the download button of the website read from there, so the name `Codec-win-Setup.exe`, the package id `Codec` and the channel `win` must stay.
+- To take a release back, turn it into a draft on GitHub.
+- `vpk` is pinned in `.config/dotnet-tools.json` to the version of the Velopack package in `Codec.Core`.
+
 ## Verification
 
-`scripts/check.sh` builds and tests everything. Tests never touch real app data: every C# path resolves through `AppDataPaths.Root`, which `Codec.Tests` redirects to a temp folder and which throws in a test host without a redirect.
+`scripts/check.sh` builds and tests everything. CI (`ci.yml`) runs it for every pull request and for `master`, the interface and the app beside the core. Tests never touch real app data: every C# path resolves through `AppDataPaths.Root`, which `Codec.Tests` redirects to a temp folder and which throws in a test host without a redirect.
 
 `scripts/drive.ps1` uses the running app like a player and saves pictures of the window; `.claude/skills/verify` explains it. It posts messages to the window, so it needs no focus and works while the PC is locked. With `CODEC_SYNTHETIC_INPUT` set, Play reports what it would start instead of starting it, and with `CODEC_QUIET` no background work starts by itself.

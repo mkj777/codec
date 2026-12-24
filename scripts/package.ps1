@@ -1,3 +1,4 @@
+# Builds Codec as it is installed: the app in target\package, the installer and the update package in target\releases.
 param(
     [Parameter(Mandatory = $true)]
     [ValidatePattern('^\d+\.\d+\.\d+([+-][0-9A-Za-z.-]+)?$')]
@@ -14,7 +15,9 @@ $env:CODEC_VERSION = $Version
 
 Push-Location $repo
 try {
-    if (Test-Path $package) { Remove-Item -Recurse -Force $package }
+    foreach ($folder in $package, $releases) {
+        if (Test-Path $folder) { Remove-Item -Recurse -Force $folder }
+    }
     New-Item -ItemType Directory $package | Out-Null
 
     pnpm --dir ui install --frozen-lockfile
@@ -22,12 +25,13 @@ try {
     Copy-Item -Recurse ui\dist $package\ui
 
     dotnet publish core\core.csproj -c Release -o target\core -p:Version=$Version
-    Copy-Item target\core\codec-core.exe $package
+    Copy-Item -Recurse target\core\codec-core.exe, target\core\Assets $package
 
     cargo build --locked --release -p codec
     Copy-Item target\release\codec.exe $package
 
-    vpk pack --packId Codec --packVersion $Version --packDir $package `
+    dotnet tool restore
+    dotnet vpk pack --packId Codec --packVersion $Version --packDir $package `
         --mainExe codec.exe --packTitle Codec `
         --icon Codec.Avalonia\Assets\icon.ico --outputDir $releases
 }

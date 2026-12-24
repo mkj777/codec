@@ -19,7 +19,7 @@ Codec is a clean, fast Windows game library that finds all your games, from Stea
 
 ### Installation
 
-Download Codec from the [website](https://codeclibrary.vercel.app/), or get `Codec-win-Setup.exe` from the [releases](https://github.com/mkj777/codec-releases/releases). Codec updates itself.
+Download Codec from the [website](https://codeclibrary.vercel.app/), or get `Codec-win-Setup.exe` from the [releases](https://github.com/mkj777/codec/releases/latest). Codec updates itself.
 
 Requires Windows 10 or later, x64.
 
@@ -39,14 +39,13 @@ To work on the interface, run `pnpm exec vite build --watch` in `ui/`; the runni
 
 ### Build
 
-A release needs the Velopack CLI as well:
-
 ```powershell
-dotnet tool install -g vpk
 .\scripts\package.ps1 -Version 0.9.0
 ```
 
-The app goes to `target\package`, the installer and update packages to `target\releases`.
+The app goes to `target\package`, the installer and the update package to `target\releases`.
+
+A release is a tag on `master`: `v0.9.0` builds that version, tries it out and publishes it. Nothing else does.
 
 ### Thanks
 

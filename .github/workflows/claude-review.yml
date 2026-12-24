@@ -1,0 +1,20 @@
+name: Claude Review
+
+# When a review starts is decided here; the review itself, its model and its rules are in mkj777/claude-review.
+on:
+  pull_request:
+    types: [opened, ready_for_review, labeled]
+
+jobs:
+  review:
+    uses: mkj777/claude-review/.github/workflows/review.yml@main
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: read
+      statuses: read
+    with:
+      tests-on: windows-latest
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      FIXER_TOKEN: ${{ secrets.FIXER_TOKEN }}

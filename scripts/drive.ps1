@@ -29,7 +29,10 @@ if (-not $Background) { $start.Environment['CODEC_QUIET'] = '1' }
 $start.UseShellExecute = $false
 $app = [Diagnostics.Process]::Start($start)
 $window = [IntPtr]::Zero
-while (-not $app.HasExited) {
+$latest = [DateTime]::Now.AddSeconds(30)
+while ($true) {
+  if ($app.HasExited) { throw "Codec ended with code $($app.ExitCode)" }
+  if ([DateTime]::Now -gt $latest) { $app.Kill(); throw 'Codec opened no window' }
   $window = [Codec.Win]::FindWindowEx(0, $window, [NullString]::Value, 'Codec')
   $owner = 0
   [void][Codec.Win]::GetWindowThreadProcessId($window, [ref]$owner)

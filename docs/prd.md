@@ -532,6 +532,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - [x] Updates are checked and downloaded through Velopack; "Check" beside Updates does it on demand and, in a build that is not installed, does nothing worse than say so.
 - [ ] A ready update shows a notice with an action that applies it and restarts.
 - [x] "Codec is up to date" and "Update failed" are shown as notices.
+- [x] Version 0.8.0 updates to the native app through the same feed. (`scripts/try-package.ps1`)
 - [ ] Verify with a packaged build against a test release feed.
 
 #### US-073: Reset Codec
