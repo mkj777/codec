@@ -20,6 +20,7 @@ namespace Codec.Tests
 
         private readonly string _root = Path.Combine(Path.GetTempPath(), $"codec-first-scan-{Guid.NewGuid():N}");
         private readonly ConcurrentQueue<string> _requests = new();
+        private bool _isOffline;
 
         public FirstScanTests() => Directory.CreateDirectory(_root);
 
@@ -95,6 +96,48 @@ namespace Codec.Tests
 
             Assert.Equal("Portal", Assert.Single(games).GameName);
             Assert.Equal(["Epic Games"], failed);
+        }
+
+        [Fact]
+        public async Task AKnownGame_IsFoundAgain_WithoutASingleRequest()
+        {
+            CreateGame(Path.Combine("Games", "Haste"), "Haste.exe", "UnityPlayer.dll");
+            Assert.Equal("Haste", Assert.Single(await ScanAsync(CreateScanner([]))).GameName);
+            Assert.NotEmpty(_requests);
+            _requests.Clear();
+
+            Assert.Equal("Haste", Assert.Single(await ScanAsync(CreateScanner([]))).GameName);
+            Assert.Empty(_requests);
+        }
+
+        [Fact]
+        public async Task AFolderNoDatabaseKnows_IsLookedUpOnce_UntilItChanges()
+        {
+            string folder = CreateGame("Thing", "Thing.exe");
+            GameScanner Scanner() => CreateScanner([new FakeLauncher("Folders", new GameCandidate("Thing", folder, HeuristicScanner.SourceName))], folders: "Nothing");
+            Assert.Empty(await ScanAsync(Scanner()));
+            Assert.NotEmpty(_requests);
+            _requests.Clear();
+
+            Assert.Empty(await ScanAsync(Scanner()));
+            Assert.Empty(_requests);
+
+            Directory.SetLastWriteTimeUtc(folder, DateTime.UtcNow.AddMinutes(1));
+            Assert.Empty(await ScanAsync(Scanner()));
+            Assert.NotEmpty(_requests);
+        }
+
+        [Fact]
+        public async Task ALookupThatFailed_IsRepeatedByTheNextScan()
+        {
+            string folder = CreateGame("Broken", "Broken.exe");
+            GameScanner Scanner() => CreateScanner([new FakeLauncher("Folders", new GameCandidate("Broken", folder, HeuristicScanner.SourceName))], folders: "Nothing");
+            _isOffline = true;
+            Assert.Empty(await ScanAsync(Scanner()));
+            _requests.Clear();
+
+            Assert.Empty(await ScanAsync(Scanner()));
+            Assert.NotEmpty(_requests);
         }
 
         [Fact]
@@ -184,6 +227,10 @@ namespace Codec.Tests
         {
             string url = request.RequestUri!.ToString();
             _requests.Enqueue(url);
+            if (_isOffline)
+                return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            if (url.Contains("rawg", StringComparison.OrdinalIgnoreCase))
+                return Json("""{"results":[]}""");
             if (url.Contains("GetItems", StringComparison.Ordinal))
             {
                 return Json("""
@@ -191,6 +238,8 @@ namespace Codec.Tests
                   "assets":{"asset_url_format":"steam/apps/10/${FILENAME}","library_capsule_2x":"abc/library_capsule_2x.jpg"}}]}}
                 """);
             }
+            if (request.Content?.ReadAsStringAsync().Result.Contains("Thing", StringComparison.Ordinal) == true)
+                return Json("[]");
             return url.EndsWith(".jpg", StringComparison.Ordinal)
                 ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("image", Encoding.UTF8, "image/jpeg") }
                 : Json("""[{ "id": 1, "name": "Haste", "slug": "haste" }]""");

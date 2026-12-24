@@ -137,22 +137,22 @@ internal sealed partial class Session
                 if (moved)
                     existing.MoveInstallTo(game);
                 existing.IsSteamOwned |= wasSteamOwned;
-                Complete(existing.Id);
+                Complete(existing.Id, isAwaited: !_scanIsBackground);
                 return [existing, .. DropRiotDuplicates()];
             }
             _games.Add(game);
-            Complete(game.Id);
+            Complete(game.Id, isAwaited: !_scanIsBackground);
             return [game, .. DropRiotDuplicates()];
         });
         return Task.CompletedTask;
     }
 
-    private void Complete(Guid id)
+    private void Complete(Guid id, bool isAwaited)
     {
         ReportDetails(id, loading: true);
         lock (_gate)
         {
-            Task completion = Start("details", () => CompleteAsync(id));
+            Task completion = Start("details", () => CompleteAsync(id), isAwaited);
             _completions.Add(completion);
             _ = completion.ContinueWith(done => Read(() => _completions.Remove(done)), TaskScheduler.Default);
         }
@@ -209,7 +209,7 @@ internal sealed partial class Session
             .Select(game => game.Id)
             .ToList()))
         {
-            Complete(id);
+            Complete(id, isAwaited: false);
         }
         await Task.WhenAll(Read(() => _completions.ToArray()));
     }

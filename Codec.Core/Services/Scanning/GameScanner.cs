@@ -357,8 +357,8 @@ namespace Codec.Services.Scanning
             if (IsUtility(candidate, batch, run))
                 return null;
 
-            if (await TryUseCacheAsync(candidate, batch, run, cancellationToken).ConfigureAwait(false) is { } cached)
-                return cached;
+            if (run.Cache.TryGetValid(candidate, out var known))
+                return UseCache(known, batch, run);
 
             // The search for the program and the question to IGDB run side by side.
             Task<LocalProgram> programSearch = FindProgramAsync(candidate, run, cancellationToken);
@@ -433,6 +433,7 @@ namespace Codec.Services.Scanning
                 if (!igdbId.HasValue && !igdbCallFailed && program.Copyright.Years.Count > 0)
                 {
                     batch.Flush("✗ REJECTED", $"no IGDB release-year match for exe©{string.Join("/", program.Copyright.Years.Order())}");
+                    run.Cache.Reject(candidate, executablePath);
                     Interlocked.Increment(ref run.RejectedMetadata);
                     Interlocked.Increment(ref run.RejectedIgdbYear);
                     return null;
@@ -496,6 +497,8 @@ namespace Codec.Services.Scanning
                 // a game at all, and offline that would list every unconfirmed folder.
                 if (lookupFailed)
                     run.SourceFailed?.Invoke(GameLookupSourceName);
+                else
+                    run.Cache.Reject(candidate, executablePath);
                 return null;
             }
 
@@ -503,7 +506,9 @@ namespace Codec.Services.Scanning
                 run.SourceFailed?.Invoke(GameLookupSourceName);
 
             batch.Log($"VALIDATED steam={steamId?.ToString() ?? "-"} epic={candidate.EpicAppId ?? "-"} igdb={igdbId?.ToString() ?? "-"} rawg={rawgId?.ToString() ?? "-"}");
-            run.Cache.Upsert(candidate, candidate.Name, executablePath, steamId, rawgId, candidate.LaunchScriptPath, igdbId);
+            // An entry stands for a finished check. What a failed lookup left open is checked again next time.
+            if (!lookupFailed)
+                run.Cache.Upsert(candidate, candidate.Name, executablePath, steamId, rawgId, candidate.LaunchScriptPath, igdbId);
             Interlocked.Increment(ref run.NewValidated);
             return new ValidatedScanCandidate(
                 steamId, candidate.Name, rawgId, candidate.Source, executablePath,
@@ -511,28 +516,12 @@ namespace Codec.Services.Scanning
                 batch, candidate.MetadataLookupName);
         }
 
-        private async Task<ValidatedScanCandidate?> TryUseCacheAsync(GameCandidate candidate, ScanLogBatch batch, ScanRun run, CancellationToken cancellationToken)
+        private static ValidatedScanCandidate? UseCache(ScanCache.CachedScanResult cached, ScanLogBatch batch, ScanRun run)
         {
-            if (!run.Cache.TryGetValid(candidate, out var cached))
-                return null;
-
-            string? staleReason = null;
-            if (!cached.IgdbId.HasValue && !string.IsNullOrEmpty(cached.ExecutablePath) &&
-                _gameName.TryGetExeCopyrightYears(cached.ExecutablePath).Count > 0)
+            if (cached.IsRejected)
             {
-                staleReason = "missing IGDB year validation";
-            }
-            else if (cached.SteamAppId.HasValue &&
-                (await _gameName.TrySteamAppMatchLocalGameAsync(cached.SteamAppId.Value, candidate.Name, cached.ExecutablePath, cancellationToken).ConfigureAwait(false)).Outcome
-                    == GameNameService.SteamAppMatchOutcome.Mismatched)
-            {
-                staleReason = $"rejected cached steam={cached.SteamAppId}";
-            }
-
-            if (staleReason != null)
-            {
-                batch.Log($"CACHE-STALE {staleReason}");
-                run.Cache.Invalidate(candidate.FolderPath);
+                batch.Flush("✗ REJECTED", $"unknown to every database (asked {cached.CachedAtUtc:u})");
+                Interlocked.Increment(ref run.RejectedMetadata);
                 return null;
             }
 

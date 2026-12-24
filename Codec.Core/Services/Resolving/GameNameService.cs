@@ -232,13 +232,8 @@ namespace Codec.Services.Resolving
 
         public int? TryGetExeCopyrightYear(string exePath)
         {
-            var years = TryGetExeCopyrightYears(exePath);
+            var years = TryGetExeCopyrightInfo(exePath).Years;
             return years.Count > 0 ? years.Max() : null;
-        }
-
-        public IReadOnlySet<int> TryGetExeCopyrightYears(string exePath)
-        {
-            return TryGetExeCopyrightInfo(exePath).Years;
         }
 
         public ExeCopyrightInfo TryGetExeCopyrightInfo(string exePath)

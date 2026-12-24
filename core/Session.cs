@@ -26,6 +26,7 @@ internal sealed partial class Session
     private readonly object _gate = new();
     private readonly ServiceHost _services;
     private readonly Wire _wire;
+    private readonly Pace _pace = new();
     private readonly LibraryImportCoordinator _imports;
     private readonly List<Game> _games;
     private readonly AppSettings _settings;
@@ -125,7 +126,7 @@ internal sealed partial class Session
         {
             case "maintain":
                 bool scan = root.TryGetProperty("scan", out JsonElement allowed) && allowed.GetBoolean();
-                Start("maintenance", () => _services.ScanResources.RunAsBackgroundAsync(() => MaintainAsync(scan)));
+                Start("maintenance", () => _services.ScanResources.RunAsBackgroundAsync(() => MaintainAsync(scan)), isAwaited: false);
                 break;
             case "prepare":
                 Start("preparation", PrepareAsync);
@@ -169,12 +170,14 @@ internal sealed partial class Session
         }
     }
 
-    private Task Start(string name, Func<Task> work)
+    private Task Start(string name, Func<Task> work, bool isAwaited = true)
     {
         Interlocked.Increment(ref _running);
+        _pace.Begin(isAwaited);
         return Task.Run(async () =>
         {
             await StepAsync(name, work);
+            _pace.End(isAwaited);
             Interlocked.Decrement(ref _running);
             _inbox.Writer.TryWrite(string.Empty);
         });

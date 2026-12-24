@@ -13,13 +13,15 @@ using System.Threading.Tasks;
 namespace Codec.Services.Scanning
 {
     /// <summary>
-    /// Persists small cache entries for folders that were already validated so that
-    /// subsequent scans can reuse the metadata instead of executing the full funnel again.
+    /// Remembers which folders were checked to the end and what came out, so that the next scan
+    /// needs neither the network nor another look into them until something in them changes.
     /// </summary>
     public sealed class ScanCache
     {
         private const string CacheFileName = "scan-cache.json";
-        private const int CurrentCacheVersion = 4;
+        private const int CurrentCacheVersion = 5;
+        /// <summary>How long a folder without a known game is left alone before it is looked up again.</summary>
+        private static readonly TimeSpan RejectionLifetime = TimeSpan.FromDays(1);
         private static readonly JsonSerializerOptions JsonOptions = new()
         {
             WriteIndented = true,
@@ -74,7 +76,8 @@ namespace Codec.Services.Scanning
                 return false;
             }
 
-            if (entry.CacheVersion != CurrentCacheVersion)
+            if (entry.CacheVersion != CurrentCacheVersion ||
+                (entry.IsRejected && DateTime.UtcNow - entry.CachedAtUtc > RejectionLifetime))
             {
                 _entries.TryRemove(candidate.FolderPath, out _);
                 return false;
@@ -137,15 +140,10 @@ namespace Codec.Services.Scanning
             return true;
         }
 
-        public void Invalidate(string folderPath)
-        {
-            if (!string.IsNullOrWhiteSpace(folderPath))
-            {
-                _entries.TryRemove(folderPath, out _);
-            }
-        }
+        public void Reject(GameCandidate candidate, string executablePath) =>
+            Upsert(candidate, candidate.Name, executablePath, null, null, candidate.LaunchScriptPath, isRejected: true);
 
-        public void Upsert(GameCandidate candidate, string resolvedName, string executablePath, int? steamId, int? rawgId, string? launchScriptPath, int? igdbId = null)
+        public void Upsert(GameCandidate candidate, string resolvedName, string executablePath, int? steamId, int? rawgId, string? launchScriptPath, int? igdbId = null, bool isRejected = false)
         {
             long? dirTimestamp = TimestampUtility.GetDirectoryTimestamp(candidate.FolderPath);
             long? exeTimestamp = TimestampUtility.GetFileTimestamp(executablePath);
@@ -168,7 +166,8 @@ namespace Codec.Services.Scanning
                 LaunchScriptPath = launchScriptPath,
                 DirectoryTimestampUtcTicks = dirTimestamp.Value,
                 ExecutableTimestampUtcTicks = exeTimestamp.Value,
-                CachedAtUtc = DateTime.UtcNow
+                CachedAtUtc = DateTime.UtcNow,
+                IsRejected = isRejected
             };
         }
 
@@ -195,7 +194,7 @@ namespace Codec.Services.Scanning
             return Path.Combine(baseDir, CacheFileName);
         }
 
-        public sealed class CachedScanResult
+        public sealed record CachedScanResult
         {
             public int CacheVersion { get; init; }
             public required string FolderPath { get; init; }
@@ -211,34 +210,11 @@ namespace Codec.Services.Scanning
             public long DirectoryTimestampUtcTicks { get; init; }
             public long ExecutableTimestampUtcTicks { get; init; }
             public DateTime CachedAtUtc { get; init; }
+            public bool IsRejected { get; init; }
         }
 
-        private static CachedScanResult NormalizeCachedSource(CachedScanResult entry)
-        {
-            string normalizedSource = PlatformSourceNames.NormalizeImportSource(entry.ImportSource);
-            if (string.Equals(normalizedSource, entry.ImportSource, StringComparison.Ordinal))
-            {
-                return entry;
-            }
-
-            return new CachedScanResult
-            {
-                CacheVersion = entry.CacheVersion,
-                FolderPath = entry.FolderPath,
-                ExecutablePath = entry.ExecutablePath,
-                GameName = entry.GameName,
-                ImportSource = normalizedSource,
-                SteamAppId = entry.SteamAppId,
-                MetadataLookupName = entry.MetadataLookupName,
-                EpicAppId = entry.EpicAppId,
-                RawgId = entry.RawgId,
-                IgdbId = entry.IgdbId,
-                LaunchScriptPath = entry.LaunchScriptPath,
-                DirectoryTimestampUtcTicks = entry.DirectoryTimestampUtcTicks,
-                ExecutableTimestampUtcTicks = entry.ExecutableTimestampUtcTicks,
-                CachedAtUtc = entry.CachedAtUtc
-            };
-        }
+        private static CachedScanResult NormalizeCachedSource(CachedScanResult entry) =>
+            entry with { ImportSource = PlatformSourceNames.NormalizeImportSource(entry.ImportSource) };
 
         private static bool CanTrustMissingExecutable(CachedScanResult entry) =>
             entry.SteamAppId.HasValue ||
