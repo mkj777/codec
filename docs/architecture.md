@@ -35,12 +35,24 @@ What the engine does not do: `backdrop-filter`, `mix-blend-mode`, conic gradient
 - The core ends two seconds after its last piece of work, or as soon as Codec closes. When it crashes, the interface stops showing its work as running, and the next command starts it again.
 - It is compiled ahead of time, so JSON goes through the generated contexts in `CodecJson` and COM through generated interfaces. Reflection-based serialization fails there.
 - Its heap is limited to 384 MB, which keeps artwork buffers from piling up during a scan.
+- Its thread pool starts with 64 threads. Much of the work waits for the disk, and that must not hold up what waits for the network.
+
+## Finding games
+
+A scan is a chain in which no game waits for another:
+
+1. All launchers are asked at once (`GameScanner`). Then `HeuristicScanner` walks the folders none of them answers for. `FolderListing` reads each folder from the disk once, whoever asks.
+2. Every candidate is checked on its own (`ValidateCandidateAsync`): IGDB is asked for the name while the start file is still being looked for.
+3. `GameImportPipeline.IdentifyAsync` finds out which game it is and gets its cover. That is all it takes to stand on the shelf.
+4. `CompleteAsync` loads everything else, for all new games together. `details` tells the interface for which games it is still running. A game whose details did not arrive, because the app was closed or offline, gets them at the next start.
+
+While the greeting of a first start is on screen, the interface sends `prepare`: the core opens its connections, so Begin starts with the search itself. `SteamServers` finds the nearest Steam server by knocking at one server of every data centre. Art for Riot's games and Fortnite ships in `Codec.Core/Assets` and has to lie next to `codec-core.exe`.
 
 ## Data sources
 
 Every kind of metadata or asset follows one quality ladder: Steam first; if Steam does not have it, IGDB; then RAWG; then SteamGridDB. SteamGridDB comes last because its content is fan uploads rather than official art, but it is a legitimate last step. For icons, a game's own local official files (its executable's icon, bundled launcher assets such as Riot's) rank directly after Steam. A new field or asset takes its source from this ladder.
 
-IGDB allows four requests a second, and that decides how long a scan takes. `IgdbService` therefore packs up to ten queries into one request. A search cannot be packed, so a game is looked up by its exact title first and only searched for when no game bears it.
+IGDB allows four requests within any second, and all players share them. `IgdbClient` therefore asks with as few as it can: the same question about many games goes out as one question, and up to ten different ones travel in one request. A search cannot be packed, so a game is looked up by its exact title first and only searched for when no game bears it.
 
 Prices and reviews come from Steam's store API (`SteamStoreService`), which answers for fifty games at a time. They are brought up to date once a day.
 

@@ -73,7 +73,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 **Description:** As a new player, I want my games to be found while I watch, so that I see Codec working without waiting on a blank screen.
 
 **Acceptance Criteria:**
-- [ ] Begin starts a full scan; the title and a sweeping hairline show it is working.
+- [x] Begin starts a full scan without a pause before it; the title and a sweeping hairline show it is working.
 - [ ] Each game that lands drops a cover into the crate; past the capped queue, games are counted, not shown.
 - [x] The hairline goes solid and the title reads "Your shelf is ready." when the scan ends.
 - [x] Onboarding is not dismissed by games arriving; only the player leaves it, through "Open library".
@@ -85,7 +85,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 
 **Acceptance Criteria:**
 - [ ] "Connect Steam" carries the Steam mark and is hidden once connected.
-- [ ] Connecting opens the QR step (see US-040) inside onboarding.
+- [ ] Connecting opens the QR step (see US-060) inside onboarding.
 - [ ] Verify in the running app.
 
 #### US-006: A damaged library is not mistaken for a fresh install
@@ -272,6 +272,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - [ ] The art fills the upper three fifths and reaches the window's top edge; the facts sit in the lower two.
 - [ ] Where a game has a logo, the logo is the title; without one, the name stands in a shade.
 - [ ] The top scrim and the corner glow adapt to the art's brightness.
+- [x] A game opened before its details arrived says "Loading details" in their place, under a sweeping hairline; it can be played already.
 - [ ] Verify in the running app.
 
 #### US-031: Facts at a glance
@@ -407,6 +408,8 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - [x] Scan discovers games from Steam, Epic Games and Riot Games libraries and from a heuristic scan of local drives.
 - [x] Known non-game software is filtered out.
 - [x] Duplicates across sources are merged into one game (Riot duplicates included).
+- [x] A game stands on the shelf as soon as its name and cover are known; its details follow, and no game waits for another. The 40 games of the reference PC are there within 1.5 seconds of a first scan.
+- [x] An Epic game counts as installed while an update for it is waiting.
 - [ ] A scan cache skips unchanged folders on later scans.
 - [x] Progress shows in a notice with Added and Processing counts; the library stays usable.
 - [ ] Scan for games starts from the Library section of Options.

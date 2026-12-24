@@ -47,3 +47,6 @@ One line per decision: `YYYY-MM-DD: decision — short reason`. Oldest first.
 2026-12-24: Options is rebuilt as the app in small, a rail of pages beside the page, and sets the pattern for every pop-up; this replaces the tabs on top (2026-12-13) — the rows had no common edge and nothing showed which of them did something.
 2026-12-24: Every question is one centred card; this replaces the card beside the surface (2026-12-13) — one way of asking, and it fits every window. Game Settings keeps its own on the panel.
 2026-12-24: Game Settings stays a panel on the game's art, as in Avalonia, not a drawer over the whole height.
+2026-12-24: A found game goes onto the shelf with its name and cover, and its details follow — waiting for both kept the 40 games of a first scan away for 10 s instead of 1.3 s.
+2026-12-24: Codec chooses the Steam server itself, the first one to answer — a new client is sent to servers anywhere in the world, and a far one cost up to 5 s.
+2026-12-24: The first scan is prepared while the greeting is on screen — opening the connections took up to 0.9 s after the click on Begin.
