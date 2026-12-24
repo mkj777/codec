@@ -187,23 +187,18 @@ pub fn listed(set: &Fields) -> Fields {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use serde_json::json;
+
+    use super::*;
+    use crate::file::test_folder;
 
     fn fields(value: Value) -> Fields {
         value.as_object().unwrap().clone()
     }
 
-    fn folder(name: &str) -> std::path::PathBuf {
-        let folder = std::env::temp_dir().join(format!("codec-test-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(&folder).unwrap();
-        folder
-    }
-
     #[test]
     fn changes_survive_a_restart_and_unknown_fields_stay() {
-        let path = folder("changes").join("library.json");
+        let path = test_folder("changes").join("library.json");
         std::fs::write(&path, "\u{feff}[ {\"Id\":\"a\",\"Name\":\"Portal\",\"Future\":[1, 2]},\n {\"Id\":\"b\",\"Name\":\"Haste\"} ]").unwrap();
         let (mut library, outcome, listed) = Library::open(&path);
         assert_eq!(outcome, Outcome::Loaded);
@@ -227,7 +222,7 @@ mod tests {
 
     #[test]
     fn a_damaged_library_is_set_aside_and_the_backup_returns() {
-        let folder = folder("damaged");
+        let folder = test_folder("damaged");
         let path = folder.join("library.json");
         let (mut library, outcome, _) = Library::open(&path);
         assert_eq!(outcome, Outcome::Missing);
@@ -248,7 +243,7 @@ mod tests {
 
     #[test]
     fn two_programs_can_write_the_same_library() {
-        let path = folder("shared").join("library.json");
+        let path = test_folder("shared").join("library.json");
         let (mut first, ..) = Library::open(&path);
         for (id, name) in [("a", "Portal"), ("b", "Haste")] {
             first.change(id, &fields(json!({ "Id": id, "Name": name })));
@@ -273,7 +268,7 @@ mod tests {
 
     #[test]
     fn a_game_that_is_gone_does_not_come_back_with_a_late_change() {
-        let path = folder("gone").join("library.json");
+        let path = test_folder("gone").join("library.json");
         let (mut library, ..) = Library::open(&path);
         library.change("a", &fields(json!({ "Id": "a", "Name": "Portal" })));
         library.save().unwrap();

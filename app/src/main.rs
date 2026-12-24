@@ -358,8 +358,7 @@ mod tests {
 
     #[test]
     fn us_073_a_reset_stops_at_a_file_in_use_and_deletes_the_library_last() {
-        let folder = std::env::temp_dir().join(format!("codec-test-{}-reset", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
+        let folder = file::test_folder("reset");
         std::fs::create_dir_all(folder.join("Assets/a")).unwrap();
         for name in ["Assets/a/cover.jpg", "crash.log", "library.json", "library.json.bak", "settings.json", "notes.txt"] {
             std::fs::write(folder.join(name), "here").unwrap();

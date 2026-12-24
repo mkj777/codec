@@ -148,6 +148,15 @@ pub fn found<T>(result: io::Result<T>) -> io::Result<Option<T>> {
     }
 }
 
+/// An empty folder for one test. The next run clears it.
+#[cfg(test)]
+pub fn test_folder(name: &str) -> PathBuf {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/test").join(name);
+    let _ = fs::remove_dir_all(&folder);
+    fs::create_dir_all(&folder).unwrap();
+    folder
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs::OpenOptions;
@@ -157,9 +166,7 @@ mod tests {
 
     #[test]
     fn a_file_in_use_is_waited_for_and_never_replaced_by_its_backup() {
-        let folder = std::env::temp_dir().join(format!("codec-test-{}-locked", std::process::id()));
-        let _ = fs::remove_dir_all(&folder);
-        fs::create_dir_all(&folder).unwrap();
+        let folder = test_folder("locked");
         let path = folder.join("settings.json");
         fs::write(&path, "now").unwrap();
         fs::write(folder.join("settings.json.bak"), "before").unwrap();

@@ -243,6 +243,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::file::test_folder;
 
     /// A core whose process is only pretended: what it is told and what the app hears end up in two lists.
     fn pretend(name: &str) -> (Core, Arc<Mutex<Vec<u8>>>, Arc<Mutex<Vec<String>>>) {
@@ -255,9 +256,7 @@ mod tests {
                 Ok(())
             }
         }
-        let folder = std::env::temp_dir().join(format!("codec-test-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(&folder).unwrap();
+        let folder = test_folder(name);
         let library = Library::open(&folder.join("library.json")).0;
         let settings = Settings::open(&folder.join("settings.json"));
         let (told, heard) = (Arc::new(Mutex::default()), Arc::new(Mutex::new(Vec::new())));
