@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-preact";
 import type { ComponentChildren } from "preact";
 import { ask } from "./native";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export function IconButton(props: {
   icon: LucideIcon;
@@ -16,6 +16,7 @@ export function IconButton(props: {
   return (
     <button
       aria-label={props.label}
+      data-tip={props.label}
       onClick={(e) => {
         if (props.pulse) answer();
         props.onClick?.(e);
@@ -24,6 +25,63 @@ export function IconButton(props: {
     >
       <Icon size={props.size ?? 16} strokeWidth={1.75} />
     </button>
+  );
+}
+
+const TIP_AFTER = 450;
+const TIP_LEAVES = 40;
+
+/** Names the control under the pointer once it rests there. Controls carry their name in `data-tip`. */
+export function Tip() {
+  const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null);
+  useEffect(() => {
+    let over: Element | null = null;
+    let timer = 0;
+    const wait = (run: () => void, delay: number) => {
+      clearTimeout(timer);
+      timer = setTimeout(run, delay) as unknown as number;
+    };
+    const leave = () => {
+      over = null;
+      setTip(null);
+    };
+    const onOver = (e: MouseEvent) => {
+      const at = (e.target as Element).closest("[data-tip]");
+      if (at === over) return over ? clearTimeout(timer) : undefined;
+      if (over) leave();
+      over = at;
+      if (!at) return clearTimeout(timer);
+      wait(() => {
+        const box = at.getBoundingClientRect();
+        const text = at.getAttribute("data-tip") ?? "";
+        const half = text.length * 3.4 + 16;
+        const x = Math.min(innerWidth - half, Math.max(half, box.left + box.width / 2));
+        const y = box.bottom + 32 > innerHeight ? box.top - 30 : box.bottom + 6;
+        if (text) setTip({ text, x, y });
+      }, TIP_AFTER);
+    };
+    const onOut = () => over && wait(leave, TIP_LEAVES);
+    const onDown = () => {
+      clearTimeout(timer);
+      setTip(null);
+    };
+    document.addEventListener("mouseover", onOver);
+    document.addEventListener("mouseout", onOut);
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onDown);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("mouseover", onOver);
+      document.removeEventListener("mouseout", onOut);
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onDown);
+    };
+  }, []);
+  if (!tip) return null;
+  return (
+    <div class="tip pointer-events-none absolute top-0 left-0" style={{ transform: `translate(${Math.round(tip.x)}px, ${Math.round(tip.y)}px)` }}>
+      <div class="-translate-x-1/2 rounded-small border border-line bg-raised px-2 py-[3px] text-[12px] leading-4 whitespace-nowrap text-ink">{tip.text}</div>
+    </div>
   );
 }
 

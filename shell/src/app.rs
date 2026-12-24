@@ -18,7 +18,7 @@ use windows::Win32::System::Threading::{INFINITE, WaitForSingleObject};
 use windows::Win32::UI::HiDpi::GetDpiForSystem;
 use windows::core::HSTRING;
 use winit::application::ApplicationHandler;
-use winit::event::WindowEvent;
+use winit::event::{ButtonSource, ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{WindowAttributes, WindowId};
 
@@ -370,6 +370,15 @@ impl ApplicationHandler for App {
                     }
                 }
                 Closing::Stay => {}
+            }
+            return;
+        }
+        if let WindowEvent::PointerButton { button: ButtonSource::Mouse(MouseButton::Back), state, .. } = event {
+            if state == ElementState::Pressed
+                && let Some(view) = self.blitz.windows.get_mut(&id)
+            {
+                view.downcast_doc_mut::<Page>().script.emit("native", None, r#"{"on":"back"}"#);
+                view.request_redraw();
             }
             return;
         }

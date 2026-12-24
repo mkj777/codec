@@ -24,7 +24,7 @@ use windows::Win32::System::Com::Urlmon::URLDownloadToCacheFileW;
 use windows::Win32::System::Variant::VARIANT;
 use windows::core::{HSTRING, Interface, PWSTR, w};
 
-use crate::render::GpuImage;
+use crate::render::{GpuImage, device};
 
 const WORKERS: usize = 3;
 const IDLE: Duration = Duration::from_secs(3);
@@ -351,11 +351,12 @@ pub struct Picture {
     requested: Option<((u32, u32), Arc<AtomicBool>)>,
     shown: Option<(ResourceId, u32, u32)>,
     shown_at: Option<Instant>,
+    device: u32,
 }
 
 impl Picture {
     pub fn new(pictures: Rc<Pictures>, node: NodeId) -> Self {
-        Self { pictures, node, source: None, trim: false, requested: None, shown: None, shown_at: None }
+        Self { pictures, node, source: None, trim: false, requested: None, shown: None, shown_at: None, device: device() }
     }
 
     fn cancel(&mut self) {
@@ -398,6 +399,11 @@ impl Widget for Picture {
         let mut scene = Scene::new();
         if width == 0 || height == 0 {
             return scene;
+        }
+        if self.device != device() {
+            self.device = device();
+            self.shown = None;
+            self.cancel();
         }
         let contain = matches!(styles.clone_object_fit(), Fit::Contain | Fit::ScaleDown);
         if let Some(path) = &self.source {

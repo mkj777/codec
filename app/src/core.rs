@@ -1,4 +1,4 @@
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{ChildStdin, Command, Stdio};
@@ -27,7 +27,7 @@ impl Data {
 
     pub fn save(&self) {
         if let Err(error) = self.library.lock().unwrap().save() {
-            eprintln!("library: {error}");
+            shell::report("library", error);
         }
     }
 
@@ -97,7 +97,7 @@ impl Core {
     fn run(&self) {
         loop {
             if let Err(error) = self.work() {
-                self.messenger.send(json!({ "on": "fault", "step": "start", "error": error.to_string() }).to_string());
+                shell::report("core", error);
                 self.line.lock().unwrap().waiting.clear();
             }
             let mut line = self.line.lock().unwrap();
@@ -120,7 +120,7 @@ impl Core {
             .env("DOTNET_GCgen0MaxBudget", "400000")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .creation_flags(CREATE_NO_WINDOW.0 | BELOW_NORMAL_PRIORITY_CLASS.0)
             .spawn()?;
         let mut input = child.stdin.take().unwrap();
@@ -135,7 +135,12 @@ impl Core {
         for event in BufReader::new(child.stdout.take().unwrap()).lines() {
             self.receive(&event?);
         }
-        child.wait()?;
+        let mut last_words = String::new();
+        let _ = child.stderr.take().unwrap().take(16_384).read_to_string(&mut last_words);
+        let status = child.wait()?;
+        if !status.success() {
+            shell::report("core", format!("{status}\n{}", last_words.trim()));
+        }
         Ok(())
     }
 
@@ -162,6 +167,7 @@ impl Core {
                 }
                 self.messenger.send(event.to_owned());
             }
+            "fault" => shell::report("core", event),
             "rest" => {
                 self.data.save();
                 // From here on new commands wait for the next process.

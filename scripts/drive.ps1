@@ -6,6 +6,7 @@ param(
   [string]$Exe = "$PSScriptRoot\..\target\fast\codec.exe",
   [switch]$Background
 )
+$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type -Namespace Codec -Name Win -MemberDefinition @'
 [StructLayout(LayoutKind.Sequential)] public struct Rect { public int L, T, R, B; }
@@ -68,6 +69,7 @@ foreach ($step in $Do.Split(';')) {
     'move' { Send 0x200 0 $rest[0] $rest[1] }
     'click' { Send 0x200 0 $rest[0] $rest[1]; Start-Sleep -Milliseconds 40; Send 0x201 1 $rest[0] $rest[1]; Send 0x202 0 $rest[0] $rest[1] }
     'rclick' { Send 0x200 0 $rest[0] $rest[1]; Start-Sleep -Milliseconds 40; Send 0x204 2 $rest[0] $rest[1]; Send 0x205 0 $rest[0] $rest[1] }
+    'back' { Send 0x20B 0x10020 $rest[0] $rest[1]; Send 0x20C 0x10000 $rest[0] $rest[1] }
     'wheel' { [void][Codec.Win]::PostMessage($window, 0x20A, [int64]$rest[0] -shl 16, 0) }
     'type' { $rest[0].ToUpper().ToCharArray() | ForEach-Object { Press ([int]$_) } }
     'key' { Press ([int]$rest[0]) }

@@ -28,12 +28,15 @@ use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::DirectWrite::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::Win32::Graphics::Dxgi::*;
+use windows::Win32::Graphics::Gdi::{RDW_INTERNALPAINT, RedrawWindow};
 use windows::core::{Interface, Result};
 use windows_numerics::{Matrix3x2, Vector2};
 
+use crate::report::report;
 use crate::video::Frames;
 
 const LARGEST_SURFACE: u32 = 16384;
+const MICROSOFT: u32 = 0x1414;
 const TOLERANCE: f64 = 0.1;
 const SHADOW_CACHE_LIMIT: usize = 96;
 const IMAGE_IDLE_FRAMES: u64 = 240;
@@ -88,6 +91,8 @@ pub struct Gpu {
     pub dwrite: IDWriteFactory6,
     font_loader: IDWriteInMemoryFontFileLoader,
     dxgi_factory: IDXGIFactory2,
+    /// Windows draws with the processor, for example while a graphics driver is being installed.
+    software: bool,
 }
 
 impl Gpu {
@@ -117,14 +122,16 @@ impl Gpu {
             let d3d: ID3D11Device = d3d.ok_or(windows::core::Error::from_hresult(D2DERR_RECREATE_TARGET))?;
             let dxgi: IDXGIDevice1 = d3d.cast()?;
             dxgi.SetMaximumFrameLatency(1)?;
-            let dxgi_factory: IDXGIFactory2 = dxgi.GetAdapter()?.GetParent()?;
+            let adapter = dxgi.GetAdapter()?;
+            let software = adapter.GetDesc()?.VendorId == MICROSOFT;
+            let dxgi_factory: IDXGIFactory2 = adapter.GetParent()?;
             let factory: ID2D1Factory1 = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
             let device = factory.CreateDevice(&dxgi)?;
             device.SetMaximumTextureMemory(24 << 20);
             let dwrite: IDWriteFactory6 = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
             let font_loader = dwrite.CreateInMemoryFontFileLoader()?;
             dwrite.RegisterFontFileLoader(&font_loader)?;
-            Ok(Self { d3d, factory, device, dwrite, font_loader, dxgi_factory })
+            Ok(Self { d3d, factory, device, dwrite, font_loader, dxgi_factory, software })
         }
     }
 
@@ -982,6 +989,17 @@ struct Resources {
 }
 
 impl Resources {
+    /// Lets go of everything that lay on a graphics device that is gone.
+    fn lose(&mut self) {
+        self.entries.retain(|_, entry| match entry {
+            Resource::Video(frames) => {
+                frames.lose();
+                true
+            }
+            _ => false,
+        });
+    }
+
     fn register(&mut self, resource: Box<dyn Any>) -> std::result::Result<ResourceId, RegisterResourceError> {
         let resource = match resource.downcast::<GpuImage>() {
             Ok(image) => Resource::Waiting(*image),
@@ -1116,9 +1134,28 @@ impl Active {
 thread_local! {
     /// When the last frame began to be painted, was painted and was handed over, before waiting for the display.
     pub static DRAWN: Cell<[Instant; 3]> = Cell::new([Instant::now(); 3]);
+    static DEVICES: Cell<u32> = const { Cell::new(0) };
+}
+
+/// Counts the graphics devices so far. What was given to an earlier one has to be given again.
+pub fn device() -> u32 {
+    DEVICES.get()
+}
+
+fn is_lost(result: &Result<()>) -> bool {
+    let lost = [
+        D2DERR_RECREATE_TARGET,
+        DXGI_ERROR_DEVICE_HUNG,
+        DXGI_ERROR_DEVICE_REMOVED,
+        DXGI_ERROR_DEVICE_RESET,
+        DXGI_ERROR_DRIVER_INTERNAL_ERROR,
+    ];
+    result.as_ref().is_err_and(|error| lost.contains(&error.code()))
 }
 
 pub struct D2dWindowRenderer {
+    window: Option<HWND>,
+    size: (u32, u32),
     active: Option<Active>,
     resources: Resources,
     background: Color,
@@ -1126,7 +1163,39 @@ pub struct D2dWindowRenderer {
 
 impl D2dWindowRenderer {
     pub fn new(background: Color) -> Self {
-        Self { active: None, resources: Resources::default(), background }
+        Self { window: None, size: (1, 1), active: None, resources: Resources::default(), background }
+    }
+
+    fn open(&mut self) {
+        let Some(window) = self.window else { return };
+        match Active::new(window, self.size.0, self.size.1) {
+            Ok(active) => self.active = Some(active),
+            Err(error) => {
+                report("display", error);
+                std::thread::sleep(Duration::from_millis(250));
+                self.ask_again();
+            }
+        }
+    }
+
+    /// Lets go of the device after the graphics driver was updated or has crashed. The next frame opens a new one.
+    fn close(&mut self) {
+        let Some(active) = self.active.take() else { return };
+        let device = active.gpu.d3d.clone();
+        drop(active);
+        self.resources.lose();
+        DEVICES.set(DEVICES.get() + 1);
+        unsafe {
+            if let Ok(context) = device.GetImmediateContext() {
+                context.ClearState();
+                context.Flush();
+            }
+        }
+        self.ask_again();
+    }
+
+    fn ask_again(&self) {
+        let _ = unsafe { RedrawWindow(self.window, None, None, RDW_INTERNALPAINT) };
     }
 
     /// Gives back what the graphics card and the driver hold for frames that nobody sees.
@@ -1164,35 +1233,39 @@ impl WindowRenderer for D2dWindowRenderer {
     fn resume<F: FnOnce() + 'static>(&mut self, window: Arc<dyn WindowHandle>, width: u32, height: u32, on_ready: F) {
         let handle = window.window_handle().map(|h| h.as_raw());
         if let Ok(RawWindowHandle::Win32(handle)) = handle {
-            match Active::new(HWND(handle.hwnd.get() as _), width, height) {
-                Ok(active) => self.active = Some(active),
-                Err(error) => eprintln!("Direct3D: {error}"),
-            }
+            self.window = Some(HWND(handle.hwnd.get() as _));
+            self.size = (width, height);
+            self.open();
         }
         on_ready();
     }
 
     fn complete_resume(&mut self) -> bool {
-        self.active.is_some()
+        self.window.is_some()
     }
 
     fn suspend(&mut self) {
+        self.window = None;
         self.active = None;
     }
 
     fn is_active(&self) -> bool {
-        self.active.is_some()
+        self.window.is_some()
     }
 
     fn set_size(&mut self, width: u32, height: u32) {
+        self.size = (width, height);
         if let Some(active) = &mut self.active {
             if let Err(error) = active.resize(width, height) {
-                eprintln!("Direct3D: {width}x{height}: {error}");
+                report("display", format!("{width}x{height}: {error}"));
             }
         }
     }
 
     fn render<F: FnOnce(&mut Self::ScenePainter<'_>)>(&mut self, draw: F) {
+        if self.active.is_none() {
+            self.open();
+        }
         let Some(active) = &mut self.active else { return };
         let begin = Instant::now();
         active.cache.frame += 1;
@@ -1219,9 +1292,13 @@ impl WindowRenderer for D2dWindowRenderer {
             let ended = context.dc.EndDraw(None, None);
             active.context = Some(context);
             DRAWN.set([begin, painted, Instant::now()]);
-            let shown = active.swap_chain.Present(0, DXGI_PRESENT(0));
+            let shown = active.swap_chain.Present(0, DXGI_PRESENT(0)).ok();
             if ended.is_err() || shown.is_err() {
-                eprintln!("Direct2D: {ended:?} {shown:?}");
+                report("display", format!("{ended:?} {shown:?}"));
+            }
+            let improved = active.gpu.software && !active.gpu.dxgi_factory.IsCurrent().as_bool();
+            if is_lost(&ended) || is_lost(&shown) || improved {
+                return self.close();
             }
             active.beat.wait(&active.swap_chain);
         }

@@ -45,6 +45,7 @@ const shade = (light = 0, strongest: number) =>
   Math.min(1, Math.max(0, (light - 0.22) / 0.4)) * strongest;
 
 const answers = { play: ["LAUNCHING", 12_000], install: ["REQUESTING", 4000], failed: ["FAILED", 1400] } as const;
+const tips = { play: "Launch game", install: "Install through Steam", broken: "Missing launch target", none: "" };
 
 function PlayButton({ game }: { game: Detail }) {
   const [pulse, answer] = usePulse();
@@ -59,6 +60,7 @@ function PlayButton({ game }: { game: Detail }) {
   return (
     <button
       disabled={busy}
+      data-tip={feedback ? "" : tips[game.Launch]}
       onClick={() => {
         answer();
         setFeedback(play(game.Id));

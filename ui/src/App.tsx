@@ -5,7 +5,7 @@ import { Library } from "./Library";
 import { kept, windowAction } from "./native";
 import { Notices } from "./notices";
 import { Closing, ContextMenu, FilterPopup, Options, Resetting } from "./Overlays";
-import { IconButton } from "./parts";
+import { IconButton, Tip } from "./parts";
 import { Rail } from "./Rail";
 import { back, configure, maintain, set, useApp } from "./store";
 import { Welcome } from "./Welcome";
@@ -27,6 +27,8 @@ export function App() {
           if (state.query) set({ query: "" });
           else search.blur();
         } else back();
+      } else if (e.key === "Backspace" && document.activeElement !== document.getElementById("search")) {
+        back();
       } else if (e.ctrlKey && e.key === "f" && !state.overlay && !state.welcome && (!state.panel || state.panel === "filter")) {
         if (state.settings.IsSidebarCollapsed) configure({ IsSidebarCollapsed: false });
         set({ panel: null });
@@ -57,6 +59,7 @@ export function App() {
       {!welcome && <Notices />}
       <Resetting />
       <Launch />
+      <Tip />
     </div>
   );
 }
@@ -108,6 +111,7 @@ function CaptionButton(props: { part: string; label: string; close?: boolean; on
   return (
     <button
       aria-label={props.label}
+      data-tip={props.label}
       data-window={props.part}
       tabIndex={-1}
       onClick={props.onClick}

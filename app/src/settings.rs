@@ -43,7 +43,7 @@ impl Settings {
     fn save(&self) {
         let content = serde_json::to_vec_pretty(&self.values).unwrap_or_default();
         if let Err(error) = self.file.save(&content) {
-            eprintln!("settings: {error}");
+            shell::report("settings", error);
         }
     }
 }

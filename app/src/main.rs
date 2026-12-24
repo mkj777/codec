@@ -23,7 +23,8 @@ use crate::settings::Settings;
 const DATA_FOLDER: &str = "Codec Game Library";
 /// Everything Codec keeps in its data folder. A reset deletes exactly this.
 const DATA_FOLDERS: [&str; 4] = ["Assets", "Cache", "Logs", "Pictures"];
-const DATA_FILES: [&str; 4] = ["library.json", "settings.json", "scan-cache.json", "steam-token.dat"];
+const LOG: &str = "crash.log";
+const DATA_FILES: [&str; 5] = ["library.json", "settings.json", "scan-cache.json", "steam-token.dat", LOG];
 
 struct Arguments {
     data: PathBuf,
@@ -176,6 +177,7 @@ fn erase(folder: &Path) {
 
 fn main() {
     let arguments = Arguments::read();
+    shell::report_to(arguments.data.join(LOG));
     // The installer runs the program once around every install, update and removal and waits for it to end.
     if let Some(step) = std::env::args().find(|argument| argument.starts_with("--veloapp-")) {
         if step == "--veloapp-uninstall" {

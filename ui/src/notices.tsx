@@ -30,6 +30,11 @@ type Shown = Notice & { leaving?: boolean };
 const useNotices = create<{ notices: Shown[] }>()(() => ({ notices: [] }));
 const timers = new Map<string, number>();
 
+/** Takes away the notices of work that has ended without saying so. */
+export function dismissWork() {
+  for (const { id, kind } of useNotices.getState().notices) if (kind === "working" || kind === "download") dismiss(id);
+}
+
 export function notify(notice: Notice) {
   clearTimeout(timers.get(notice.id));
   useNotices.setState(({ notices }) => {
@@ -40,8 +45,8 @@ export function notify(notice: Notice) {
 }
 
 export function dismiss(id: string) {
-  clearTimeout(timers.get(id));
   if (!useNotices.getState().notices.some((n) => n.id === id && !n.leaving)) return;
+  clearTimeout(timers.get(id));
   useNotices.setState(({ notices }) => ({ notices: notices.map((n) => (n.id === id ? { ...n, leaving: true } : n)) }));
   const gone = () => useNotices.setState(({ notices }) => ({ notices: notices.filter((n) => n.id !== id) }));
   timers.set(id, setTimeout(gone, LEAVE) as unknown as number);
@@ -80,8 +85,8 @@ function Card({ notice }: { notice: Shown }) {
           {notice.detail && <div class="text-[12px] leading-[17px] text-muted">{notice.detail}</div>}
           {notice.added !== undefined && (
             <div class="flex gap-[14px] pt-[2px] text-[12px] leading-4 text-muted">
-              <span class="flex items-center gap-1" aria-label="Added"><Check size={12} strokeWidth={1.75} />{notice.added}</span>
-              {!!notice.left && <span class="flex items-center gap-1" aria-label="Processing"><Hourglass size={12} strokeWidth={1.75} />{notice.left}</span>}
+              <span class="flex items-center gap-1" aria-label="Added" data-tip="Added"><Check size={12} strokeWidth={1.75} />{notice.added}</span>
+              {!!notice.left && <span class="flex items-center gap-1" aria-label="Processing" data-tip="Processing"><Hourglass size={12} strokeWidth={1.75} />{notice.left}</span>}
             </div>
           )}
           {open && (

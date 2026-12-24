@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { create } from "zustand";
 import { ask, type GameRecord, type Message, type Start, searchable, tell, toGame } from "./native";
-import { dismiss, notify, percent } from "./notices";
+import { dismiss, dismissWork, notify, percent } from "./notices";
 
 /** What the shelf and the rail know about every game. */
 export type Game = {
@@ -226,6 +226,9 @@ export function receive(message: Message) {
     case "quit":
       tell("quit");
       break;
+    case "back":
+      if (!now().welcome) back();
+      break;
     case "closing":
       set({ panel: "closing" });
       break;
@@ -233,9 +236,22 @@ export function receive(message: Message) {
       set({ resetting: false });
       notify({ id: "reset", kind: "error", text: "Codec could not be reset", detail: message.error, closes: true });
       break;
-    case "fault":
-      console.warn(`${message.step}: ${message.error}`);
+    case "idle":
+      settle();
   }
+}
+
+/** The core program has ended. After a crash its last messages are missing, so nothing may stay busy. */
+function settle() {
+  const { importing, steam } = now();
+  if (importing.active) {
+    showImport({
+      on: "import", active: false, scanning: false, background: false, outcome: "Stopped",
+      added: importing.added, skipped: 0, failed: 0, queued: 0, processing: 0, issues: [],
+    });
+  }
+  if (steam.busy) showSteam({ on: "steam", state: "stopped", background: false, message: "Try again in a moment.", done: 0, total: 0 });
+  dismissWork();
 }
 
 function showImport(state: Extract<Message, { on: "import" }>) {
@@ -268,7 +284,7 @@ function showImport(state: Extract<Message, { on: "import" }>) {
     notify({ id: "scan", kind: "warning", text: "Scan finished with gaps", detail, items, closes: true });
     return;
   }
-  const detail = !state.added ? "No new games added" : state.added === 1 ? "1 game added" : `${state.added} games added`;
+  const detail = !state.added ? "No new games found" : state.added === 1 ? "1 game added" : `${state.added} games added`;
   notify({ id: "scan", kind: "done", text: "Scan complete", detail, hides: true });
 }
 

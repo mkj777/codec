@@ -21,6 +21,8 @@ Codec is a Windows app made of two programs. `codec.exe` is written in Rust: it 
 - Pictures are decoded on short-lived threads at the size they are shown and live only on the graphics card. A smaller copy goes to `Pictures/` in the data folder, so the next start does not decode the original again.
 - Videos are decoded by Windows on the graphics card and drawn like a picture.
 - Closing to the tray removes the interface and hands its memory back; opening builds it again from the kept state.
+- When the graphics driver is updated or crashes, the renderer opens a new device and the pictures are loaded again.
+- A control shows its `data-tip` when the pointer rests on it.
 - Long lists only contain the rows near the viewport (`useWindowed`).
 
 What the engine does not do: `backdrop-filter`, `mix-blend-mode`, conic gradients, `drop-shadow` filters, colour emoji. `user-select` has to be set on every element. An absolutely positioned child needs a positioned parent, or it lies above its siblings.
@@ -30,7 +32,7 @@ What the engine does not do: `backdrop-filter`, `mix-blend-mode`, conic gradient
 - Both sides speak JSON, one object per line, over standard input and output. Commands carry `do`, reports carry `on`. The list of both is in `core/Session.cs` and `ui/src/native.ts`.
 - Only `codec.exe` writes `library.json` and `settings.json`. The core reads them when it starts and reports what changed; what the player changes meanwhile is sent to it as `patch`.
 - The library stays on disk. `codec.exe` keeps the few fields the shelf needs and reads the full record when a game is opened.
-- The core ends two seconds after its last piece of work, or as soon as Codec closes.
+- The core ends two seconds after its last piece of work, or as soon as Codec closes. When it crashes, the interface stops showing its work as running, and the next command starts it again.
 - It is compiled ahead of time, so JSON goes through the generated contexts in `CodecJson` and COM through generated interfaces. Reflection-based serialization fails there.
 - Its heap is limited to 384 MB, which keeps artwork buffers from piling up during a scan.
 
@@ -50,7 +52,7 @@ A surface that fades out (Details, Game Settings, an overlay, Options, a notice)
 
 ### App data paths
 
-`--data-dir <folder>` decides where Codec stores things; without it that is `%LOCALAPPDATA%\Codec Game Library`. A file is written next to the old one and swapped in, with the previous version kept as `.bak`. A library that cannot be read is set aside, never deleted.
+`--data-dir <folder>` decides where Codec stores things; without it that is `%LOCALAPPDATA%\Codec Game Library`. A file is written next to the old one and swapped in, with the previous version kept as `.bak`. A library that cannot be read is set aside, never deleted. Problems and crashes of both programs are written to `crash.log`.
 
 ## Verification
 

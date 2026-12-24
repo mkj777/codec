@@ -30,6 +30,11 @@ pub fn window() -> isize {
     WINDOW.load(Ordering::Relaxed)
 }
 
+/// Asks like the system does, so the app may stay open instead.
+pub fn ask_to_close() {
+    let _ = unsafe { PostMessageW(Some(HWND(window() as _)), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+}
+
 /// Brings an instance that already runs to the front. False when there is none.
 pub fn reach_running(instance: u32) -> bool {
     unsafe extern "system" fn look(hwnd: HWND, search: LPARAM) -> BOOL {

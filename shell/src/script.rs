@@ -12,6 +12,7 @@ use rquickjs::{CatchResultExt, Context, Ctx, Function, Object, Persistent, Runti
 
 use windows::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
 
+use crate::report::report;
 use crate::picture::{Picture, Pictures};
 use crate::video::{Video, Videos};
 
@@ -126,7 +127,7 @@ impl Host {
         match value.trim_matches('"') {
             "minimize" => window.set_window_minimized(true),
             "maximize" => window.set_window_maximized(!window.is_window_maximized()),
-            "close" => window.request_window_close(),
+            "close" => crate::frame::ask_to_close(),
             _ => {}
         }
         None
@@ -186,7 +187,10 @@ fn install<'js>(ctx: &Ctx<'js>, host: &Rc<Host>) -> rquickjs::Result<()> {
         h.doc.borrow().shell_provider.request_redraw();
     });
     export!("now", |h| h.started.elapsed().as_secs_f64() * 1000.0);
-    export!("log", |_h, level: i32, text: String| eprintln!("{}{text}", ["", "warning: ", "error: "][level as usize % 3]));
+    export!("log", |_h, level: i32, text: String| match level {
+        0 => eprintln!("{text}"),
+        _ => report("interface", text),
+    });
     export!("invoke", |h, name: String, value: String| h.invoke(&name, &value));
     ctx.globals().set("__host", object)
 }
@@ -276,7 +280,7 @@ impl Script {
         let [dispatch, timer, frame] = context.with(|ctx| {
             install(&ctx, &host)?;
             let hooks: Object = ctx.eval(include_str!("dom.js")).catch(&ctx).map_err(|error| {
-                eprintln!("{error}");
+                report("interface", &error);
                 rquickjs::Error::Exception
             })?;
             let [html, head, body, root] = roots.map(number);
@@ -290,7 +294,7 @@ impl Script {
     pub fn load(&self, source: &str) {
         self.context.with(|ctx| {
             if let Err(error) = ctx.eval::<(), _>(source).catch(&ctx) {
-                eprintln!("{error}");
+                report("interface", &error);
             }
         });
         self.settle();
@@ -300,7 +304,7 @@ impl Script {
         self.context.with(|ctx| {
             let result = function.clone().restore(&ctx).and_then(|f| f.call::<A, ()>(args));
             if let Err(error) = result.catch(&ctx) {
-                eprintln!("{error}");
+                report("interface", &error);
             }
         });
     }
@@ -309,7 +313,7 @@ impl Script {
     pub fn settle(&self) {
         while self.runtime.is_job_pending() {
             if let Err(error) = self.context.with(|ctx| ctx.drain_jobs()) {
-                eprintln!("error: {error:?}");
+                report("interface", format!("{error:?}"));
             }
         }
     }
@@ -338,7 +342,7 @@ impl Script {
                 dispatch.call::<_, bool>((event.name(), id, event.bubbles, event.cancelable, data))
             });
             result.catch(&ctx).unwrap_or_else(|error| {
-                eprintln!("{error}");
+                report("interface", &error);
                 true
             })
         })
@@ -355,7 +359,7 @@ impl Script {
                 dispatch.call::<_, bool>((kind, id.map_or(0.0, number), false, false, data))
             });
             if let Err(error) = result.catch(&ctx) {
-                eprintln!("{error}");
+                report("interface", &error);
             }
         });
         self.settle();

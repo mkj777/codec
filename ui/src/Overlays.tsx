@@ -244,6 +244,7 @@ const designs = ["Codec", "Classic"] as const;
 
 function AppTab() {
   const theme = useApp((s) => s.settings.Theme ?? "Codec");
+  const version = useApp((s) => s.version);
   const [sure, setSure] = useState(false);
   return (
     <>
@@ -263,6 +264,7 @@ function AppTab() {
         </div>
       </Setting>
       <Setting name="Check for updates" onClick={() => tell("core", { do: "update", asked: true })} />
+      {!version && <Setting name="Refresh covers" note="Only in development builds." onClick={() => tell("core", { do: "covers" })} />}
       {sure ? (
         <div class="flex flex-col gap-1 px-6 py-[6px]">
           <span class="font-semibold">Reset Codec?</span>

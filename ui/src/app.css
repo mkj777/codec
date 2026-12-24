@@ -208,6 +208,16 @@ button:focus-visible {
 .spin {
   animation: spin 1.1s linear infinite;
 }
+.tip {
+  animation: tip 120ms ease-out;
+}
+
+@keyframes tip {
+  from {
+    opacity: 0;
+  }
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);

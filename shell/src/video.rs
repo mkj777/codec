@@ -163,6 +163,12 @@ pub struct Frames {
 }
 
 impl Frames {
+    /// The next frame gets a new texture, after the graphics device of the last one is gone.
+    pub fn lose(&mut self) {
+        self.target = None;
+        self.fresh.store(true, Ordering::Relaxed);
+    }
+
     pub fn brush(&mut self, gpu: &Gpu, dc: &ID2D1DeviceContext) -> Option<ID2D1BitmapBrush1> {
         if self.target.is_none() {
             self.target = self.create(gpu, dc).ok();
