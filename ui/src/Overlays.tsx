@@ -140,6 +140,12 @@ export function Options() {
   const version = useApp((s) => s.version);
   const [tab, setTab] = useState<(typeof tabs)[number][0]>("library");
   const close = () => set({ panel: null });
+  useEffect(() => {
+    if (!open) return;
+    return () => {
+      if (useApp.getState().steam.waiting) tell("core", { do: "steam-cancel" });
+    };
+  }, [open]);
   return (
     <Reveal open={open} class="absolute inset-0 flex items-center justify-center bg-scrim">
       <div class="absolute inset-0" onClick={close} />

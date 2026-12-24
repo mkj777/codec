@@ -450,6 +450,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 **Acceptance Criteria:**
 - [ ] Connect, with the Steam mark, opens a panel with a skeleton in the code's place, then the QR code, and Cancel throughout.
+- [ ] Closing Options while the code is waiting cancels the sign-in.
 - [ ] After approval the account name and "Connected" show.
 - [ ] The sign-in token is stored with DPAPI and reused at the next launch.
 - [ ] An expired token asks for a new sign-in ("Steam needs a new sign-in").
