@@ -10,11 +10,12 @@ use blitz_shell::{BlitzApplication, BlitzShellEvent, BlitzShellProxy, WindowConf
 use parley::fontique::{Blob, Collection, CollectionOptions, SourceCache};
 use peniko::Color;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use windows::Win32::Foundation::{HWND, WAIT_OBJECT_0};
+use windows::Win32::Foundation::{FILETIME, HWND, WAIT_OBJECT_0};
 use windows::Win32::Storage::FileSystem::{
     FILE_NOTIFY_CHANGE_LAST_WRITE, FindFirstChangeNotificationW, FindNextChangeNotification,
 };
-use windows::Win32::System::Threading::{INFINITE, WaitForSingleObject};
+use windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
+use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes, INFINITE, WaitForSingleObject};
 use windows::Win32::UI::HiDpi::GetDpiForSystem;
 use windows::core::HSTRING;
 use winit::application::ApplicationHandler;
@@ -115,9 +116,21 @@ struct App {
     pace: Option<Pace>,
 }
 
-/// How long frames take and how evenly they come, printed on exit when `CODEC_FRAMES` is set.
+/// Milliseconds since Windows started this process.
+fn since_start() -> f64 {
+    let ticks = |time: FILETIME| (time.dwHighDateTime as u64) << 32 | time.dwLowDateTime as u64;
+    let [mut started, mut ended, mut kernel, mut user] = [FILETIME::default(); 4];
+    unsafe {
+        let _ = GetProcessTimes(GetCurrentProcess(), &mut started, &mut ended, &mut kernel, &mut user);
+        (ticks(GetSystemTimePreciseAsFileTime()) - ticks(started)) as f64 / 1e4
+    }
+}
+
+/// How fast the start was, how long frames take and how evenly they come, printed on exit when `CODEC_FRAMES` is set.
 #[derive(Default)]
 struct Pace {
+    window: f64,
+    picture: f64,
     work: Vec<f64>,
     resolve: Vec<f64>,
     paint: Vec<f64>,
@@ -149,7 +162,8 @@ impl Pace {
 
 impl Drop for Pace {
     fn drop(&mut self) {
-        let Self { work, resolve, paint, submit, gaps, .. } = self;
+        let Self { window, picture, work, resolve, paint, submit, gaps, .. } = self;
+        eprintln!("start: window after {window:.0} ms, first picture after {picture:.0} ms");
         for (name, values) in
             [("work", work), ("- resolve", resolve), ("- paint", paint), ("- submit", submit), ("gap", gaps)]
         {
@@ -284,10 +298,13 @@ fn run(shell: Shell, config: Config) {
 impl App {
     fn handle(&mut self, event_loop: &dyn ActiveEventLoop, event: BlitzShellEvent) {
         let BlitzShellEvent::Embedder(message) = &event else {
-            let ready = matches!(event, BlitzShellEvent::ResumeReady { .. });
-            self.blitz.handle_blitz_shell_event(event_loop, event);
-            if ready && !self.shown {
+            let first = matches!(event, BlitzShellEvent::ResumeReady { .. }) && !self.shown;
+            if first {
                 self.show();
+            }
+            self.blitz.handle_blitz_shell_event(event_loop, event);
+            if let Some(pace) = self.pace.as_mut().filter(|_| first) {
+                pace.picture = since_start();
             }
             return;
         };
@@ -327,7 +344,7 @@ impl App {
         }
     }
 
-    /// The window appears with its first picture already drawn.
+    /// The window appears in its background colour, while the graphics driver is still loading.
     fn show(&mut self) {
         self.shown = true;
         for view in self.blitz.windows.values_mut() {
@@ -335,8 +352,10 @@ impl App {
             if self.config.place.is_some_and(|place| place.maximized) {
                 view.window.set_maximized(true);
             }
-            view.redraw();
             view.window.set_visible(true);
+        }
+        if let Some(pace) = &mut self.pace {
+            pace.window = since_start();
         }
     }
 }

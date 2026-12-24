@@ -3,9 +3,11 @@ use std::rc::Weak;
 use std::sync::atomic::{AtomicIsize, Ordering};
 
 use blitz_dom::{BaseDocument, LocalName};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{COLORREF, CloseHandle, HANDLE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
-use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromPoint, ScreenToClient};
+use windows::Win32::Graphics::Gdi::{
+    CreateSolidBrush, DeleteObject, FillRect, HDC, MONITOR_DEFAULTTONULL, MonitorFromPoint, ScreenToClient,
+};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
@@ -74,6 +76,7 @@ pub struct Frame {
     page: RefCell<Weak<RefCell<BaseDocument>>>,
     over_maximize: Cell<bool>,
     synthetic_input: bool,
+    background: COLORREF,
 }
 
 #[derive(PartialEq)]
@@ -99,6 +102,7 @@ impl Frame {
                 page: RefCell::new(page),
                 over_maximize: Cell::new(false),
                 synthetic_input: crate::app::synthetic_input(),
+                background: COLORREF(u32::from_le_bytes([config.background[0], config.background[1], config.background[2], 0])),
             }));
         unsafe {
             let dark = 1i32;
@@ -246,6 +250,15 @@ unsafe extern "system" fn procedure(
     };
     let on_maximize = wparam.0 == HTMAXBUTTON as usize;
     match message {
+        // Seen until the first picture is there.
+        WM_ERASEBKGND => unsafe {
+            let mut area = RECT::default();
+            let _ = GetClientRect(hwnd, &mut area);
+            let brush = CreateSolidBrush(frame.background);
+            FillRect(HDC(wparam.0 as _), &area, brush);
+            let _ = DeleteObject(brush.into());
+            LRESULT(1)
+        },
         WM_SHOW_AGAIN => {
             frame.messenger.wish(Wish::Show);
             LRESULT(0)

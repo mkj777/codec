@@ -194,10 +194,12 @@ fn main() {
     if shell::reach_running(instance) {
         return;
     }
+    shell::prepare();
 
     let (library, outcome, games) = Library::open(&arguments.data.join("library.json"));
     let settings = Settings::open(&arguments.data.join("settings.json"));
     let place = place(&settings);
+    let background = if settings.text("Theme") == Some("Classic") { [0x20, 0x20, 0x20] } else { [0x1c, 0x1a, 0x17] };
     let token = arguments.data.join("steam-token.dat");
     let games: Value = serde_json::from_str(&games).unwrap_or_default();
     let first = json!({
@@ -225,7 +227,7 @@ fn main() {
         size: (1280.0, 760.0),
         min_size: (980.0, 620.0),
         place,
-        background: [0x20, 0x20, 0x20],
+        background,
         fonts: vec![
             include_bytes!("../../Codec.Avalonia/Assets/fonts/Nunito-Medium.ttf"),
             include_bytes!("../../Codec.Avalonia/Assets/fonts/Nunito-SemiBold.ttf"),

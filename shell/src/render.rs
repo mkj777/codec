@@ -3,7 +3,8 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::mem::ManuallyDrop;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use anyrender::filters::{Filter, FilterEffect};
@@ -95,31 +96,38 @@ pub struct Gpu {
     software: bool,
 }
 
+struct Early(ID3D11Device);
+unsafe impl Send for Early {}
+
+static EARLY: Mutex<Option<JoinHandle<Result<Early>>>> = Mutex::new(None);
+
+/// Opens the graphics device beside everything else, because the driver takes longer than the rest of the start.
+pub fn prepare() {
+    *EARLY.lock().unwrap() = Some(std::thread::spawn(|| open_device().map(Early)));
+}
+
+fn open_device() -> Result<ID3D11Device> {
+    unsafe {
+        let flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT
+            | D3D11_CREATE_DEVICE_SINGLETHREADED
+            | D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS;
+        let mut device = None;
+        for driver in [D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP] {
+            let opened =
+                D3D11CreateDevice(None, driver, HMODULE::default(), flags, None, D3D11_SDK_VERSION, Some(&mut device), None, None);
+            if opened.is_ok() {
+                break;
+            }
+        }
+        device.ok_or(D2DERR_RECREATE_TARGET.into())
+    }
+}
+
 impl Gpu {
     pub fn new() -> Result<Self> {
+        let early = EARLY.lock().unwrap().take().and_then(|thread| thread.join().ok()?.ok());
+        let d3d = early.map_or_else(open_device, |early| Ok(early.0))?;
         unsafe {
-            let flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT
-                | D3D11_CREATE_DEVICE_SINGLETHREADED
-                | D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS;
-            let mut d3d = None;
-            for driver in [D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP] {
-                if D3D11CreateDevice(
-                    None,
-                    driver,
-                    HMODULE::default(),
-                    flags,
-                    None,
-                    D3D11_SDK_VERSION,
-                    Some(&mut d3d),
-                    None,
-                    None,
-                )
-                .is_ok()
-                {
-                    break;
-                }
-            }
-            let d3d: ID3D11Device = d3d.ok_or(windows::core::Error::from_hresult(D2DERR_RECREATE_TARGET))?;
             let dxgi: IDXGIDevice1 = d3d.cast()?;
             dxgi.SetMaximumFrameLatency(1)?;
             let adapter = dxgi.GetAdapter()?;
@@ -1235,7 +1243,6 @@ impl WindowRenderer for D2dWindowRenderer {
         if let Ok(RawWindowHandle::Win32(handle)) = handle {
             self.window = Some(HWND(handle.hwnd.get() as _));
             self.size = (width, height);
-            self.open();
         }
         on_ready();
     }
