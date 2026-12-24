@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -13,12 +14,14 @@ use blitz_shell::{BlitzShellEvent, BlitzShellProxy};
 use blitz_traits::node_id::NodeId;
 use kurbo::{Affine, Rect};
 use peniko::{Fill, ImageBrush, ImageSampler};
-use windows::Win32::Foundation::GENERIC_READ;
+use windows::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE};
 use windows::Win32::Graphics::Imaging::*;
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
 };
-use windows::core::{HSTRING, Interface};
+use windows::Win32::System::Com::StructuredStorage::PROPBAG2;
+use windows::Win32::System::Variant::VARIANT;
+use windows::core::{HSTRING, Interface, PWSTR, w};
 
 use crate::render::GpuImage;
 
@@ -29,6 +32,7 @@ const FADE: f64 = 0.18;
 /// Sent to the window when decoded pictures are waiting.
 pub struct PicturesReady;
 
+#[derive(Clone)]
 struct Job {
     node: NodeId,
     path: PathBuf,
@@ -41,10 +45,13 @@ struct Job {
 struct Decoded {
     image: GpuImage,
     tones: Tones,
+    /// Whether the file holds far more pixels than were asked for.
+    reduced: bool,
 }
 
 #[derive(Default)]
 struct Queue {
+    copies: PathBuf,
     jobs: Mutex<(Vec<Job>, usize)>,
     wake: Condvar,
     finished: Mutex<Vec<(NodeId, Option<Decoded>)>>,
@@ -59,8 +66,9 @@ pub struct Pictures {
 }
 
 impl Pictures {
-    pub fn new(root: PathBuf, proxy: BlitzShellProxy) -> Self {
-        Self { root, proxy, queue: Arc::default(), ready: RefCell::default() }
+    pub fn new(root: PathBuf, copies: PathBuf, proxy: BlitzShellProxy) -> Self {
+        let queue = Arc::new(Queue { copies, ..Default::default() });
+        Self { root, proxy, queue, ready: RefCell::default() }
     }
 
     fn request(&self, job: Job) {
@@ -81,7 +89,7 @@ impl Pictures {
         finished
             .into_iter()
             .filter_map(|(node, decoded)| {
-                let Decoded { image, tones } = decoded?;
+                let Decoded { image, tones, .. } = decoded?;
                 let json = tones.json(image.width, image.height);
                 ready.insert(node, image);
                 Some((node, json))
@@ -115,11 +123,20 @@ fn work(queue: &Queue, proxy: &BlitzShellProxy) {
             if job.cancelled.load(Ordering::Relaxed) {
                 continue;
             }
-            let decoded = factory.as_ref().and_then(|f| decode(f, &job).ok());
+            let Some(factory) = &factory else { continue };
+            let copy = copy_of(&queue.copies, &job);
+            let kept = copy.as_ref().and_then(|copy| decode(factory, copy, &Job { trim: false, ..job.clone() }).ok());
+            let new = kept.is_none();
+            let decoded = kept.or_else(|| decode(factory, &job.path, &job).ok());
+            let keep = decoded.as_ref().filter(|d| new && d.reduced).map(|d| d.image.clone());
             let mut finished = queue.finished.lock().unwrap();
             finished.push((job.node, decoded));
             if finished.len() == 1 {
                 proxy.send_event(BlitzShellEvent::embedder_event(PicturesReady));
+            }
+            drop(finished);
+            if let (Some(image), Some(copy)) = (keep, copy) {
+                let _ = store(factory, &copy, &image);
             }
         }
         drop(factory);
@@ -127,11 +144,57 @@ fn work(queue: &Queue, proxy: &BlitzShellProxy) {
     }
 }
 
-fn decode(factory: &IWICImagingFactory, job: &Job) -> windows::core::Result<Decoded> {
-    let Job { path, size: target, contain, trim, .. } = job;
+/// Where a picture is kept at the size it is shown, so that scrolling past it again does not decode it in full.
+fn copy_of(folder: &Path, job: &Job) -> Option<PathBuf> {
+    let changed = job.path.metadata().ok()?.modified().ok()?;
+    let mut hasher = DefaultHasher::new();
+    (&job.path, changed, job.size, job.contain, job.trim).hash(&mut hasher);
+    Some(folder.join(format!("{:016x}", hasher.finish())))
+}
+
+fn store(factory: &IWICImagingFactory, path: &Path, image: &GpuImage) -> windows::core::Result<()> {
+    let GpuImage { width, height, bgra_premultiplied: pixels } = image;
+    let opaque = pixels.chunks_exact(4).all(|p| p[3] == 255);
+    let (container, mut format) = if opaque {
+        (GUID_ContainerFormatJpeg, GUID_WICPixelFormat24bppBGR)
+    } else {
+        (GUID_ContainerFormatPng, GUID_WICPixelFormat32bppBGRA)
+    };
+    std::fs::create_dir_all(path.parent().unwrap_or(path))?;
+    let partial = path.with_extension("part");
+    unsafe {
+        let stream = factory.CreateStream()?;
+        stream.InitializeFromFilename(&HSTRING::from(partial.as_path()), GENERIC_WRITE.0)?;
+        let encoder = factory.CreateEncoder(&container, std::ptr::null())?;
+        encoder.Initialize(&stream, WICBitmapEncoderNoCache)?;
+        let (mut frame, mut options) = (None, None);
+        encoder.CreateNewFrame(&mut frame, &mut options)?;
+        let (Some(frame), Some(options)) = (frame, options) else { return Ok(()) };
+        if opaque {
+            let named = |name: windows::core::PCWSTR| PROPBAG2 { pstrName: PWSTR(name.0 as _), ..Default::default() };
+            let settings = [named(w!("ImageQuality")), named(w!("JpegYCrCbSubsampling"))];
+            let values = [VARIANT::from(0.93f32), VARIANT::from(WICJpegYCrCbSubsampling444.0 as u8)];
+            options.Write(2, settings.as_ptr(), values.as_ptr())?;
+        }
+        frame.Initialize(&options)?;
+        frame.SetSize(*width, *height)?;
+        frame.SetPixelFormat(&mut format)?;
+        let bitmap = factory.CreateBitmapFromMemory(*width, *height, &GUID_WICPixelFormat32bppPBGRA, width * 4, pixels)?;
+        let converter = factory.CreateFormatConverter()?;
+        converter.Initialize(&bitmap, &format, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom)?;
+        frame.WriteSource(&converter, std::ptr::null())?;
+        frame.Commit()?;
+        encoder.Commit()?;
+    }
+    std::fs::rename(partial, path)?;
+    Ok(())
+}
+
+fn decode(factory: &IWICImagingFactory, path: &Path, job: &Job) -> windows::core::Result<Decoded> {
+    let Job { size: target, contain, trim, .. } = job;
     unsafe {
         let decoder =
-            factory.CreateDecoderFromFilename(&HSTRING::from(path.as_path()), None, GENERIC_READ, WICDecodeMetadataCacheOnDemand)?;
+            factory.CreateDecoderFromFilename(&HSTRING::from(path), None, GENERIC_READ, WICDecodeMetadataCacheOnDemand)?;
         let mut best: Option<(IWICBitmapFrameDecode, u32, u32)> = None;
         for index in 0..decoder.GetFrameCount()?.max(1) {
             let frame = decoder.GetFrame(index)?;
@@ -166,7 +229,8 @@ fn decode(factory: &IWICImagingFactory, job: &Job) -> windows::core::Result<Deco
         let mut pixels = vec![0u8; out_width as usize * out_height as usize * 4];
         as_pixels(factory, &source)?.CopyPixels(std::ptr::null(), out_width * 4, &mut pixels)?;
         let tones = Tones::of(&pixels, out_width as usize, out_height as usize);
-        Ok(Decoded { image: GpuImage { width: out_width, height: out_height, bgra_premultiplied: pixels }, tones })
+        let reduced = width * height > 2 * out_width * out_height;
+        Ok(Decoded { image: GpuImage { width: out_width, height: out_height, bgra_premultiplied: pixels }, tones, reduced })
     }
 }
 

@@ -9,8 +9,13 @@ use blitz_shell::{BlitzApplication, BlitzShellEvent, BlitzShellProxy, WindowConf
 use parley::fontique::{Blob, Collection, CollectionOptions, SourceCache};
 use peniko::Color;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HWND, WAIT_OBJECT_0};
+use windows::Win32::Storage::FileSystem::{
+    FILE_NOTIFY_CHANGE_LAST_WRITE, FindFirstChangeNotificationW, FindNextChangeNotification,
+};
+use windows::Win32::System::Threading::{INFINITE, WaitForSingleObject};
 use windows::Win32::UI::HiDpi::GetDpiForSystem;
+use windows::core::HSTRING;
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
@@ -37,6 +42,8 @@ pub struct Config {
     pub interface: Interface,
     /// The folder that relative picture paths start from.
     pub pictures: PathBuf,
+    /// Where pictures are kept at the size they are shown.
+    pub picture_copies: PathBuf,
     pub invoke: Invoke,
 }
 
@@ -120,7 +127,7 @@ impl Config {
         for font in &self.fonts {
             fonts.collection.register_fonts(Blob::new(Arc::new(*font)), None);
         }
-        let pictures = Rc::new(Pictures::new(self.pictures.clone(), proxy.clone()));
+        let pictures = Rc::new(Pictures::new(self.pictures.clone(), self.picture_copies.clone(), proxy.clone()));
         let scale = unsafe { GetDpiForSystem() } as f64 / 96.0;
         let physical = |length: f64| (length * scale).round() as u32;
         let viewport = Viewport::new(physical(self.size.0), physical(self.size.1), scale as f32, ColorScheme::Dark);
@@ -135,21 +142,26 @@ fn is_devtools_key(event: &WindowEvent) -> bool {
         if event.state.is_pressed() && event.logical_key == Key::Named(NamedKey::F12))
 }
 
+/// Reloads the interface whenever the bundler has written it anew.
 fn follow(folder: PathBuf, proxy: BlitzShellProxy) {
-    let stamp = move || {
-        ["app.js", "app.css"].map(|name| {
-            folder.join(name).metadata().and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH)
-        })
-    };
-    std::thread::spawn(move || {
+    std::thread::spawn(move || unsafe {
+        let path = HSTRING::from(folder.as_path());
+        let Ok(changes) = FindFirstChangeNotificationW(&path, false, FILE_NOTIFY_CHANGE_LAST_WRITE) else { return };
+        let stamp = || {
+            ["app.js", "app.css"].map(|name| {
+                folder.join(name).metadata().and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH)
+            })
+        };
         let mut seen = stamp();
-        loop {
-            std::thread::sleep(Duration::from_millis(50));
+        while WaitForSingleObject(changes, INFINITE) == WAIT_OBJECT_0 {
+            std::thread::sleep(Duration::from_millis(40));
             let now = stamp();
             if now != seen {
                 seen = now;
-                std::thread::sleep(Duration::from_millis(40));
                 proxy.send_event(BlitzShellEvent::embedder_event(Reload));
+            }
+            if FindNextChangeNotification(changes).is_err() {
+                return;
             }
         }
     });

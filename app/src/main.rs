@@ -28,6 +28,7 @@ fn main() {
         ],
         interface: shell::Interface::Folder(interface),
         pictures: demo.clone(),
+        picture_copies: demo.join("copies"),
         invoke: Rc::new(move |name, _| match name {
             "library" => {
                 let file = std::env::var("CODEC_DEMO").unwrap_or("library.json".into());

@@ -201,6 +201,7 @@ fn bitmap(
 }
 
 /// A picture that only lives on the graphics card.
+#[derive(Clone)]
 pub struct GpuImage {
     pub width: u32,
     pub height: u32,
@@ -213,9 +214,8 @@ struct Ctx {
 }
 
 struct Shadow {
-    bitmap: ID2D1Bitmap1,
-    origin: Point,
-    resolution: f64,
+    brush: ID2D1Brush,
+    area: ID2D1GeometryRealization,
     used: u64,
 }
 
@@ -619,32 +619,33 @@ impl D2dScene<'_> {
         Some(face)
     }
 
-    fn shadow(&mut self, geometry: &BoxShadowGeometry, color: Color) -> Result<(ID2D1Bitmap1, Affine)> {
+    /// The blurred shadow as a brush, and the area it may cover. Blurring and tessellating are the slow parts,
+    /// and boxes of the same size share both.
+    fn shadow(&mut self, geometry: &BoxShadowGeometry, color: Color) -> Result<(ID2D1Brush, ID2D1GeometryRealization)> {
         let shadow = geometry.shadow.rect;
+        let caster = geometry.box_shape.rect;
         let quantize = |v: f64| (v * 4.0).round() as i64;
-        let radii = geometry.shadow.radii;
         let mut hasher = DefaultHasher::new();
-        [shadow.width(), shadow.height(), geometry.std_dev].map(quantize).hash(&mut hasher);
-        for r in [radii.top_left, radii.top_right, radii.bottom_right, radii.bottom_left] {
-            (quantize(r.x), quantize(r.y)).hash(&mut hasher);
+        for rect in [shadow, caster] {
+            [rect.x0, rect.y0, rect.x1, rect.y1].map(quantize).hash(&mut hasher);
+        }
+        for radii in [geometry.shadow.radii, geometry.box_shape.radii] {
+            for r in [radii.top_left, radii.top_right, radii.bottom_right, radii.bottom_left] {
+                (quantize(r.x), quantize(r.y)).hash(&mut hasher);
+            }
         }
         let [r, g, b, _] = color.to_rgba8().to_u8_array();
-        (r, g, b, geometry.is_inset()).hash(&mut hasher);
-        if geometry.is_inset() {
-            let offset = geometry.box_shape.rect.origin() - shadow.origin();
-            (quantize(offset.x), quantize(offset.y)).hash(&mut hasher);
-        }
+        (quantize(geometry.std_dev), r, g, b, std::mem::discriminant(&geometry.kind)).hash(&mut hasher);
         let key = hasher.finish();
         let frame = self.cache.frame;
         if let Some(found) = self.cache.shadows.get_mut(&key) {
             found.used = frame;
-            let place = Affine::translate(shadow.origin() - found.origin) * Affine::scale(1.0 / found.resolution);
-            return Ok((found.bitmap.clone(), place));
+            return Ok((found.brush.clone(), found.area.clone()));
         }
 
         let margin = geometry.std_dev * 3.0;
         let extent = if geometry.is_inset() {
-            geometry.box_shape.rect.union(shadow).inflate(margin, margin)
+            caster.union(shadow).inflate(margin, margin)
         } else {
             shadow.inflate(margin, margin)
         };
@@ -678,10 +679,20 @@ impl D2dScene<'_> {
             ctx.dc.SetTarget(None);
         }
         self.cache.contexts.push(ctx);
-        let origin = Point::ORIGIN + (shadow.origin() - extent.origin());
-        let place = Affine::translate(shadow.origin() - origin) * Affine::scale(1.0 / resolution);
-        self.cache.shadows.insert(key, Shadow { bitmap: target.clone(), origin, resolution, used: frame });
-        Ok((target, place))
+
+        let place = Affine::translate(extent.origin().to_vec2()) * Affine::scale(1.0 / resolution);
+        let brush = self.bitmap_brush(&target, &peniko::ImageSampler::default(), place)?;
+        let area = if geometry.kind == BoxShadowKind::OutsetUnclipped {
+            geometry.area.bounding_box().to_path(TOLERANCE)
+        } else {
+            geometry.area.clone()
+        };
+        let area = self.gpu.path_geometry(area.iter(), Fill::NonZero)?;
+        let area = unsafe {
+            self.dc().cast::<ID2D1DeviceContext1>()?.CreateFilledGeometryRealization(&area, TOLERANCE as f32)?
+        };
+        self.cache.shadows.insert(key, Shadow { brush: brush.clone(), area: area.clone(), used: frame });
+        Ok((brush, area))
     }
 
     fn stroke_style(&self, stroke: &Stroke) -> Option<ID2D1StrokeStyle1> {
@@ -913,17 +924,13 @@ impl PaintScene for D2dScene<'_> {
             return;
         }
         self.flush_pending();
-        let Ok((bitmap, place)) = self.shadow(&geometry, color) else { return };
-        let sampler = peniko::ImageSampler { alpha: color.components[3], ..Default::default() };
-        let Ok(brush) = self.bitmap_brush(&bitmap, &sampler, place) else { return };
-        let area = if kind == BoxShadowKind::OutsetUnclipped {
-            Ok(Geometry::Rect(rect_f(geometry.area.bounding_box())))
-        } else {
-            self.gpu.path_geometry(geometry.area.iter(), Fill::NonZero).map(Geometry::Path)
-        };
-        if let Ok(area) = area {
-            self.set_transform(transform);
-            self.fill_geometry(&area, &brush);
+        let Ok((brush, area)) = self.shadow(&geometry, color) else { return };
+        self.set_transform(transform);
+        unsafe {
+            brush.SetOpacity(color.components[3]);
+            if let Ok(dc) = self.dc().cast::<ID2D1DeviceContext1>() {
+                dc.DrawGeometryRealization(&area, &brush);
+            }
         }
     }
 }
