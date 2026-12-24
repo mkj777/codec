@@ -142,10 +142,13 @@ namespace Codec.Tests.Ui
             }
         }
 
+        /// <summary>How many times as long as on a player's PC something may take. The runners of CI are slow.</summary>
+        public static readonly int Patience = Environment.GetEnvironmentVariable("CI") == null ? 1 : 5;
+
         public bool PumpUntil(Func<bool> condition, int milliseconds = 4000)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            while (clock.ElapsedMilliseconds < milliseconds)
+            while (clock.ElapsedMilliseconds < milliseconds * Patience)
             {
                 Pump(2);
                 if (condition())

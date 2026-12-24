@@ -126,7 +126,9 @@ namespace Codec.Tests.Ui
 
                 screen.Click(screen.Text("Check for updates"));
 
-                Assert.True(screen.PumpUntil(() => screen.Host.Updates.Status == UpdateStatus.DevelopmentMode));
+                Assert.True(
+                    screen.PumpUntil(() => screen.Host.Updates.Status == UpdateStatus.DevelopmentMode),
+                    $"{screen.Host.Updates.Status} {screen.Host.Updates.ErrorMessage}");
             });
         }
 

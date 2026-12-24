@@ -68,7 +68,9 @@ function Invoke-Core([string]$command, [string]$until, [int]$seconds = 180) {
 function Uninstall-Codec {
     Stop-Codec
     Invoke-Program "$folder\Update.exe" '--uninstall', '--silent'
-    Assert-That 'nothing of the program is left' (Wait-Until { -not (Test-Path $current) })
+    # The uninstaller deletes itself some seconds after its end.
+    $gone = Wait-Until { -not (Test-Path "$folder\*") } 30
+    Assert-That "nothing of the program is left $((Get-ChildItem $folder -ErrorAction SilentlyContinue).Name)" $gone
 }
 
 Write-Host '== The published version updates to this one'
@@ -85,6 +87,7 @@ foreach ($part in 'codec-core.exe', 'ui\app.js', 'Assets\Riot', 'Assets\Epic') {
 Write-Host '== It runs'
 New-Item -ItemType Directory -Force "$env:TEMP\first-start" | Out-Null
 & "$PSScriptRoot\drive.ps1" -Exe "$current\codec.exe" -Data "$env:TEMP\first-start" -Out $Out -Do 'wait 5000; shot welcome; click 135 483; wait 8000; shot shelf'
+Copy-Item "$env:TEMP\first-start\Logs\*" $Out
 Assert-That 'it leaves no crash behind' (-not (Test-Path "$env:TEMP\first-start\crash.log"))
 
 Write-Host '== It updates itself'

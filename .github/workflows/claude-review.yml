@@ -3,7 +3,7 @@ name: Claude Review
 # When a review starts is decided here; the review itself, its model and its rules are in mkj777/claude-review.
 on:
   pull_request:
-    types: [opened, ready_for_review, labeled]
+    types: [ready_for_review, labeled]
 
 jobs:
   review:

@@ -27,7 +27,7 @@ core() {
     "$clicks&$name!~Ui.SettingsClickTests.T&$name!~Ui.SettingsClickTests.R" \
     "$layout" \
     "$name!~Ui.SettingsClickTests&$name!~Ui.LayoutTests"; do
-    dotnet test Codec.Tests/Codec.Tests.csproj -c Release -v quiet -nologo --no-build --filter "$tests" &
+    dotnet test Codec.Tests/Codec.Tests.csproj -c Release -v quiet -nologo --no-build --logger "console;verbosity=minimal" --filter "$tests" &
     jobs+=($!)
   done
   for job in "${jobs[@]}"; do wait "$job"; done
