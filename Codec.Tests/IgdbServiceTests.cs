@@ -75,7 +75,7 @@ namespace Codec.Tests
 
             Assert.Equal(1234, match.Id);
             Assert.Equal(2013, match.ReleaseYear);
-            Assert.Contains("limit 10;", capturedBody);
+            Assert.Contains("where name ~ \"SimCity\"", capturedBody);
         }
 
         [Fact]
@@ -85,11 +85,6 @@ namespace Codec.Tests
             string? exactBody = null;
             var service = CreateService((uri, body) =>
             {
-                if (uri.Contains("/external_games", StringComparison.OrdinalIgnoreCase))
-                {
-                    return JsonResponse("[]");
-                }
-
                 gamesCalls++;
                 if (body.StartsWith("search ", StringComparison.OrdinalIgnoreCase))
                 {
@@ -118,53 +113,24 @@ namespace Codec.Tests
             Assert.Equal(1274, match.Id);
             Assert.Equal(2013, match.ReleaseYear);
             Assert.Equal(1, gamesCalls);
-            Assert.Contains("where name ~ \"SimCity\";", exactBody);
-            Assert.Contains("limit 50;", exactBody);
+            Assert.Contains("where name ~ \"SimCity\" | slug = (\"simcity\", \"simcity--1\",", exactBody);
         }
 
         [Fact]
-        public async Task FindIgdbMatchByNameAsync_PrefersNewestSteamBackedExactName()
+        public async Task FindIgdbMatchByNameAsync_PrefersNewestExactName()
         {
-            string? capturedExternalBody = null;
-            var service = CreateService((uri, body) =>
-            {
-                if (uri.Contains("/external_games", StringComparison.OrdinalIgnoreCase))
-                {
-                    capturedExternalBody = body;
-                    return JsonResponse("""
-                    [
-                      { "game": 10, "name": "Resident Evil 2", "uid": "999999" },
-                      { "game": 20, "name": "Resident Evil 2", "uid": "883710" }
-                    ]
-                    """);
-                }
-
-                return JsonResponse($$"""
-                [
-                  {
-                    "id": 10,
-                    "name": "Resident Evil 2",
-                    "first_release_date": {{UnixDate(1998, 1, 21)}}
-                  },
-                  {
-                    "id": 20,
-                    "name": "Resident Evil 2",
-                    "first_release_date": {{UnixDate(2019, 1, 25)}}
-                  },
-                  {
-                    "id": 30,
-                    "name": "Resident Evil 2: Extra DLC",
-                    "first_release_date": {{UnixDate(2020, 1, 1)}}
-                  }
-                ]
-                """);
-            });
+            var service = CreateService((_, _) => JsonResponse($$"""
+            [
+              { "id": 10, "name": "Resident Evil 2", "first_release_date": {{UnixDate(1998, 1, 21)}} },
+              { "id": 20, "name": "Resident Evil 2", "first_release_date": {{UnixDate(2019, 1, 25)}} },
+              { "id": 30, "name": "Resident Evil 2: Extra DLC", "first_release_date": {{UnixDate(2020, 1, 1)}} }
+            ]
+            """));
 
             var match = await service.FindIgdbMatchByNameAsync("Resident Evil 2", allowedReleaseYears: null);
 
             Assert.Equal(20, match.Id);
             Assert.Equal(2019, match.ReleaseYear);
-            Assert.Contains("where game = (10, 20, 30) & external_game_source = 1;", capturedExternalBody);
         }
 
         [Fact]
@@ -172,15 +138,6 @@ namespace Codec.Tests
         {
             var service = CreateService((uri, body) =>
             {
-                if (uri.Contains("/external_games", StringComparison.OrdinalIgnoreCase))
-                {
-                    return JsonResponse("""
-                    [
-                      { "game": 228918, "name": "HASTE: Broken Worlds", "uid": "1796470" }
-                    ]
-                    """);
-                }
-
                 return JsonResponse($$"""
                 [
                   {
@@ -193,7 +150,8 @@ namespace Codec.Tests
                     "id": 228918,
                     "name": "Haste",
                     "first_release_date": {{UnixDate(2025, 4, 1)}},
-                    "game_type": { "type": "Main Game" }
+                    "game_type": { "type": "Main Game" },
+                    "external_games": [{ "name": "HASTE: Broken Worlds", "uid": "1796470", "external_game_source": 1 }]
                   }
                 ]
                 """);
@@ -206,33 +164,21 @@ namespace Codec.Tests
         }
 
         [Fact]
-        public async Task FindIgdbMatchByNameAsync_NormalizesTrademarkAndCachesSingleSteamId()
+        public async Task FindIgdbMatchByNameAsync_NormalizesTrademark_AndBringsTheSteamIdAlong()
         {
-            string? capturedGamesBody = null;
-            string? capturedExternalBody = null;
-            int externalCalls = 0;
-            var service = CreateService((uri, body) =>
+            var bodies = new List<string>();
+            var service = CreateService((_, body) =>
             {
-                if (uri.Contains("/external_games", StringComparison.OrdinalIgnoreCase))
-                {
-                    externalCalls++;
-                    capturedExternalBody = body;
-                    return JsonResponse("""
-                    [{
-                      "id": 2035022,
-                      "game": 2074,
-                      "name": "Need for Speed Rivals",
-                      "uid": "1262600"
-                    }]
-                    """);
-                }
-
-                capturedGamesBody = body;
+                bodies.Add(body);
                 return JsonResponse($$"""
                 [{
                   "id": 2074,
                   "name": "Need for Speed Rivals",
-                  "first_release_date": {{UnixDate(2013, 11, 15)}}
+                  "first_release_date": {{UnixDate(2013, 11, 15)}},
+                  "external_games": [
+                    { "uid": "need-for-speed-rivals", "external_game_source": 5 },
+                    { "name": "Need for Speed Rivals", "uid": "1262600", "external_game_source": 1 }
+                  ]
                 }]
                 """);
             });
@@ -243,11 +189,267 @@ namespace Codec.Tests
             Assert.Equal(2074, match.Id);
             Assert.Equal(2013, match.ReleaseYear);
             Assert.Equal(1262600, steamId);
-            Assert.Equal(1, externalCalls);
-            Assert.NotNull(capturedGamesBody);
-            Assert.Contains("where name ~ \"Need for Speed Rivals\";", capturedGamesBody!);
-            Assert.DoesNotContain("SpeedTM", capturedGamesBody!);
-            Assert.Contains("where game = 2074 & external_game_source = 1;", capturedExternalBody);
+            string body = Assert.Single(bodies);
+            Assert.Contains("where name ~ \"Need for Speed Rivals\"", body);
+            Assert.DoesNotContain("SpeedTM", body);
+        }
+
+        [Fact]
+        public async Task FindSteamIdByIgdbIdAsync_DoesNotAskAgain_WhenTheNameLookupSawNoSteamApp()
+        {
+            int calls = 0;
+            var service = CreateService((_, _) =>
+            {
+                calls++;
+                return JsonResponse("""[{ "id": 125174, "name": "Overwatch" }]""");
+            });
+
+            await service.FindIgdbMatchByNameAsync("Overwatch");
+
+            Assert.Null(await service.FindSteamIdByIgdbIdAsync(125174));
+            Assert.Equal(1, calls);
+        }
+
+        [Fact]
+        public async Task FindSteamIdByIgdbIdAsync_LetsSteamChoose_WhenIgdbListsSeveralAppsForAGame()
+        {
+            IReadOnlyList<int>? offered = null;
+            var service = new IgdbService(
+                new HttpClient(new DelegateHandler((_, _) => JsonResponse("""
+                [
+                  { "game": 9630, "name": "Fallout Franchise Advertising App", "uid": "379850" },
+                  { "game": 9630, "name": "Fallout 4", "uid": "377160" }
+                ]
+                """))),
+                pickSteamApp: apps =>
+                {
+                    offered = apps;
+                    return Task.FromResult<int?>(377160);
+                });
+
+            Assert.Equal(377160, await service.FindSteamIdByIgdbIdAsync(9630));
+            Assert.Equal([379850, 377160], offered!);
+        }
+
+        [Fact]
+        public async Task FindIgdbMatchByNameAsync_FindsATitleWithAColon_WithoutASearch()
+        {
+            var bodies = new List<string>();
+            var service = CreateService((_, body) =>
+            {
+                bodies.Add(body);
+                return JsonResponse($$"""
+                [{
+                  "id": 2074,
+                  "name": "Need for Speed: Rivals",
+                  "slug": "need-for-speed-rivals",
+                  "first_release_date": {{UnixDate(2013, 11, 15)}}
+                }]
+                """);
+            });
+
+            var match = await service.FindIgdbMatchByNameAsync("Need for Speed Rivals");
+
+            Assert.Equal(2074, match.Id);
+            Assert.Contains("slug = (\"need-for-speed-rivals\", \"need-for-speed-rivals--1\",", Assert.Single(bodies));
+        }
+
+        [Fact]
+        public async Task GamesLookedUpTogether_ShareOneRequest_AndEachGetsItsOwn()
+        {
+            var bodies = new List<string>();
+            var service = CreateService((_, body) =>
+            {
+                bodies.Add(body);
+                return JsonResponse("""
+                [
+                  { "id": 1, "name": "PORTAL", "slug": "portal" },
+                  { "id": 2, "name": "Hades", "slug": "hades" },
+                  { "id": 3, "name": "Star Wars: Battlefront II", "slug": "star-wars-battlefront-ii--1" }
+                ]
+                """);
+            });
+
+            var matches = await Task.WhenAll(
+                service.FindIgdbMatchByNameAsync("Portal"),
+                service.FindIgdbMatchByNameAsync("Hades"),
+                service.FindIgdbMatchByNameAsync("Star Wars Battlefront II"));
+
+            Assert.Equal([1, 2, 3], matches.Select(match => match.Id));
+            string body = Assert.Single(bodies);
+            Assert.Contains("where name ~ \"Portal\" | name ~ \"Hades\" | name ~ \"Star Wars Battlefront II\" | name ~ \"Star Wars Battlefront 2\" | slug = (", body);
+        }
+
+        [Fact]
+        public async Task SteamGamesLookedUpTogether_ShareOneRequest_AndEachGetsItsOwn()
+        {
+            var bodies = new List<string>();
+            var service = CreateService((_, body) =>
+            {
+                bodies.Add(body);
+                return JsonResponse("""[{ "game": 72, "uid": "620" }, { "game": 71, "uid": "400" }]""");
+            });
+
+            int?[] games = await Task.WhenAll(
+                service.FindIgdbIdBySteamIdAsync(400),
+                service.FindIgdbIdBySteamIdAsync(620),
+                service.FindIgdbIdBySteamIdAsync(10));
+
+            Assert.Equal([71, 72, null], games);
+            Assert.Contains("where uid = (\"400\", \"620\", \"10\") & external_game_source = 1;", Assert.Single(bodies));
+        }
+
+        [Fact]
+        public async Task MoreGamesThanFitOneQuestion_StillShareARequest()
+        {
+            int requests = 0;
+            var bodies = new List<string>();
+            var service = CreateService(
+                (_, body) =>
+                {
+                    bodies.Add(body);
+                    return JsonResponse("[" + string.Join(",", Enumerable.Range(1, 30).Select(id => $$"""{ "id": {{id}}, "name": "Game {{id}}x" }""")) + "]");
+                },
+                onRequest: () => requests++);
+
+            var matches = await Task.WhenAll(Enumerable.Range(1, 30).Select(id => service.FindIgdbMatchByNameAsync($"Game {id}x")));
+
+            Assert.Equal(Enumerable.Range(1, 30), matches.Select(match => match.Id ?? 0));
+            Assert.Equal(1, requests);
+            Assert.Equal(2, bodies.Count);
+        }
+
+        [Fact]
+        public async Task AllowedYears_AreOnlyWaitedForOnceIgdbWasAsked()
+        {
+            var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var service = CreateService((_, _) =>
+            {
+                asked.TrySetResult();
+                return JsonResponse($$"""
+                [
+                  { "id": 1, "name": "Prey", "slug": "prey", "first_release_date": {{UnixDate(2006, 7, 11)}} },
+                  { "id": 2, "name": "Prey", "slug": "prey--1", "first_release_date": {{UnixDate(2017, 5, 5)}} }
+                ]
+                """);
+            });
+            var years = new TaskCompletionSource<IReadOnlySet<int>?>();
+
+            var match = service.FindIgdbMatchByNameAsync("Prey", years.Task);
+            await asked.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            years.SetResult(new HashSet<int> { 2006 });
+
+            Assert.Equal(1, (await match).Id);
+        }
+
+        [Theory]
+        [InlineData("Slay the Spire 2", "Slay the Spire II")]
+        [InlineData("Final Fantasy XV", "Final Fantasy 15")]
+        [InlineData("Quake II RTX", "Quake 2 RTX")]
+        [InlineData("Portal", null)]
+        [InlineData("Mega Man X", null)]
+        [InlineData("1942", null)]
+        [InlineData("Cyberpunk 2077", null)]
+        [InlineData("Among Us 1", null)]
+        public void WithOtherNumeral_WritesTheNumberTheOtherWay(string title, string? expected) =>
+            Assert.Equal(expected, IgdbService.WithOtherNumeral(title));
+
+        [Fact]
+        public async Task FindIgdbMatchByNameAsync_FindsATitleWhoseNumberIsWrittenDifferently_WithoutASearch()
+        {
+            var bodies = new List<string>();
+            var service = CreateService((_, body) =>
+            {
+                bodies.Add(body);
+                return JsonResponse("""[{ "id": 296831, "name": "Slay the Spire II", "slug": "slay-the-spire-ii" }]""");
+            });
+
+            var match = await service.FindIgdbMatchByNameAsync("Slay the Spire 2");
+
+            Assert.Equal(296831, match.Id);
+            Assert.Contains("name ~ \"Slay the Spire 2\" | name ~ \"Slay the Spire II\"", Assert.Single(bodies));
+        }
+
+        [Fact]
+        public async Task FindIgdbMatchByNameAsync_PrefersTheTitleAsItIsWritten()
+        {
+            var service = CreateService((_, _) => JsonResponse("""
+            [
+              { "id": 1, "name": "Mafia II", "slug": "mafia-ii" },
+              { "id": 2, "name": "Mafia 2", "slug": "mafia-2" }
+            ]
+            """));
+
+            Assert.Equal(2, (await service.FindIgdbMatchByNameAsync("Mafia 2")).Id);
+            Assert.Equal(1, (await service.FindIgdbMatchByNameAsync("Mafia II")).Id);
+        }
+
+        [Fact]
+        public async Task WarmUpAsync_StaysQuiet_WhenIgdbCannotBeReached()
+        {
+            var service = CreateService((_, _) => throw new HttpRequestException("network down"));
+
+            await service.WarmUpAsync();
+        }
+
+        [Fact]
+        public async Task ANameIgdbRejects_DoesNotCostTheOthersTheirAnswer()
+        {
+            var service = CreateService((_, body) => body.Contains("Broken", StringComparison.Ordinal)
+                ? new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("[]") }
+                : JsonResponse("""
+                [
+                  { "id": 1, "name": "Portal", "slug": "portal" },
+                  { "id": 2, "name": "Hades", "slug": "hades" }
+                ]
+                """));
+
+            var portal = service.FindIgdbMatchByNameAsync("Portal");
+            var broken = service.FindIgdbMatchByNameAsync("Broken");
+            var hades = service.FindIgdbMatchByNameAsync("Hades");
+
+            Assert.Equal(1, (await portal).Id);
+            Assert.Equal(2, (await hades).Id);
+            await Assert.ThrowsAsync<HttpRequestException>(() => broken);
+        }
+
+        [Fact]
+        public async Task WhichGameItIs_IsAskedBeforeWhatThereIsToSayAboutIt()
+        {
+            var order = new List<string>();
+            var service = CreateService((uri, body) =>
+            {
+                lock (order)
+                    order.Add(body.Contains("name ~", StringComparison.Ordinal) ? "name" : "details");
+                return JsonResponse("""[{ "id": 1, "name": "Portal", "game_id": 1 }]""");
+            });
+
+            await Task.WhenAll(
+                service.PopulateFromIgdbAsync(new Game { IgdbId = 1, SteamID = 400 }),
+                service.FindIgdbMatchByNameAsync("Portal"));
+
+            Assert.Equal("name", order[0]);
+            Assert.Contains("details", order);
+        }
+
+        [Fact]
+        public async Task NoMoreThanFourRequests_StartWithinASecond()
+        {
+            var starts = new List<long>();
+            var service = CreateService((_, body) =>
+            {
+                if (!body.StartsWith("search ", StringComparison.Ordinal))
+                    return JsonResponse("[]");
+                lock (starts)
+                    starts.Add(System.Diagnostics.Stopwatch.GetTimestamp());
+                return JsonResponse("[]");
+            });
+
+            await Task.WhenAll(Enumerable.Range(1, 7).Select(number => service.FindIgdbMatchByNameAsync($"Unknown {number}")));
+
+            Assert.Equal(7, starts.Count);
+            Assert.All(Enumerable.Range(4, 3), index =>
+                Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(starts[index - 4], starts[index]).TotalMilliseconds >= 950));
         }
 
         [Fact]
@@ -257,11 +459,6 @@ namespace Codec.Tests
             string? capturedTitleBody = null;
             var service = CreateService((uri, body) =>
             {
-                if (uri.Contains("/external_games", StringComparison.OrdinalIgnoreCase))
-                {
-                    return JsonResponse("[]");
-                }
-
                 if (body.Contains("where name ~", StringComparison.Ordinal))
                 {
                     capturedTitleBody = body;
@@ -282,7 +479,7 @@ namespace Codec.Tests
 
             Assert.Equal(3299120, match.Id);
             Assert.NotNull(capturedGamesBody);
-            Assert.Contains("where name ~ \"CloverPit\";", capturedTitleBody);
+            Assert.Contains("where name ~ \"CloverPit\"", capturedTitleBody);
             Assert.Contains("search \"Clover Pit\";", capturedGamesBody!);
             Assert.DoesNotContain("SteamGG", capturedGamesBody!);
             Assert.DoesNotContain(".NET", capturedGamesBody!, StringComparison.OrdinalIgnoreCase);
@@ -293,29 +490,21 @@ namespace Codec.Tests
         {
             var service = CreateService((uri, body) =>
             {
-                if (uri.Contains("/external_games", StringComparison.OrdinalIgnoreCase))
-                {
-                    return JsonResponse("""
-                    [
-                      { "game": 19686, "name": "RESIDENT EVIL 2 / BIOHAZARD RE:2", "uid": "883710" },
-                      { "game": 396728, "name": "Resident Evil 2 (1998)", "uid": "4249110" }
-                    ]
-                    """);
-                }
-
                 return JsonResponse($$"""
                 [
                   {
                     "id": 19686,
                     "name": "Resident Evil 2",
                     "first_release_date": {{UnixDate(2019, 1, 25)}},
-                    "game_type": { "type": "remake" }
+                    "game_type": { "type": "remake" },
+                    "external_games": [{ "name": "RESIDENT EVIL 2 / BIOHAZARD RE:2", "uid": "883710", "external_game_source": 1 }]
                   },
                   {
                     "id": 396728,
                     "name": "Resident Evil 2",
                     "first_release_date": {{UnixDate(2024, 8, 27)}},
-                    "game_type": { "type": "remaster" }
+                    "game_type": { "type": "remaster" },
+                    "external_games": [{ "name": "Resident Evil 2 (1998)", "uid": "4249110", "external_game_source": 1 }]
                   }
                 ]
                 """);
@@ -328,28 +517,13 @@ namespace Codec.Tests
         }
 
         [Fact]
-        public async Task FindIgdbMatchByNameAsync_RetriesWithStrippedSuffixWhenPrimaryMatchIsWeak()
+        public async Task FindIgdbMatchByNameAsync_FallsBackToTheTitleWithoutItsSuffix_WhenThePrimaryMatchIsWeak()
         {
-            int gamesCalls = 0;
-            string? secondGamesBody = null;
+            var bodies = new List<string>();
             var service = CreateService((uri, body) =>
             {
-                if (uri.Contains("/external_games", StringComparison.OrdinalIgnoreCase))
-                {
-                    return JsonResponse("""
-                    [
-                      { "game": 8254, "name": "Resident Evil / biohazard HD REMASTER", "uid": "304240" }
-                    ]
-                    """);
-                }
-
-                if (body.Contains("where name ~", StringComparison.Ordinal))
-                {
-                    return JsonResponse("[]");
-                }
-
-                gamesCalls++;
-                if (gamesCalls == 1)
+                bodies.Add(body);
+                if (body.StartsWith("search ", StringComparison.Ordinal))
                 {
                     return JsonResponse($$"""
                     [{
@@ -361,7 +535,6 @@ namespace Codec.Tests
                     """);
                 }
 
-                secondGamesBody = body;
                 return JsonResponse($$"""
                 [
                   {
@@ -384,9 +557,9 @@ namespace Codec.Tests
 
             Assert.Equal(8254, match.Id);
             Assert.Equal(2014, match.ReleaseYear);
-            Assert.Equal(2, gamesCalls);
-            Assert.NotNull(secondGamesBody);
-            Assert.Contains("search \"Resident Evil\";", secondGamesBody!);
+            Assert.Equal(2, bodies.Count);
+            Assert.Contains("name ~ \"Resident Evil HD Remaster\" | name ~ \"Resident Evil\"", bodies[0]);
+            Assert.StartsWith("search \"Resident Evil HD Remaster\";", bodies[1]);
         }
 
         [Fact]
@@ -394,11 +567,6 @@ namespace Codec.Tests
         {
             var service = CreateService((uri, _) =>
             {
-                if (uri.Contains("/external_games", StringComparison.OrdinalIgnoreCase))
-                {
-                    return JsonResponse("[]");
-                }
-
                 return JsonResponse($$"""
                 [{
                   "id": 1942,
@@ -424,11 +592,6 @@ namespace Codec.Tests
         {
             var service = CreateService((uri, _) =>
             {
-                if (uri.Contains("/external_games", StringComparison.OrdinalIgnoreCase))
-                {
-                    return JsonResponse("[]");
-                }
-
                 return JsonResponse($$"""
                 [{
                   "id": 1234,
@@ -804,14 +967,7 @@ namespace Codec.Tests
                 if (uri.Contains("/game_time_to_beats", StringComparison.OrdinalIgnoreCase))
                     return JsonResponse("[]");
 
-                if (uri.Contains("/collections", StringComparison.OrdinalIgnoreCase))
-                {
-                    return JsonResponse("""
-                    [{ "id": 5, "name": "BioShock", "games": [273, 409710] }]
-                    """);
-                }
-
-                if (body.Contains("where id = (", StringComparison.OrdinalIgnoreCase))
+                if (body.Contains("where collections = (5);", StringComparison.OrdinalIgnoreCase))
                 {
                     return JsonResponse($$"""
                     [
@@ -853,49 +1009,6 @@ namespace Codec.Tests
             var remastered = game.FranchiseGames.First(g => g.Name == "BioShock Remastered");
             Assert.Equal(new DateTime(2007, 8, 21), remastered.OriginalReleaseDate?.Date);
             Assert.Equal("Remaster", remastered.CategoryName);
-        }
-
-        [Fact]
-        public async Task FetchFranchiseTimelineAsync_ReturnsSortedEntries()
-        {
-            var service = CreateService((uri, body) =>
-            {
-                if (uri.Contains("/games", StringComparison.OrdinalIgnoreCase))
-                {
-                    return JsonResponse($$"""
-                    [
-                      {
-                        "id": 1,
-                        "name": "BioShock",
-                        "first_release_date": {{UnixDate(2007, 8, 21)}},
-                        "game_type": { "type": "main_game" }
-                      },
-                      {
-                        "id": 2,
-                        "name": "BioShock Remastered",
-                        "first_release_date": {{UnixDate(2016, 9, 13)}},
-                        "game_type": { "type": "remaster" },
-                        "version_parent": {
-                          "id": 1,
-                          "name": "BioShock",
-                          "first_release_date": {{UnixDate(2007, 8, 21)}}
-                        }
-                      }
-                    ]
-                    """);
-                }
-                return JsonResponse("[]");
-            });
-
-            var entries = await service.FetchFranchiseTimelineAsync(franchiseId: 99);
-
-            Assert.Equal(2, entries.Count);
-            Assert.Equal("BioShock", entries[0].Name);
-            Assert.Null(entries[0].OriginalReleaseDate);
-            Assert.Equal("BioShock Remastered", entries[1].Name);
-            Assert.Equal(new DateTime(2007, 8, 21), entries[1].OriginalReleaseDate?.Date);
-            Assert.Equal("BioShock", entries[1].OriginalGameName);
-            Assert.Equal(9, entries[1].IgdbCategory);
         }
 
         [Fact]
@@ -967,9 +1080,9 @@ namespace Codec.Tests
             Assert.Null(await service.FindIgdbIdBySteamIdAsync(620));
         }
 
-        private static IgdbService CreateService(Func<string, string, HttpResponseMessage> responder)
+        private static IgdbService CreateService(Func<string, string, HttpResponseMessage> responder, Action? onRequest = null)
         {
-            var handler = new DelegateHandler(responder);
+            var handler = new DelegateHandler(responder, onRequest);
             return new IgdbService(new HttpClient(handler));
         }
 
@@ -992,12 +1105,14 @@ namespace Codec.Tests
                 RegexOptions.Singleline | RegexOptions.Compiled);
 
             private readonly Func<string, string, HttpResponseMessage> _responder;
+            private readonly Action? _onRequest;
 
-            public DelegateHandler(Func<string, string, HttpResponseMessage> responder)
-                => _responder = responder;
+            public DelegateHandler(Func<string, string, HttpResponseMessage> responder, Action? onRequest = null)
+                => (_responder, _onRequest) = (responder, onRequest);
 
             protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             {
+                _onRequest?.Invoke();
                 string url = request.RequestUri?.ToString() ?? string.Empty;
                 string body = request.Content == null
                     ? string.Empty

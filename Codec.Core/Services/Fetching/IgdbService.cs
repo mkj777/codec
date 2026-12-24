@@ -2,232 +2,198 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
-using System.Net;
 using System.Net.Http;
-using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Codec.Models;
 using Codec.Services;
 using Codec.Services.Scanning;
-using System.Threading;
 
 namespace Codec.Services.Fetching
 {
     public class IgdbService
     {
+        private const string SteamSource = "external_game_source = 1";
+        private const string IdentityFields =
+            "id, name, slug, first_release_date, release_dates.date, game_type.type, " +
+            "external_games.uid, external_games.name, external_games.external_game_source";
+        private const string DetailFields =
+            "name, slug, summary, storyline, first_release_date, game_type.type, parent_game, " +
+            "version_parent.id, version_parent.name, version_parent.first_release_date, version_parent.collections.name, " +
+            "release_dates.date, url, cover.image_id, artworks.image_id, screenshots.image_id, videos.video_id, videos.name, " +
+            "genres.name, game_modes.name, platforms.name, collections.id, collections.name, themes.name, " +
+            "involved_companies.company.name, involved_companies.developer, involved_companies.publisher, " +
+            "age_ratings.organization.name, age_ratings.rating_category.rating, websites.url, websites.type.type, " +
+            "aggregated_rating, aggregated_rating_count, total_rating, total_rating_count";
+        private const string CollectionFields =
+            "id, name, first_release_date, game_type, game_type.type, version_parent.first_release_date, " +
+            "cover.image_id, platforms.name, collections";
+        private const int MostCollectionGames = 200;
+
+        private static readonly IgdbTitleQuestion GamesByTitle = new(IdentityFields, MostValues: 20);
+        private static readonly IgdbSearchQuestion GameSearch = new(IdentityFields);
+        private static readonly IgdbKeyQuestion AnyGame = new("games", "id", "id", 1, IsUrgent: true);
+        private static readonly IgdbKeyQuestion SteamAppsOfGame = new("external_games", "game, name, uid", "game", 100, IsUrgent: true) { Filter = SteamSource };
+        private static readonly IgdbKeyQuestion GameOfSteamApp = new("external_games", "game, name, uid", "uid", 200) { Filter = SteamSource, IsText = true };
+        private static readonly IgdbKeyQuestion GameDetails = new("games", DetailFields, "id", 20);
+        private static readonly IgdbKeyQuestion ParentById = new("games", "name, first_release_date", "id", 200);
+        private static readonly IgdbKeyQuestion ParentByName = new("games", "name, first_release_date", "name", 50) { IsText = true };
+        private static readonly IgdbKeyQuestion CollectionGames = new("games", CollectionFields, "collections", 6) { IsList = true, Sort = "first_release_date asc" };
+        private static readonly IgdbKeyQuestion TimeToBeat = new("game_time_to_beats", "completely, count, game_id, hastily, normally", "game_id", 200);
+        private static readonly IgdbKeyQuestion Artwork = new("artworks", "image_id, game", "game", 8);
+        private static readonly IgdbKeyQuestion Icon = new("artworks", "image_id, game", "game", 100) { Filter = "image_type = 13" };
+
         private static readonly Regex TrademarkRegex = new(@"\(TM\)|\(R\)|™|®|©", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-        private const string ProxyBase = "https://codec-api-proxy.vercel.app/api/igdb";
-        private const string ExternalGamesEndpoint = ProxyBase + "/external_games";
-        private const string GamesEndpoint = ProxyBase + "/games";
-        private const string CollectionsEndpoint = ProxyBase + "/collections";
-        private const string TimeToBeatsEndpoint = ProxyBase + "/game_time_to_beats";
-        private const string ArtworksEndpoint = ProxyBase + "/artworks";
-        private const string MultiQueryEndpoint = ProxyBase + "/multiquery";
-        private const int MaxMultiQuerySize = 10;
-        private const int MaxRequestsInFlight = 4;
-        private static readonly TimeSpan MultiQueryCollectionWindow = TimeSpan.FromMilliseconds(25);
-        private static readonly TimeSpan RequestInterval = TimeSpan.FromMilliseconds(250);
-        private static readonly TimeSpan[] RateLimitBackoffs =
-        {
-            TimeSpan.FromMilliseconds(250),
-            TimeSpan.FromMilliseconds(500),
-            TimeSpan.FromSeconds(1)
-        };
+        private readonly IgdbClient _igdb;
+        private readonly Func<IReadOnlyList<int>, Task<int?>>? _pickSteamApp;
+        private readonly ConcurrentDictionary<int, IReadOnlyList<SteamApp>> _steamAppsByGame = new();
 
-        private readonly HttpClient _http;
-        private readonly ScanResourceLimiter? _resourceLimiter;
-        private readonly ConcurrentDictionary<int, int> _steamIdByIgdbIdCache = new();
-        private readonly ConcurrentQueue<IgdbQueuedRequest> _pendingQueries = new();
-        private readonly ConcurrentQueue<IgdbQueuedRequest> _pendingSearches = new();
-        private int _searchesInARow;
-        private readonly SemaphoreSlim _dispatcherGate = new(1, 1);
-        private readonly SemaphoreSlim _inFlight = new(MaxRequestsInFlight, MaxRequestsInFlight);
-        private readonly object _startGate = new();
-        private DateTime _nextRequestStartUtc = DateTime.MinValue;
+        private sealed record SteamApp(int Id, string? Name);
 
         public IgdbService()
             : this(new HttpClient(), null)
         {
         }
 
-        public IgdbService(HttpClient http, ScanResourceLimiter? resourceLimiter = null)
+        /// <param name="pickSteamApp">Chooses the game itself when IGDB lists several Steam apps for it.</param>
+        public IgdbService(HttpClient http, ScanResourceLimiter? resourceLimiter = null, Func<IReadOnlyList<int>, Task<int?>>? pickSteamApp = null)
         {
-            _http = http ?? throw new ArgumentNullException(nameof(http));
-            _resourceLimiter = resourceLimiter;
+            _igdb = new IgdbClient(http, resourceLimiter);
+            _pickSteamApp = pickSteamApp;
         }
 
-        public async Task<int?> FindIgdbIdByNameAsync(string name)
+        /// <summary>Opens the connection to IGDB, so the first game to be looked up does not wait for it.</summary>
+        public async Task WarmUpAsync()
         {
-            if (string.IsNullOrWhiteSpace(name))
-            {
-                Debug.WriteLine("[IGDB] FindIgdbIdByNameAsync: empty name, skipping");
-                return null;
-            }
-
-            name = NormalizeIgdbSearchName(name);
-            Debug.WriteLine($"[IGDB] FindIgdbIdByNameAsync: searching for '{name}'");
-
             try
             {
-                string escaped = name.Replace("\"", "\\\"");
-                string body = $"search \"{escaped}\"; fields id, name; limit 1;";
-                string json = await PostAsync(GamesEndpoint, body).ConfigureAwait(false);
-                if (string.IsNullOrWhiteSpace(json))
-                {
-                    Debug.WriteLine($"[IGDB] FindIgdbIdByNameAsync: empty response for '{name}'");
-                    return null;
-                }
-
-                using var doc = JsonDocument.Parse(json);
-                if (doc.RootElement.ValueKind != JsonValueKind.Array)
-                {
-                    Debug.WriteLine($"[IGDB] FindIgdbIdByNameAsync: non-array response for '{name}': {json}");
-                    return null;
-                }
-
-                var first = doc.RootElement.EnumerateArray().FirstOrDefault();
-                if (first.ValueKind != JsonValueKind.Object)
-                {
-                    Debug.WriteLine($"[IGDB] FindIgdbIdByNameAsync: no results for '{name}'");
-                    return null;
-                }
-
-                int? id = TryGetInt(first, "id");
-                string? foundName = GetString(first, "name");
-                Debug.WriteLine($"[IGDB] FindIgdbIdByNameAsync: found id={id} name='{foundName}' for query '{name}'");
-                return id;
+                await _igdb.AskAsync(AnyGame, 1).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"[IGDB] FindIgdbIdByNameAsync: EXCEPTION for '{name}': {ex.Message}");
-                return null;
+                Debug.WriteLine($"[IGDB] not reachable: {ex.Message}");
             }
         }
 
         public Task<(int? Id, int? ReleaseYear)> FindIgdbMatchByNameAsync(string name)
             => FindIgdbMatchByNameAsync(name, allowedReleaseYears: null);
 
-        public async Task<(int? Id, int? ReleaseYear)> FindIgdbMatchByNameAsync(string name, IReadOnlySet<int>? allowedReleaseYears)
+        public Task<(int? Id, int? ReleaseYear)> FindIgdbMatchByNameAsync(string name, IReadOnlySet<int>? allowedReleaseYears)
+            => FindIgdbMatchByNameAsync(name, Task.FromResult(allowedReleaseYears));
+
+        /// <summary>The game that bears the name. Throws when IGDB could not be asked, which is no verdict on the name.</summary>
+        /// <param name="allowedYears">Only needed to choose from the answer, so IGDB is asked without waiting for them.</param>
+        public async Task<(int? Id, int? ReleaseYear)> FindIgdbMatchByNameAsync(string name, Task<IReadOnlySet<int>?> allowedYears)
         {
             if (string.IsNullOrWhiteSpace(name))
                 return (null, null);
 
             // The search benefits from a split camel case ("Sim City" finds SimCity), but the
-            // exact-title retry has to carry the name as IGDB spells it or it matches nothing.
-            string exactName = NormalizeIgdbSearchName(name, splitCamelCase: false);
+            // exact title has to carry the name as IGDB spells it or it matches nothing.
+            string title = NormalizeIgdbSearchName(name, splitCamelCase: false);
             name = NormalizeIgdbSearchName(name);
-            Debug.WriteLine($"[IGDB] FindIgdbMatchByNameAsync: searching for '{name}'");
+            string shortName = StripRemasterSuffix(name);
+            string shortTitle = StripRemasterSuffix(title);
+            bool hasSuffix = !string.IsNullOrWhiteSpace(shortName) && !shortName.Equals(name, StringComparison.OrdinalIgnoreCase);
 
-            try
+            // Asked along with the title, where they cost no request of their own, in case it finds nothing.
+            string? otherTitle = WithOtherNumeral(title);
+            var titleRows = _igdb.AskAsync(GamesByTitle, title);
+            var otherTitleRows = otherTitle != null ? _igdb.AskAsync(GamesByTitle, otherTitle) : null;
+            var shortTitleRows = hasSuffix ? _igdb.AskAsync(GamesByTitle, shortTitle) : null;
+            IReadOnlySet<int>? allowedReleaseYears = await allowedYears.ConfigureAwait(false);
+
+            var candidates = FindBearers(await titleRows.ConfigureAwait(false), title, name, allowedReleaseYears);
+            if (candidates.Count == 0 && otherTitleRows != null)
+                candidates = FindBearers(await otherTitleRows.ConfigureAwait(false), otherTitle!, otherTitle!, allowedReleaseYears);
+            // A search takes a request of its own, so it only runs when no game bears the title.
+            if (candidates.Count == 0)
+                candidates = ParseNameCandidates(await _igdb.AskAsync(GameSearch, name).ConfigureAwait(false), name, allowedReleaseYears);
+
+            int bestScore = candidates.Count > 0 ? candidates.Max(c => c.NameScore) : 0;
+            if (bestScore < 60 && shortTitleRows != null)
             {
-                var candidates = await SearchAndParseCandidatesAsync(name, exactName, name, allowedReleaseYears).ConfigureAwait(false);
-
-                int bestPrimaryScore = candidates.Count > 0 ? candidates.Max(c => c.NameScore) : 0;
-                if (bestPrimaryScore < 60)
-                {
-                    string stripped = StripRemasterSuffix(name);
-                    if (!string.IsNullOrWhiteSpace(stripped) &&
-                        !stripped.Equals(name, StringComparison.OrdinalIgnoreCase))
-                    {
-                        Debug.WriteLine($"[IGDB] FindIgdbMatchByNameAsync: weak primary (score={bestPrimaryScore}); retry with stripped='{stripped}'");
-                        var fallback = await SearchAndParseCandidatesAsync(stripped, StripRemasterSuffix(exactName), name, allowedReleaseYears).ConfigureAwait(false);
-                        int bestFallbackScore = fallback.Count > 0 ? fallback.Max(c => c.NameScore) : 0;
-                        if (bestFallbackScore > bestPrimaryScore)
-                        {
-                            candidates = fallback;
-                        }
-                    }
-                }
-
-                if (candidates.Count == 0)
-                {
-                    Debug.WriteLine($"[IGDB] FindIgdbMatchByNameAsync: no acceptable release-year match for '{name}' allowed={FormatYears(allowedReleaseYears)}");
-                    return (null, null);
-                }
-
-                IReadOnlyDictionary<int, (int SteamId, string? SteamName)> steamLookup =
-                    await FindSteamIdsByIgdbIdsAsync(candidates.Select(c => c.Id)).ConfigureAwait(false);
-                candidates = candidates
-                    .Select(c => steamLookup.TryGetValue(c.Id, out var info)
-                        ? c with { SteamId = info.SteamId, SteamName = info.SteamName }
-                        : c)
-                    .ToList();
-
-                IgdbNameCandidate best = candidates
-                    .OrderByDescending(c => c.NameScore)
-                    .ThenByDescending(c => GameTypeRank(c.GameType))
-                    .ThenBy(c => SteamNameContainsYear(c.SteamName))
-                    .ThenByDescending(c => c.ReleaseYear ?? 0)
-                    .ThenByDescending(c => c.SteamId.HasValue)
-                    .ThenBy(c => c.SearchOrder)
-                    .First();
-
-                Debug.WriteLine($"[IGDB] FindIgdbMatchByNameAsync: id={best.Id} name='{best.Name}' year={best.ReleaseYear?.ToString() ?? "?"} type='{best.GameType ?? "-"}' steam={best.SteamId?.ToString() ?? "-"} steamName='{best.SteamName ?? "-"}' score={best.NameScore} for '{name}'");
-                return (best.Id, best.ReleaseYear);
+                Debug.WriteLine($"[IGDB] '{name}' found nothing close (score={bestScore}); trying '{shortName}'");
+                var fallback = FindBearers(await shortTitleRows.ConfigureAwait(false), shortTitle, name, allowedReleaseYears);
+                if (fallback.Count == 0)
+                    fallback = ParseNameCandidates(await _igdb.AskAsync(GameSearch, shortName).ConfigureAwait(false), name, allowedReleaseYears);
+                if (fallback.Count > 0 && fallback.Max(c => c.NameScore) > bestScore)
+                    candidates = fallback;
             }
-            catch (Exception ex)
+
+            if (candidates.Count == 0)
             {
-                Debug.WriteLine($"[IGDB] FindIgdbMatchByNameAsync: EXCEPTION for '{name}': {ex.Message}");
-                throw;
+                Debug.WriteLine($"[IGDB] no game for '{name}' in {FormatYears(allowedReleaseYears)}");
+                return (null, null);
             }
+
+            IgdbNameCandidate best = candidates
+                .OrderByDescending(c => c.NameScore)
+                .ThenByDescending(c => GameTypeRank(c.GameType))
+                .ThenBy(c => SteamNameContainsYear(c.SteamName))
+                .ThenByDescending(c => c.ReleaseYear ?? 0)
+                .ThenByDescending(c => c.HasSteamApp)
+                .ThenBy(c => c.SearchOrder)
+                .First();
+
+            Debug.WriteLine($"[IGDB] '{name}' is id={best.Id} name='{best.Name}' year={best.ReleaseYear?.ToString() ?? "?"} type='{best.GameType ?? "-"}' steam={best.HasSteamApp} score={best.NameScore}");
+            return (best.Id, best.ReleaseYear);
         }
 
-        private async Task<List<IgdbNameCandidate>> SearchAndParseCandidatesAsync(
-            string queryName,
-            string exactName,
-            string scoringName,
-            IReadOnlySet<int>? allowedReleaseYears)
+        /// <summary>The games with exactly this title or, when there is none, with the same words in it.</summary>
+        private List<IgdbNameCandidate> FindBearers(IReadOnlyList<JsonElement> rows, string title, string scoringName, IReadOnlySet<int>? allowedReleaseYears)
         {
-            const string fields = "fields id, name, first_release_date, release_dates.date, game_type.type;";
-
-            // The exact title shares its request with other queries. A search takes one of its own,
-            // so it only runs when no game bears the title.
-            string title = exactName.Replace("\"", "\\\"");
-            string json = await PostAsync(GamesEndpoint, $"{fields} where name ~ \"{title}\"; limit 50;").ConfigureAwait(false);
-            var candidates = ParseNameCandidates(json, queryName, scoringName, allowedReleaseYears);
-            if (candidates.Count > 0)
-            {
-                return candidates;
-            }
-
-            string escaped = queryName.Replace("\"", "\\\"");
-            json = await PostAsync(GamesEndpoint, $"search \"{escaped}\"; {fields} limit 10;").ConfigureAwait(false);
-            return ParseNameCandidates(json, queryName, scoringName, allowedReleaseYears);
+            var candidates = ParseNameCandidates(rows.Where(row => IgdbTitleQuestion.HasTitle(row, title)), scoringName, allowedReleaseYears);
+            return candidates.Count > 0
+                ? candidates
+                : ParseNameCandidates(rows, scoringName, allowedReleaseYears).Where(candidate => candidate.NameScore == 100).ToList();
         }
 
-        private static List<IgdbNameCandidate> ParseNameCandidates(
-            string json,
-            string queryName,
+        private static readonly string[] Numerals =
+        [
+            "", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X",
+            "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX"
+        ];
+
+        /// <summary>
+        /// The title with its number written the other way, "Slay the Spire II" for "Slay the Spire 2".
+        /// Null without a number; a single letter is none, since "Mega Man X" is not "Mega Man 10".
+        /// </summary>
+        internal static string? WithOtherNumeral(string title)
+        {
+            string[] words = title.Split(' ');
+            for (int i = words.Length - 1; i > 0; i--)
+            {
+                string? other =
+                    int.TryParse(words[i], out int number) && number is >= 2 and <= 20 ? Numerals[number] :
+                    words[i].Length > 1 && Array.IndexOf(Numerals, words[i]) is > 1 and int value ? value.ToString(CultureInfo.InvariantCulture) :
+                    null;
+                if (other is null)
+                    continue;
+
+                words[i] = other;
+                return string.Join(' ', words);
+            }
+
+            return null;
+        }
+
+        private List<IgdbNameCandidate> ParseNameCandidates(
+            IEnumerable<JsonElement> rows,
             string scoringName,
             IReadOnlySet<int>? allowedReleaseYears)
         {
             var candidates = new List<IgdbNameCandidate>();
-            if (string.IsNullOrWhiteSpace(json))
-                return candidates;
-
-            using var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind != JsonValueKind.Array)
-                return candidates;
-
-            int searchOrder = 0;
-            foreach (var item in doc.RootElement.EnumerateArray())
+            foreach (JsonElement item in rows)
             {
-                if (item.ValueKind != JsonValueKind.Object)
-                {
+                if (TryGetInt(item, "id") is not int id)
                     continue;
-                }
 
-                int? id = TryGetInt(item, "id");
-                if (!id.HasValue)
-                {
-                    continue;
-                }
-
-                string? foundName = GetString(item, "name");
                 int? releaseYear = null;
                 if (item.TryGetProperty("first_release_date", out var tsProp) && tsProp.ValueKind == JsonValueKind.Number)
                     releaseYear = DateTimeOffset.FromUnixTimeSeconds(tsProp.GetInt64()).Year;
@@ -248,30 +214,46 @@ namespace Codec.Services.Fetching
                     }
                 }
 
-                string? gameType = null;
-                if (item.TryGetProperty("game_type", out var gtProp) && gtProp.ValueKind == JsonValueKind.Object)
-                {
-                    gameType = NormalizeGameType(GetString(gtProp, "type"));
-                }
-
+                string? foundName = GetString(item, "name");
                 if (!ReleaseYearMatches(allowedReleaseYears, candidateYears))
                 {
-                    Debug.WriteLine($"[IGDB] SearchAndParseCandidatesAsync: rejected id={id} name='{foundName}' years={FormatYears(candidateYears)} allowed={FormatYears(allowedReleaseYears)} for query '{queryName}'");
+                    Debug.WriteLine($"[IGDB] rejected id={id} name='{foundName}' years={FormatYears(candidateYears)} allowed={FormatYears(allowedReleaseYears)} for '{scoringName}'");
                     continue;
                 }
 
+                string? gameType = null;
+                if (item.TryGetProperty("game_type", out var gtProp) && gtProp.ValueKind == JsonValueKind.Object)
+                    gameType = NormalizeGameType(GetString(gtProp, "type"));
+
+                IReadOnlyList<SteamApp> steamApps = [];
+                if (item.TryGetProperty("external_games", out var external) && external.ValueKind == JsonValueKind.Array)
+                    steamApps = SteamAppsIn(external.EnumerateArray().Where(entry => TryGetInt(entry, "external_game_source") == 1));
+                _steamAppsByGame[id] = steamApps;
+
                 candidates.Add(new IgdbNameCandidate(
-                    id.Value,
+                    id,
                     foundName ?? string.Empty,
                     releaseYear,
                     CalculateIgdbNameScore(scoringName, foundName),
-                    searchOrder++,
-                    SteamId: null,
-                    SteamName: null,
-                    GameType: gameType));
+                    candidates.Count,
+                    steamApps.Count > 0,
+                    steamApps.Count > 0 ? steamApps[0].Name : null,
+                    gameType));
             }
 
             return candidates;
+        }
+
+        private static List<SteamApp> SteamAppsIn(IEnumerable<JsonElement> entries)
+        {
+            var apps = new List<SteamApp>();
+            foreach (JsonElement entry in entries)
+            {
+                if (TryGetSteamUid(entry) is int id and > 0)
+                    apps.Add(new SteamApp(id, GetString(entry, "name")));
+            }
+
+            return apps;
         }
 
         private static readonly Regex SteamNameYearRegex =
@@ -286,7 +268,7 @@ namespace Codec.Services.Fetching
             int? ReleaseYear,
             int NameScore,
             int SearchOrder,
-            int? SteamId,
+            bool HasSteamApp,
             string? SteamName,
             string? GameType);
 
@@ -336,38 +318,16 @@ namespace Codec.Services.Fetching
         /// </summary>
         public async Task<IgdbIdLookupResult> LookupIgdbIdBySteamIdAsync(int steamId)
         {
-            Debug.WriteLine($"[IGDB] LookupIgdbIdBySteamIdAsync: looking up steam={steamId}");
             try
             {
-                string body = $"fields name, game; where uid = \"{steamId}\" & external_game_source = 1; limit 1;";
-                string json = await PostAsync(ExternalGamesEndpoint, body).ConfigureAwait(false);
-                if (string.IsNullOrWhiteSpace(json))
-                {
-                    Debug.WriteLine($"[IGDB] LookupIgdbIdBySteamIdAsync: empty response for steam={steamId}");
-                    return new IgdbIdLookupResult(IgdbLookupOutcome.Failed, null);
-                }
-
-                using var doc = JsonDocument.Parse(json);
-                if (doc.RootElement.ValueKind != JsonValueKind.Array)
-                {
-                    Debug.WriteLine($"[IGDB] LookupIgdbIdBySteamIdAsync: non-array response for steam={steamId}: {json}");
-                    return new IgdbIdLookupResult(IgdbLookupOutcome.Failed, null);
-                }
-
-                var first = doc.RootElement.EnumerateArray().FirstOrDefault();
-                int? igdbId = first.ValueKind == JsonValueKind.Object ? TryGetInt(first, "game") : null;
-                if (!igdbId.HasValue)
-                {
-                    Debug.WriteLine($"[IGDB] LookupIgdbIdBySteamIdAsync: no match for steam={steamId}");
-                    return new IgdbIdLookupResult(IgdbLookupOutcome.NotFound, null);
-                }
-
-                Debug.WriteLine($"[IGDB] LookupIgdbIdBySteamIdAsync: steam={steamId} -> igdb={igdbId}");
-                return new IgdbIdLookupResult(IgdbLookupOutcome.Found, igdbId);
+                var rows = await _igdb.AskAsync(GameOfSteamApp, steamId).ConfigureAwait(false);
+                int? igdbId = rows.Count > 0 ? TryGetInt(rows[0], "game") : null;
+                Debug.WriteLine($"[IGDB] steam={steamId} -> igdb={igdbId?.ToString() ?? "-"}");
+                return new IgdbIdLookupResult(igdbId.HasValue ? IgdbLookupOutcome.Found : IgdbLookupOutcome.NotFound, igdbId);
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"[IGDB] LookupIgdbIdBySteamIdAsync: EXCEPTION for steam={steamId}: {ex.Message}");
+                Debug.WriteLine($"[IGDB] steam={steamId} could not be looked up: {ex.Message}");
                 return new IgdbIdLookupResult(IgdbLookupOutcome.Failed, null);
             }
         }
@@ -375,131 +335,30 @@ namespace Codec.Services.Fetching
         public async Task<int?> FindSteamIdByIgdbIdAsync(int igdbId)
         {
             if (igdbId <= 0)
-            {
                 return null;
-            }
 
-            if (_steamIdByIgdbIdCache.TryGetValue(igdbId, out int cachedSteamId))
+            if (!_steamAppsByGame.TryGetValue(igdbId, out var apps))
             {
-                Debug.WriteLine($"[IGDB] FindSteamIdByIgdbIdAsync: cache igdb={igdbId} -> steam={cachedSteamId}");
-                return cachedSteamId;
-            }
-
-            Debug.WriteLine($"[IGDB] FindSteamIdByIgdbIdAsync: looking up igdb={igdbId}");
-            try
-            {
-                string body = $"fields game, name, uid; where game = {igdbId} & external_game_source = 1; limit 10;";
-                string json = await PostAsync(ExternalGamesEndpoint, body).ConfigureAwait(false);
-                if (string.IsNullOrWhiteSpace(json))
+                try
                 {
-                    Debug.WriteLine($"[IGDB] FindSteamIdByIgdbIdAsync: empty response for igdb={igdbId}");
+                    apps = SteamAppsIn(await _igdb.AskAsync(SteamAppsOfGame, igdbId).ConfigureAwait(false));
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"[IGDB] igdb={igdbId} could not be looked up: {ex.Message}");
                     return null;
                 }
 
-                using var doc = JsonDocument.Parse(json);
-                if (doc.RootElement.ValueKind != JsonValueKind.Array)
-                {
-                    Debug.WriteLine($"[IGDB] FindSteamIdByIgdbIdAsync: non-array response for igdb={igdbId}: {json}");
-                    return null;
-                }
+                _steamAppsByGame[igdbId] = apps;
+            }
 
-                foreach (var entry in doc.RootElement.EnumerateArray())
-                {
-                    if (entry.ValueKind != JsonValueKind.Object)
-                    {
-                        continue;
-                    }
-
-                    int? steamId = TryGetSteamUid(entry);
-
-                    if (steamId.HasValue && steamId.Value > 0)
-                    {
-                        string? name = GetString(entry, "name");
-                        _steamIdByIgdbIdCache[igdbId] = steamId.Value;
-                        Debug.WriteLine($"[IGDB] FindSteamIdByIgdbIdAsync: igdb={igdbId} -> steam={steamId} name='{name}'");
-                        return steamId;
-                    }
-                }
-
-                Debug.WriteLine($"[IGDB] FindSteamIdByIgdbIdAsync: no steam external game for igdb={igdbId}");
+            if (apps.Count == 0)
                 return null;
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"[IGDB] FindSteamIdByIgdbIdAsync: EXCEPTION for igdb={igdbId}: {ex.Message}");
-                return null;
-            }
-        }
 
-        private async Task<IReadOnlyDictionary<int, (int SteamId, string? SteamName)>> FindSteamIdsByIgdbIdsAsync(IEnumerable<int> igdbIds)
-        {
-            int[] ids = igdbIds
-                .Where(id => id > 0)
-                .Distinct()
-                .ToArray();
-
-            var results = new Dictionary<int, (int SteamId, string? SteamName)>();
-            var missing = new List<int>();
-            foreach (int id in ids)
-            {
-                if (_steamIdByIgdbIdCache.TryGetValue(id, out int cachedSteamId))
-                {
-                    results[id] = (cachedSteamId, null);
-                }
-                else
-                {
-                    missing.Add(id);
-                }
-            }
-
-            if (missing.Count == 0)
-            {
-                return results;
-            }
-
-            try
-            {
-                string idPredicate = missing.Count == 1
-                    ? $"game = {missing[0]}"
-                    : $"game = ({string.Join(", ", missing)})";
-                int limit = Math.Max(10, missing.Count * 2);
-                string body = $"fields game, name, uid; where {idPredicate} & external_game_source = 1; limit {limit};";
-                string json = await PostAsync(ExternalGamesEndpoint, body).ConfigureAwait(false);
-                if (string.IsNullOrWhiteSpace(json))
-                {
-                    return results;
-                }
-
-                using var doc = JsonDocument.Parse(json);
-                if (doc.RootElement.ValueKind != JsonValueKind.Array)
-                {
-                    Debug.WriteLine($"[IGDB] FindSteamIdsByIgdbIdsAsync: non-array response: {json}");
-                    return results;
-                }
-
-                foreach (var entry in doc.RootElement.EnumerateArray())
-                {
-                    if (entry.ValueKind != JsonValueKind.Object)
-                    {
-                        continue;
-                    }
-
-                    int? gameId = TryGetInt(entry, "game");
-                    int? steamId = TryGetSteamUid(entry);
-                    string? steamName = GetString(entry, "name");
-                    if (gameId.HasValue && steamId.HasValue && gameId.Value > 0 && steamId.Value > 0)
-                    {
-                        results[gameId.Value] = (steamId.Value, steamName);
-                        _steamIdByIgdbIdCache[gameId.Value] = steamId.Value;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"[IGDB] FindSteamIdsByIgdbIdsAsync: EXCEPTION: {ex.Message}");
-            }
-
-            return results;
+            // IGDB also lists demos and the sales pages of a series under a game.
+            return apps.Count > 1 && _pickSteamApp != null
+                ? await _pickSteamApp(apps.Select(app => app.Id).ToList()).ConfigureAwait(false) ?? apps[0].Id
+                : apps[0].Id;
         }
 
         private static int? TryGetSteamUid(JsonElement entry)
@@ -590,7 +449,7 @@ namespace Codec.Services.Fetching
             Debug.WriteLine($"[IGDB] ── PopulateFromIgdbAsync START igdbId={igdbId} name='{game.Name}' ──");
 
             var gameTask = FetchGameAsync(igdbId);
-            var timeTask = FetchTimeToBeatAsync(igdbId);
+            var timeTask = FetchFirstAsync(TimeToBeat, igdbId);
 
             await Task.WhenAll(gameTask, timeTask).ConfigureAwait(false);
 
@@ -650,155 +509,28 @@ namespace Codec.Services.Fetching
             return true;
         }
 
-        private async Task<JsonElement?> FetchGameAsync(int igdbId)
+        private Task<JsonElement?> FetchGameAsync(int igdbId) => FetchFirstAsync(GameDetails, igdbId);
+
+        /// <summary>The first row about the id, or null when there is none or IGDB could not be asked.</summary>
+        private async Task<JsonElement?> FetchFirstAsync(IgdbQuestion question, int id)
         {
-            Debug.WriteLine($"[IGDB] FetchGameAsync: requesting igdbId={igdbId}");
             try
             {
-                string body = $@"fields
-  name,
-  slug,
-  summary,
-  storyline,
-  first_release_date,
-  game_type.type,
-  parent_game,
-  version_parent.id,
-  version_parent.name,
-  version_parent.first_release_date,
-  version_parent.collections.name,
-  release_dates.date,
-  url,
-  cover.image_id,
-  artworks.image_id,
-  screenshots.image_id,
-  videos.video_id,
-  videos.name,
-  genres.name,
-  game_modes.name,
-  platforms.name,
-  collections.id,
-  collections.name,
-  themes.name,
-  involved_companies.company.name,
-  involved_companies.developer,
-  involved_companies.publisher,
-  age_ratings.organization.name,
-  age_ratings.rating_category.rating,
-  websites.url,
-  websites.type.type,
-  aggregated_rating,
-  aggregated_rating_count,
-  total_rating,
-  total_rating_count;
-where id = {igdbId};
-limit 1;";
-                string json = await PostAsync(GamesEndpoint, body).ConfigureAwait(false);
-                Debug.WriteLine($"[IGDB] FetchGameAsync raw response igdbId={igdbId}: {json}");
-
-                if (string.IsNullOrWhiteSpace(json))
-                {
-                    Debug.WriteLine($"[IGDB] FetchGameAsync: empty response for igdbId={igdbId}");
-                    return null;
-                }
-
-                using var doc = JsonDocument.Parse(json);
-                if (doc.RootElement.ValueKind != JsonValueKind.Array)
-                {
-                    Debug.WriteLine($"[IGDB] FetchGameAsync: non-array response for igdbId={igdbId}");
-                    return null;
-                }
-
-                var first = doc.RootElement.EnumerateArray().FirstOrDefault();
-                if (first.ValueKind != JsonValueKind.Object)
-                {
-                    Debug.WriteLine($"[IGDB] FetchGameAsync: no game found for igdbId={igdbId}");
-                    return null;
-                }
-
-                Debug.WriteLine($"[IGDB] FetchGameAsync: got game '{GetString(first, "name")}' for igdbId={igdbId}");
-                return first.Clone();
+                var rows = await _igdb.AskAsync(question, id).ConfigureAwait(false);
+                return rows.Count > 0 ? rows[0] : null;
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"[IGDB] FetchGameAsync: EXCEPTION for igdbId={igdbId}: {ex.Message}");
-                return null;
-            }
-        }
-
-        private async Task<JsonElement?> FetchTimeToBeatAsync(int igdbId)
-        {
-            Debug.WriteLine($"[IGDB] FetchTimeToBeatAsync: requesting igdbId={igdbId}");
-            try
-            {
-                string body = $"fields completely,count,game_id,hastily,normally; where game_id = {igdbId}; limit 1;";
-                string json = await PostAsync(TimeToBeatsEndpoint, body).ConfigureAwait(false);
-                if (string.IsNullOrWhiteSpace(json))
-                {
-                    Debug.WriteLine($"[IGDB] FetchTimeToBeatAsync: empty response for igdbId={igdbId}");
-                    return null;
-                }
-
-                using var doc = JsonDocument.Parse(json);
-                if (doc.RootElement.ValueKind != JsonValueKind.Array)
-                {
-                    Debug.WriteLine($"[IGDB] FetchTimeToBeatAsync: non-array for igdbId={igdbId}: {json}");
-                    return null;
-                }
-
-                var first = doc.RootElement.EnumerateArray().FirstOrDefault();
-                if (first.ValueKind != JsonValueKind.Object)
-                {
-                    Debug.WriteLine($"[IGDB] FetchTimeToBeatAsync: no data for igdbId={igdbId}");
-                    return null;
-                }
-
-                Debug.WriteLine($"[IGDB] FetchTimeToBeatAsync: got data for igdbId={igdbId}");
-                return first.Clone();
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"[IGDB] FetchTimeToBeatAsync: EXCEPTION for igdbId={igdbId}: {ex.Message}");
+                Debug.WriteLine($"[IGDB] {question.Endpoint} for id={id} could not be fetched: {ex.Message}");
                 return null;
             }
         }
 
         private async Task<string?> FetchFirstArtworkAsync(int igdbId)
         {
-            try
-            {
-                string body = $"fields image_id, game; where game = {igdbId}; limit 1;";
-                string json = await PostAsync(ArtworksEndpoint, body).ConfigureAwait(false);
-                if (string.IsNullOrWhiteSpace(json))
-                {
-                    return null;
-                }
-
-                using var doc = JsonDocument.Parse(json);
-                if (doc.RootElement.ValueKind != JsonValueKind.Array)
-                {
-                    return null;
-                }
-
-                var first = doc.RootElement.EnumerateArray().FirstOrDefault();
-                if (first.ValueKind != JsonValueKind.Object)
-                {
-                    return null;
-                }
-
-                string? imageId = GetString(first, "image_id");
-                if (string.IsNullOrWhiteSpace(imageId))
-                {
-                    return null;
-                }
-
-                return BuildImageUrl(imageId, "t_1080p");
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"IGDB artworks fetch failed for id={igdbId}: {ex.Message}");
-                return null;
-            }
+            JsonElement? artwork = await FetchFirstAsync(Artwork, igdbId).ConfigureAwait(false);
+            string? imageId = artwork is JsonElement row ? GetString(row, "image_id") : null;
+            return string.IsNullOrWhiteSpace(imageId) ? null : BuildImageUrl(imageId, "t_1080p");
         }
 
         /// <summary>
@@ -809,23 +541,15 @@ limit 1;";
         {
             try
             {
-                string body = $"fields image_id; where game = {igdbId} & image_type = 13; limit 1;";
-                string json = await PostAsync(ArtworksEndpoint, body).ConfigureAwait(false);
-                using var doc = JsonDocument.Parse(json);
-                if (doc.RootElement.ValueKind != JsonValueKind.Array)
-                {
-                    return new IgdbIconLookup(null, LookupFailed: true);
-                }
-
-                var first = doc.RootElement.EnumerateArray().FirstOrDefault();
-                string? imageId = first.ValueKind == JsonValueKind.Object ? GetString(first, "image_id") : null;
-                return string.IsNullOrWhiteSpace(imageId)
-                    ? new IgdbIconLookup(null, LookupFailed: false)
-                    : new IgdbIconLookup($"https://images.igdb.com/igdb/image/upload/t_thumb_2x/{imageId}.png", LookupFailed: false);
+                var rows = await _igdb.AskAsync(Icon, igdbId).ConfigureAwait(false);
+                string? imageId = rows.Count > 0 ? GetString(rows[0], "image_id") : null;
+                return new IgdbIconLookup(
+                    string.IsNullOrWhiteSpace(imageId) ? null : $"https://images.igdb.com/igdb/image/upload/t_thumb_2x/{imageId}.png",
+                    LookupFailed: false);
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"IGDB icon lookup failed for id={igdbId}: {ex.Message}");
+                Debug.WriteLine($"[IGDB] icon for id={igdbId} could not be looked up: {ex.Message}");
                 return new IgdbIconLookup(null, LookupFailed: true);
             }
         }
@@ -1114,43 +838,10 @@ limit 1;";
         private async Task FetchParentByNameFallbackAsync(Game game, string igdbName)
         {
             string stripped = StripRemasterSuffix(igdbName);
-            Debug.WriteLine($"[IGDB] FetchParentByNameFallbackAsync: igdbName='{igdbName}' → stripped='{stripped}'");
-
             if (string.IsNullOrWhiteSpace(stripped) || stripped.Equals(igdbName, StringComparison.OrdinalIgnoreCase))
-            {
-                Debug.WriteLine("[IGDB] FetchParentByNameFallbackAsync: suffix strip produced no change, skipping");
                 return;
-            }
 
-            try
-            {
-                string escaped = stripped.Replace("\"", "\\\"");
-                string body = $"fields name, first_release_date; where name = \"{escaped}\"; limit 1;";
-                string json = await PostAsync(GamesEndpoint, body).ConfigureAwait(false);
-                Debug.WriteLine($"[IGDB] FetchParentByNameFallbackAsync: response for '{stripped}': {json}");
-
-                if (string.IsNullOrWhiteSpace(json)) return;
-
-                using var doc = JsonDocument.Parse(json);
-                var first = doc.RootElement.ValueKind == JsonValueKind.Array
-                    ? doc.RootElement.EnumerateArray().FirstOrDefault()
-                    : default;
-                if (first.ValueKind != JsonValueKind.Object)
-                {
-                    Debug.WriteLine($"[IGDB] FetchParentByNameFallbackAsync: no match found for '{stripped}'");
-                    return;
-                }
-
-                string? name = GetString(first, "name");
-                DateTime? date = TryGetUnixDate(first, "first_release_date");
-                if (name != null) game.OriginalGameName = name;
-                if (date.HasValue) game.OriginalReleaseDate = date;
-                Debug.WriteLine($"[IGDB] FetchParentByNameFallbackAsync: set originalName='{name}' originalDate={date:yyyy-MM-dd}");
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"[IGDB] FetchParentByNameFallbackAsync: EXCEPTION for '{stripped}': {ex.Message}");
-            }
+            await ApplyParentAsync(game, _igdb.AskAsync(ParentByName, stripped)).ConfigureAwait(false);
         }
 
         private static string StripRemasterSuffix(string name)
@@ -1179,104 +870,37 @@ limit 1;";
             return name;
         }
 
-        private async Task FetchAndApplyVersionParentAsync(Game game, int parentId)
+        private Task FetchAndApplyVersionParentAsync(Game game, int parentId) =>
+            ApplyParentAsync(game, _igdb.AskAsync(ParentById, parentId));
+
+        private static async Task ApplyParentAsync(Game game, Task<IReadOnlyList<JsonElement>> parents)
         {
-            Debug.WriteLine($"[IGDB] FetchAndApplyVersionParentAsync: fetching parentId={parentId}");
             try
             {
-                string body = $"fields name, first_release_date; where id = {parentId}; limit 1;";
-                string json = await PostAsync(GamesEndpoint, body).ConfigureAwait(false);
-                Debug.WriteLine($"[IGDB] FetchAndApplyVersionParentAsync: response for parentId={parentId}: {json}");
-
-                if (string.IsNullOrWhiteSpace(json)) return;
-
-                using var doc = JsonDocument.Parse(json);
-                var first = doc.RootElement.ValueKind == JsonValueKind.Array
-                    ? doc.RootElement.EnumerateArray().FirstOrDefault()
-                    : default;
-                if (first.ValueKind != JsonValueKind.Object)
-                {
-                    Debug.WriteLine($"[IGDB] FetchAndApplyVersionParentAsync: no result for parentId={parentId}");
+                var rows = await parents.ConfigureAwait(false);
+                if (rows.Count == 0)
                     return;
-                }
 
-                string? name = GetString(first, "name");
-                DateTime? date = TryGetUnixDate(first, "first_release_date");
-                if (name != null) game.OriginalGameName = name;
-                if (date.HasValue) game.OriginalReleaseDate = date;
-                Debug.WriteLine($"[IGDB] FetchAndApplyVersionParentAsync: set originalName='{name}' originalDate={date:yyyy-MM-dd}");
+                if (GetString(rows[0], "name") is string name) game.OriginalGameName = name;
+                if (TryGetUnixDate(rows[0], "first_release_date") is DateTime date) game.OriginalReleaseDate = date;
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"[IGDB] FetchAndApplyVersionParentAsync: EXCEPTION for parentId={parentId}: {ex.Message}");
+                Debug.WriteLine($"[IGDB] the original of '{game.Name}' could not be fetched: {ex.Message}");
             }
         }
 
         private async Task FetchAndStoreFranchiseGamesAsync(Game game, int franchiseId)
         {
-            Debug.WriteLine($"[IGDB] FetchAndStoreFranchiseGamesAsync: franchiseId={franchiseId}");
             try
             {
-                // Step 1: get the game IDs in this franchise
-                string franchiseBody = $"fields games, name; where id = {franchiseId}; limit 1;";
-                string franchiseJson = await PostAsync(CollectionsEndpoint, franchiseBody).ConfigureAwait(false);
-                Debug.WriteLine($"[IGDB] FetchAndStoreFranchiseGamesAsync: franchise response: {franchiseJson}");
-
-                if (string.IsNullOrWhiteSpace(franchiseJson)) return;
-
-                using var franchiseDoc = JsonDocument.Parse(franchiseJson);
-                var franchiseEl = franchiseDoc.RootElement.ValueKind == JsonValueKind.Array
-                    ? franchiseDoc.RootElement.EnumerateArray().FirstOrDefault()
-                    : default;
-                if (franchiseEl.ValueKind != JsonValueKind.Object)
-                {
-                    Debug.WriteLine($"[IGDB] FetchAndStoreFranchiseGamesAsync: no franchise object for id={franchiseId}");
+                var rows = await _igdb.AskAsync(CollectionGames, franchiseId).ConfigureAwait(false);
+                if (rows.Count == 0)
                     return;
-                }
-
-                if (!franchiseEl.TryGetProperty("games", out var gamesNode) || gamesNode.ValueKind != JsonValueKind.Array)
-                {
-                    Debug.WriteLine($"[IGDB] FetchAndStoreFranchiseGamesAsync: no 'games' array in franchise id={franchiseId}");
-                    return;
-                }
-
-                var ids = new List<int>();
-                foreach (var idEl in gamesNode.EnumerateArray())
-                {
-                    if (idEl.ValueKind == JsonValueKind.Number && idEl.TryGetInt32(out int gid))
-                        ids.Add(gid);
-                }
-                Debug.WriteLine($"[IGDB] FetchAndStoreFranchiseGamesAsync: franchise has {ids.Count} game IDs: [{string.Join(",", ids)}]");
-
-                if (ids.Count == 0) return;
-
-                // Step 2: fetch name + dates for all franchise games in one call
-                string idList = string.Join(",", ids);
-                string gamesBody = $@"fields
-  id,
-  name,
-  first_release_date,
-  game_type,
-  game_type.type,
-  version_parent.first_release_date,
-  cover.image_id,
-  platforms.name;
-where id = ({idList});
-sort first_release_date asc;
-limit 200;";
-
-                string gamesJson = await PostAsync(GamesEndpoint, gamesBody).ConfigureAwait(false);
-                Debug.WriteLine($"[IGDB] FetchAndStoreFranchiseGamesAsync: games response: {gamesJson}");
-
-                if (string.IsNullOrWhiteSpace(gamesJson)) return;
-
-                using var gamesDoc = JsonDocument.Parse(gamesJson);
-                if (gamesDoc.RootElement.ValueKind != JsonValueKind.Array) return;
 
                 var entries = new List<FranchiseGameRef>();
-                foreach (var item in gamesDoc.RootElement.EnumerateArray())
+                foreach (var item in rows.Take(MostCollectionGames))
                 {
-                    if (item.ValueKind != JsonValueKind.Object) continue;
                     string? entryName = GetString(item, "name");
                     if (string.IsNullOrWhiteSpace(entryName)) continue;
 
@@ -1308,7 +932,6 @@ limit 200;";
                     if (item.TryGetProperty("cover", out var coverNode) && coverNode.ValueKind == JsonValueKind.Object)
                         coverImageId = GetString(coverNode, "image_id");
 
-                    Debug.WriteLine($"[IGDB] FetchAndStoreFranchiseGamesAsync: entry id={entryId} name='{entryName}' type='{gameTypeStr}' release={releaseDate:yyyy-MM-dd} originalDate={originalDate:yyyy-MM-dd}");
                     var entryPlatforms = GetNameList(item, "platforms");
 
                     entries.Add(new FranchiseGameRef(
@@ -1324,219 +947,11 @@ limit 200;";
                 }
 
                 game.FranchiseGames = entries.Count > 0 ? entries : null;
-                Debug.WriteLine($"[IGDB] FetchAndStoreFranchiseGamesAsync: stored {entries.Count} entries on game");
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"[IGDB] FetchAndStoreFranchiseGamesAsync: EXCEPTION for franchiseId={franchiseId}: {ex.Message}");
+                Debug.WriteLine($"[IGDB] the games of collection {franchiseId} could not be fetched: {ex.Message}");
             }
-        }
-
-        private async Task<string> PostAsync(string url, string body)
-        {
-            var request = new IgdbQueuedRequest(url, GetEndpointName(url), body);
-            (request.IsDirectSearch ? _pendingSearches : _pendingQueries).Enqueue(request);
-            _ = DispatchQueuedRequestsAsync();
-            return await request.Completion.Task.ConfigureAwait(false);
-        }
-
-        private async Task DispatchQueuedRequestsAsync()
-        {
-            if (!await _dispatcherGate.WaitAsync(0).ConfigureAwait(false))
-            {
-                return;
-            }
-
-            try
-            {
-                while (HasPendingRequests)
-                {
-                    await Task.Delay(MultiQueryCollectionWindow).ConfigureAwait(false);
-                    await _inFlight.WaitAsync().ConfigureAwait(false);
-                    // The batch is taken when its turn to start has come, so it holds everything asked for until then.
-                    await WaitForStartAsync(CancellationToken.None).ConfigureAwait(false);
-                    _ = SendBatchAsync(TakeBatch());
-                }
-            }
-            finally
-            {
-                _dispatcherGate.Release();
-                if (HasPendingRequests)
-                {
-                    _ = DispatchQueuedRequestsAsync();
-                }
-            }
-        }
-
-        private bool HasPendingRequests => !_pendingQueries.IsEmpty || !_pendingSearches.IsEmpty;
-
-        /// <summary>
-        /// Queries share a request, a search needs one of its own. Queries that fill a request well
-        /// go first. Otherwise searches do, but after three of them it is the queries' turn.
-        /// </summary>
-        private List<IgdbQueuedRequest> TakeBatch()
-        {
-            int queries = _pendingQueries.Count;
-            bool searchNow = queries == 0 || (queries < MaxMultiQuerySize / 2 && _searchesInARow < 3);
-            if (searchNow && _pendingSearches.TryDequeue(out var search))
-            {
-                _searchesInARow++;
-                return [search];
-            }
-
-            _searchesInARow = 0;
-            var batch = new List<IgdbQueuedRequest>(MaxMultiQuerySize);
-            while (batch.Count < MaxMultiQuerySize && _pendingQueries.TryDequeue(out var query))
-            {
-                batch.Add(query);
-            }
-
-            return batch;
-        }
-
-        private async Task SendBatchAsync(List<IgdbQueuedRequest> batch)
-        {
-            try
-            {
-                if (batch.Count == 0)
-                {
-                    return;
-                }
-
-                if (batch[0].IsDirectSearch)
-                {
-                    batch[0].Completion.TrySetResult(await SendRequestAsync(batch[0].Url, batch[0].Body).ConfigureAwait(false));
-                    return;
-                }
-
-                IReadOnlyDictionary<string, string> results = await SendMultiQueryAsync(batch).ConfigureAwait(false);
-                for (int i = 0; i < batch.Count; i++)
-                {
-                    string queryName = $"q{i}";
-                    if (results.TryGetValue(queryName, out string? result))
-                    {
-                        batch[i].Completion.TrySetResult(result);
-                    }
-                    else
-                    {
-                        batch[i].Completion.TrySetException(
-                            new InvalidOperationException($"IGDB multi-query response did not contain '{queryName}'."));
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                foreach (var queued in batch)
-                {
-                    queued.Completion.TrySetException(ex);
-                }
-            }
-            finally
-            {
-                _inFlight.Release();
-            }
-        }
-
-        private async Task WaitForStartAsync(CancellationToken cancellationToken)
-        {
-            TimeSpan wait;
-            lock (_startGate)
-            {
-                DateTime now = DateTime.UtcNow;
-                DateTime start = _nextRequestStartUtc > now ? _nextRequestStartUtc : now;
-                _nextRequestStartUtc = start + RequestInterval;
-                wait = start - now;
-            }
-            if (wait > TimeSpan.Zero)
-            {
-                await Task.Delay(wait, cancellationToken).ConfigureAwait(false);
-            }
-        }
-
-        private async Task<IReadOnlyDictionary<string, string>> SendMultiQueryAsync(IReadOnlyList<IgdbQueuedRequest> batch)
-        {
-            string body = string.Join("\n", batch.Select((request, index) =>
-                $"query {request.Endpoint} \"q{index}\" {{\n{request.Body}\n}};"));
-
-            Debug.WriteLine($"[IGDB] Multi-query batch: {batch.Count}");
-            string json = await SendRequestAsync(MultiQueryEndpoint, body).ConfigureAwait(false);
-
-            using var document = JsonDocument.Parse(json);
-            if (document.RootElement.ValueKind != JsonValueKind.Array)
-            {
-                throw new InvalidOperationException("IGDB multi-query response was not an array.");
-            }
-
-            var results = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var item in document.RootElement.EnumerateArray())
-            {
-                if (item.ValueKind == JsonValueKind.Object &&
-                    item.TryGetProperty("name", out var nameNode) &&
-                    nameNode.ValueKind == JsonValueKind.String &&
-                    item.TryGetProperty("result", out var resultNode))
-                {
-                    string? name = nameNode.GetString();
-                    if (!string.IsNullOrWhiteSpace(name))
-                    {
-                        results[name] = resultNode.GetRawText();
-                    }
-                }
-            }
-
-            return results;
-        }
-
-        private async Task<string> SendRequestAsync(string url, string body)
-        {
-            async Task<string> SendAsync(CancellationToken cancellationToken)
-            {
-                for (int attempt = 0; ; attempt++)
-                {
-                    if (attempt > 0)
-                    {
-                        await Task.Delay(RateLimitBackoffs[attempt - 1], cancellationToken).ConfigureAwait(false);
-                        await WaitForStartAsync(cancellationToken).ConfigureAwait(false);
-                    }
-
-                    using var content = new StringContent(body, Encoding.UTF8, "text/plain");
-                    using var response = await _http.PostAsync(url, content, cancellationToken).ConfigureAwait(false);
-                    Debug.WriteLine($"[IGDB] HTTP {(int)response.StatusCode} {response.StatusCode} ← {url}");
-
-                    if (response.StatusCode == HttpStatusCode.TooManyRequests && attempt < RateLimitBackoffs.Length)
-                    {
-                        Debug.WriteLine($"[IGDB] 429; retry {attempt + 1}/{RateLimitBackoffs.Length} in {RateLimitBackoffs[attempt].TotalMilliseconds:0}ms");
-                        continue;
-                    }
-
-                    string responseBody = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-                    if (!response.IsSuccessStatusCode)
-                    {
-                        Debug.WriteLine($"[IGDB] ERROR RESPONSE: {responseBody}");
-                        throw new HttpRequestException($"Response status code does not indicate success: {(int)response.StatusCode} ({response.ReasonPhrase}). Response content: {responseBody}");
-                    }
-
-                    return responseBody;
-                }
-            }
-
-            return _resourceLimiter is null
-                ? await SendAsync(CancellationToken.None).ConfigureAwait(false)
-                : await _resourceLimiter.RunNetworkAsync(SendAsync).ConfigureAwait(false);
-        }
-
-        private static string GetEndpointName(string url)
-        {
-            int separator = url.LastIndexOf('/');
-            return separator >= 0 ? url[(separator + 1)..] : url;
-        }
-
-        private sealed record IgdbQueuedRequest(string Url, string Endpoint, string Body)
-        {
-            public bool IsDirectSearch =>
-                Body.TrimStart().StartsWith("search ", StringComparison.OrdinalIgnoreCase);
-
-            public TaskCompletionSource<string> Completion { get; } =
-                new(TaskCreationOptions.RunContinuationsAsynchronously);
         }
 
         private static string BuildImageUrl(string imageId, string size)
@@ -1564,26 +979,6 @@ limit 200;";
                     return parsed;
                 }
             }
-            return null;
-        }
-
-        private static int? TryGetLinkedId(JsonElement element, string property)
-        {
-            if (!element.TryGetProperty(property, out var prop))
-            {
-                return null;
-            }
-
-            if (prop.ValueKind == JsonValueKind.Number && prop.TryGetInt32(out int id))
-            {
-                return id;
-            }
-
-            if (prop.ValueKind == JsonValueKind.Object)
-            {
-                return TryGetInt(prop, "id");
-            }
-
             return null;
         }
 
@@ -1725,98 +1120,5 @@ limit 200;";
             }
             return value.Substring(0, maxLength).TrimEnd() + "...";
         }
-
-        // ── Franchise timeline ────────────────────────────────────────────────
-
-        /// <summary>
-        /// Returns all main games, remakes, and remasters in a franchise,
-        /// sorted by release date ascending. Each entry carries both the
-        /// game's own release date and (for remakes/remasters) the original date.
-        /// </summary>
-        public async Task<List<FranchiseEntry>> FetchFranchiseTimelineAsync(int franchiseId)
-        {
-            try
-            {
-                string body = $@"fields
-  name,
-  slug,
-  first_release_date,
-  game_type.type,
-  version_parent.name,
-  version_parent.first_release_date,
-  cover.image_id;
-where collections = ({franchiseId});
-sort first_release_date asc;
-limit 200;";
-
-                string json = await PostAsync(GamesEndpoint, body).ConfigureAwait(false);
-                if (string.IsNullOrWhiteSpace(json))
-                {
-                    return new List<FranchiseEntry>();
-                }
-
-                using var doc = JsonDocument.Parse(json);
-                if (doc.RootElement.ValueKind != JsonValueKind.Array)
-                {
-                    return new List<FranchiseEntry>();
-                }
-
-                var entries = new List<FranchiseEntry>();
-                foreach (var item in doc.RootElement.EnumerateArray())
-                {
-                    if (item.ValueKind != JsonValueKind.Object) continue;
-
-                    string? name = GetString(item, "name");
-                    if (string.IsNullOrWhiteSpace(name)) continue;
-
-                    DateTime? releaseDate = TryGetUnixDate(item, "first_release_date");
-
-                    string? gameTypeStr = null;
-                    if (item.TryGetProperty("game_type", out var gtNode) && gtNode.ValueKind == JsonValueKind.Object)
-                        gameTypeStr = NormalizeGameType(GetString(gtNode, "type"));
-
-                    int? igdbCategory = MapGameTypeToCategory(gameTypeStr);
-
-                    string? originalName = null;
-                    DateTime? originalDate = null;
-                    if (item.TryGetProperty("version_parent", out var vpNode) && vpNode.ValueKind == JsonValueKind.Object)
-                    {
-                        originalName = GetString(vpNode, "name");
-                        originalDate = TryGetUnixDate(vpNode, "first_release_date");
-                    }
-
-                    string? imageId = null;
-                    if (item.TryGetProperty("cover", out var coverNode) && coverNode.ValueKind == JsonValueKind.Object)
-                        imageId = GetString(coverNode, "image_id");
-
-                    entries.Add(new FranchiseEntry(
-                        Name: name,
-                        ReleaseDate: releaseDate,
-                        IgdbCategory: igdbCategory,
-                        CategoryName: FormatGameTypeName(gameTypeStr),
-                        OriginalGameName: originalName,
-                        OriginalReleaseDate: originalDate,
-                        CoverUrl: imageId != null ? BuildImageUrl(imageId, "t_cover_big") : null
-                    ));
-                }
-
-                return entries;
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"IGDB franchise timeline fetch failed for franchise={franchiseId}: {ex.Message}");
-                return new List<FranchiseEntry>();
-            }
-        }
     }
-
-    public sealed record FranchiseEntry(
-        string Name,
-        DateTime? ReleaseDate,
-        int? IgdbCategory,
-        string? CategoryName,
-        string? OriginalGameName,
-        DateTime? OriginalReleaseDate,
-        string? CoverUrl
-    );
 }

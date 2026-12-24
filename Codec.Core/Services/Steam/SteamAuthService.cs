@@ -121,7 +121,7 @@ public sealed class SteamAuthService
 
         try
         {
-            client.Connect();
+            client.Connect(await SteamServers.FindNearestAsync(cancellationToken).ConfigureAwait(false));
             await connected.Task.WaitAsync(TimeSpan.FromSeconds(20), cancellationToken).ConfigureAwait(false);
 
             if (useQr)

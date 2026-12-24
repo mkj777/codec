@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -19,6 +20,16 @@ namespace Codec.Services.Fetching
         int PercentPositive,
         string? ReviewLabel)
     {
+        public string? Name { get; init; }
+
+        /// <summary>False for everything Steam lists beside a game: demos, tools, the sales page of a series.</summary>
+        public bool IsGame { get; init; }
+
+        public int? ReleaseYear { get; init; }
+
+        /// <summary>Where the store keeps the cover, relative to the app's own folder.</summary>
+        public string? CoverPath { get; init; }
+
         /// <summary>Writes price and reviews to the game. What Steam does not name stays as it was.</summary>
         public void ApplyTo(Game game)
         {
@@ -49,18 +60,20 @@ namespace Codec.Services.Fetching
     }
 
     /// <summary>
-    /// Asks Steam for the price and the reviews of games. One request answers for many games, so
-    /// games that are asked for shortly after one another share it.
+    /// Asks Steam's store for games: name, cover, price and reviews. One request answers for many
+    /// games, so games that are asked for shortly after one another share it.
     /// </summary>
     public sealed class SteamStoreService
     {
         private const string Endpoint = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=";
         private const int MostPerRequest = 50;
-        private static readonly TimeSpan CollectionWindow = TimeSpan.FromMilliseconds(100);
+        private static readonly TimeSpan CollectionWindow = TimeSpan.FromMilliseconds(25);
+        private static readonly TimeSpan AnswerLifetime = TimeSpan.FromMinutes(10);
 
         private readonly HttpClient _http;
         private readonly ScanResourceLimiter? _resourceLimiter;
         private readonly object _gate = new();
+        private readonly ConcurrentDictionary<int, (DateTime AskedUtc, SteamStoreItem? Item)> _answers = new();
         private HashSet<int>? _collecting;
         private Task<IReadOnlyDictionary<int, SteamStoreItem>>? _answer;
 
@@ -70,8 +83,17 @@ namespace Codec.Services.Fetching
             _http = http ?? new HttpClient();
         }
 
-        public async Task<SteamStoreItem?> GetAsync(int steamId)
+        /// <summary>Null both when the store has no such app and when it could not be asked.</summary>
+        public async Task<SteamStoreItem?> GetAsync(int steamId) => (await LookupAsync(steamId).ConfigureAwait(false)).Item;
+
+        /// <summary>Tells "the store has no such app" apart from "the store could not be asked".</summary>
+        public async Task<(SteamStoreItem? Item, bool Failed)> LookupAsync(int steamId)
         {
+            if (_answers.TryGetValue(steamId, out var known) && DateTime.UtcNow - known.AskedUtc < AnswerLifetime)
+            {
+                return (known.Item, false);
+            }
+
             Task<IReadOnlyDictionary<int, SteamStoreItem>> answer;
             lock (_gate)
             {
@@ -87,12 +109,28 @@ namespace Codec.Services.Fetching
 
             try
             {
-                return (await answer.ConfigureAwait(false)).GetValueOrDefault(steamId);
+                SteamStoreItem? item = (await answer.ConfigureAwait(false)).GetValueOrDefault(steamId);
+                _answers[steamId] = (DateTime.UtcNow, item);
+                return (item, false);
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
             {
-                return null;
+                return (null, true);
             }
+        }
+
+        /// <summary>
+        /// Of the apps listed for one game, the game itself. Others are demos, editions and the
+        /// sales pages of its series; the one most players reviewed is the one they mean.
+        /// </summary>
+        public async Task<int?> PickGameAsync(IReadOnlyList<int> steamIds)
+        {
+            SteamStoreItem?[] items = await Task.WhenAll(steamIds.Select(GetAsync)).ConfigureAwait(false);
+            return steamIds.Zip(items)
+                .Where(app => app.Second?.IsGame == true)
+                .OrderByDescending(app => app.Second!.ReviewCount)
+                .Select(app => (int?)app.First)
+                .FirstOrDefault();
         }
 
         public async Task<IReadOnlyDictionary<int, SteamStoreItem>> GetAsync(IEnumerable<int> steamIds)
@@ -130,22 +168,25 @@ namespace Codec.Services.Fetching
         {
             string games = string.Join(',', ids.Select(id => $"{{\"appid\":{id}}}"));
             string url = Endpoint + Uri.EscapeDataString(
-                $"{{\"ids\":[{games}],\"context\":{{\"language\":\"english\",\"country_code\":\"US\"}},\"data_request\":{{\"include_reviews\":true}}}}");
+                $"{{\"ids\":[{games}],\"context\":{{\"language\":\"english\",\"country_code\":\"US\"}},\"data_request\":{{\"include_reviews\":true,\"include_assets\":true,\"include_release\":true}}}}");
             string json = _resourceLimiter is null
                 ? await _http.GetStringAsync(url).ConfigureAwait(false)
                 : await _resourceLimiter.RunNetworkAsync(ct => _http.GetStringAsync(url, ct)).ConfigureAwait(false);
 
             using var document = JsonDocument.Parse(json);
-            var items = new Dictionary<int, SteamStoreItem>();
-            if (document.RootElement.TryGetProperty("response", out var response) &&
-                response.TryGetProperty("store_items", out var nodes))
+            if (document.RootElement.ValueKind != JsonValueKind.Object ||
+                !document.RootElement.TryGetProperty("response", out var response) ||
+                !response.TryGetProperty("store_items", out var nodes))
             {
-                foreach (var node in nodes.EnumerateArray())
+                throw new JsonException("Steam's store answered without items.");
+            }
+
+            var items = new Dictionary<int, SteamStoreItem>();
+            foreach (var node in nodes.EnumerateArray())
+            {
+                if (Number(node, "success") == 1 && Number(node, "appid") is int id)
                 {
-                    if (Number(node, "success") == 1 && Number(node, "appid") is int id)
-                    {
-                        items[id] = Read(node);
-                    }
+                    items[id] = Read(node);
                 }
             }
 
@@ -161,6 +202,9 @@ namespace Codec.Services.Fetching
                 all.TryGetProperty("summary_filtered", out reviews);
             }
 
+            node.TryGetProperty("release", out var release);
+            node.TryGetProperty("assets", out var assets);
+
             return new SteamStoreItem(
                 IsFree: node.TryGetProperty("is_free", out var free) && free.ValueKind == JsonValueKind.True,
                 PriceCents: Number(offer, "final_price_in_cents"),
@@ -168,10 +212,21 @@ namespace Codec.Services.Fetching
                 DiscountPercent: Number(offer, "discount_pct") ?? 0,
                 ReviewCount: Number(reviews, "review_count") ?? 0,
                 PercentPositive: Number(reviews, "percent_positive") ?? 0,
-                ReviewLabel: reviews.ValueKind == JsonValueKind.Object && reviews.TryGetProperty("review_score_label", out var label)
-                    ? label.GetString()
-                    : null);
+                ReviewLabel: Text(reviews, "review_score_label"))
+            {
+                Name = Text(node, "name")?.Trim(),
+                IsGame = Number(node, "type") is null or 0,
+                ReleaseYear = Number(release, "steam_release_date") is int released
+                    ? DateTimeOffset.FromUnixTimeSeconds(released).Year
+                    : null,
+                CoverPath = Text(assets, "library_capsule_2x") ?? Text(assets, "library_capsule")
+            };
         }
+
+        private static string? Text(JsonElement node, string name) =>
+            node.ValueKind == JsonValueKind.Object && node.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+                ? value.GetString()
+                : null;
 
         // Steam writes 64-bit numbers as text.
         private static int? Number(JsonElement node, string name)

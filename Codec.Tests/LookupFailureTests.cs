@@ -78,6 +78,44 @@ namespace Codec.Tests
         }
 
         [Fact]
+        public async Task SteamNameChecks_ShareOneAnswerOfTheStore()
+        {
+            int requests = 0;
+            var stub = new StubHandler(_ =>
+            {
+                requests++;
+                return Json("""{"response":{"store_items":[{"success":1,"appid":10,"name":"Portal"},{"success":15,"appid":20}]}}""");
+            });
+            var service = new GameNameService(
+                new GameDetailsService(new MetadataCache()),
+                httpHandler: new StubHandler(_ => throw new InvalidOperationException("The page of a single game is not needed.")),
+                store: new SteamStoreService(http: new HttpClient(stub)));
+
+            var results = await Task.WhenAll(
+                service.TrySteamAppMatchLocalGameAsync(10, "Portal", null),
+                service.TrySteamAppMatchLocalGameAsync(10, "Half-Life", null),
+                service.TrySteamAppMatchLocalGameAsync(20, "Portal", null));
+
+            Assert.Equal(1, requests);
+            Assert.Equal(GameNameService.SteamAppMatchOutcome.Matched, results[0].Outcome);
+            Assert.Equal(GameNameService.SteamAppMatchOutcome.Mismatched, results[1].Outcome);
+            Assert.Equal(GameNameService.SteamAppMatchOutcome.Mismatched, results[2].Outcome);
+        }
+
+        [Fact]
+        public async Task SteamNameCheck_AsksForTheGamesOwnPage_WhenTheStoreDoesNotAnswer()
+        {
+            var service = new GameNameService(
+                new GameDetailsService(new MetadataCache()),
+                httpHandler: new StubHandler(_ => Json(AppDetails(10, "Portal"))),
+                store: new SteamStoreService(http: new HttpClient(new StubHandler(_ => SteamAnswer("503")))));
+
+            var result = await service.TrySteamAppMatchLocalGameAsync(10, "Portal", null);
+
+            Assert.Equal(GameNameService.SteamAppMatchOutcome.Matched, result.Outcome);
+        }
+
+        [Fact]
         public async Task SteamNameCheck_PassesCancellationThrough_InsteadOfReportingAFailure()
         {
             var service = CreateNameService(_ => Json(AppDetails(10, "Portal")));

@@ -196,6 +196,36 @@ namespace Codec.Tests
         }
 
         [Fact]
+        public async Task Coordinator_CommitsAGameWhoseDetailsFollow()
+        {
+            string exePath = CreateTempExe();
+            var committed = new TaskCompletionSource<Game>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            try
+            {
+                var pipeline = new FakePipeline(request => GameImportResult.Added(
+                    new Game { Name = request.NameHint, Executable = request.ExecutablePath, ImportedFrom = request.ImportSource },
+                    "added") with { DetailsFollow = true });
+                using var coordinator = CreateCoordinator(
+                    pipeline,
+                    commitImportedGameAsync: game =>
+                    {
+                        committed.TrySetResult(game);
+                        return Task.CompletedTask;
+                    });
+
+                await coordinator.EnqueueManualExecutableAsync(exePath);
+                Game game = await committed.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+
+                Assert.False(game.IsFullyImported);
+            }
+            finally
+            {
+                DeleteIfExists(exePath);
+            }
+        }
+
+        [Fact]
         public async Task Coordinator_ContinuesProcessingAfterFailure()
         {
             string firstExe = CreateTempExe();

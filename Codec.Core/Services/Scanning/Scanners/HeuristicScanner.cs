@@ -1,35 +1,44 @@
+using Codec.Helpers;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using Codec.Services;
 
 namespace Codec.Services.Scanning.Scanners
 {
     /// <summary>
-    /// Phase 2: Heuristic environmental scanner.
-    /// Checks well-known game install roots on every ready non-network drive.
+    /// Looks for the games no launcher knows about: it goes through the folders where games are
+    /// usually installed on every ready non-network drive, and judges each by what lies in it.
     /// </summary>
-    public class HeuristicScanner : PlatformScanner
+    public sealed partial class HeuristicScanner
     {
-        private readonly ScanResourceLimiter? _resourceLimiter;
-        private readonly ScanConcurrencyOptions _concurrency;
+        public const string SourceName = PlatformSourceNames.HeuristicScan;
 
-        public HeuristicScanner(ScanResourceLimiter? resourceLimiter = null)
+        // Below the folder itself. An engine keeps its program there, as in Binaries\Win64.
+        private const int SearchDepth = 2;
+        private const int MostLibraries = 500;
+        private const int MostExecutables = 80;
+        private const int MostExecutablesOpened = 8;
+        private const int LowestGameScore = -15;
+
+        private readonly int _workers;
+        private readonly Func<IEnumerable<string>> _roots;
+
+        public HeuristicScanner(ScanConcurrencyOptions? concurrency = null)
+            : this(RootsOnAllDrives, concurrency)
         {
-            _resourceLimiter = resourceLimiter;
-            _concurrency = resourceLimiter?.Options ?? ScanConcurrencyOptions.CreateAdaptive();
         }
 
-        public override string PlatformName => "Heuristic Scan";
-
-        private IReadOnlyList<string> _excludedPaths = Array.Empty<string>();
-        public void SetExcludedPaths(IReadOnlyList<string> paths) => _excludedPaths = paths;
-        public int LastNestedDuplicateCount { get; private set; }
+        internal HeuristicScanner(Func<IEnumerable<string>> roots, ScanConcurrencyOptions? concurrency = null)
+        {
+            _roots = roots;
+            _workers = (concurrency ?? ScanConcurrencyOptions.CreateAdaptive()).HeuristicWorkers;
+        }
 
         private static readonly string[] ScanRoots =
         {
@@ -114,282 +123,148 @@ namespace Codec.Services.Scanning.Scanners
             "GOG Games", "EA Games", "Origin Games", "XboxGames"
         };
 
-        public override async Task<List<GameCandidate>> ScanAsync(IProgress<string>? progress = null, CancellationToken cancellationToken = default)
+        /// <param name="excluded">The folders a launcher answers for.</param>
+        /// <param name="found">Called for every game as soon as its folder was judged, from any thread.</param>
+        public Task ScanAsync(IReadOnlyCollection<string> excluded, Action<GameCandidate> found, CancellationToken cancellationToken = default) =>
+            Task.Run(() => FindGames(FindFolders(_roots(), excluded, cancellationToken), found, cancellationToken), cancellationToken);
+
+        private static IEnumerable<string> RootsOnAllDrives() =>
+            LocalDriveDiscovery.GetReadyNonNetworkDrives()
+                .SelectMany(drive => ScanRoots.Select(root => Path.Combine(drive.RootDirectory.FullName, root)));
+
+        /// <summary>The folders that may be a game: those in the roots, and the ones inside where a folder has no program of its own.</summary>
+        internal IReadOnlyCollection<FolderListing> FindFolders(IEnumerable<string> roots, IReadOnlyCollection<string> excluded, CancellationToken cancellationToken = default)
         {
-            var candidates = new ConcurrentBag<GameCandidate>();
-            var directoriesToScan = await Task.Run(
-                () => DiscoverCandidateDirectories(progress, cancellationToken),
-                cancellationToken).ConfigureAwait(false);
-
-            var options = new ParallelOptions
+            var folders = new ConcurrentDictionary<string, FolderListing>(StringComparer.OrdinalIgnoreCase);
+            var inRoots = new ConcurrentBag<FolderListing>();
+            InParallel(roots.Where(root => !IsExcluded(root)), cancellationToken, root =>
             {
-                CancellationToken = cancellationToken,
-                MaxDegreeOfParallelism = _concurrency.HeuristicWorkers
-            };
+                foreach (FolderListing folder in new FolderListing(root).Folders)
+                    inRoots.Add(folder);
+            });
 
-            await Parallel.ForEachAsync(directoriesToScan, options, async (scanDir, ct) =>
+            InParallel(inRoots.Where(folder => !IsExcluded(folder.FullPath)), cancellationToken, inRoot =>
             {
-                if (_resourceLimiter is null)
-                {
-                    TryAddCandidate(scanDir.Path, scanDir.Name, candidates);
+                bool isContainer = ContainerDirectoryNames.Contains(inRoot.Name);
+                bool mayBeGame = !IsKnownNonGame(inRoot);
+                if (!mayBeGame && !isContainer)
                     return;
+
+                FolderListing folder = mayBeGame ? folders.GetOrAdd(inRoot.FullPath, inRoot) : inRoot;
+                if (!isContainer && folder.Files.Any(file => file.IsExecutable))
+                    return;
+
+                foreach (FolderListing inner in folder.Folders)
+                {
+                    if (!IsExcluded(inner.FullPath) && !IsKnownNonGame(inner))
+                        folders.TryAdd(inner.FullPath, inner);
                 }
+            });
 
-                await _resourceLimiter.RunDiskAsync(innerCt =>
-                {
-                    innerCt.ThrowIfCancellationRequested();
-                    TryAddCandidate(scanDir.Path, scanDir.Name, candidates);
-                    return Task.FromResult(true);
-                }, ct).ConfigureAwait(false);
-            }).ConfigureAwait(false);
+            return folders.Values.ToList();
 
-            var uniqueCandidates = candidates
-                .GroupBy(c => c.FolderPath, StringComparer.OrdinalIgnoreCase)
-                .Select(g => g.First())
-                .ToList();
-
-            var collapsed = CollapseNestedSameNameCandidates(uniqueCandidates);
-            LastNestedDuplicateCount = uniqueCandidates.Count - collapsed.Count;
-            return collapsed;
+            bool IsExcluded(string path) => excluded.Any(known => IsInside(path, known) || path.Equals(known, StringComparison.OrdinalIgnoreCase));
         }
 
-        internal static List<GameCandidate> CollapseNestedSameNameCandidates(IEnumerable<GameCandidate> candidates)
+        internal void FindGames(IEnumerable<FolderListing> folders, Action<GameCandidate> found, CancellationToken cancellationToken = default)
         {
-            var result = new List<GameCandidate>();
-            foreach (var group in candidates.GroupBy(candidate => candidate.Name, StringComparer.OrdinalIgnoreCase))
+            // A game whose folder holds a folder of the same name is the outer one, so those wait for each other.
+            var namesakes = folders
+                .GroupBy(folder => GameNameCleaner.RemoveTrailingDomainTag(folder.Name), StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(group => group.Any(IsInUserGameFolder));
+
+            InParallel(namesakes, cancellationToken, group =>
             {
-                foreach (var candidate in group.OrderBy(candidate => candidate.FolderPath.Length))
+                var games = new List<FolderListing>();
+                foreach (FolderListing folder in group.OrderBy(folder => folder.FullPath.Length))
                 {
-                    if (!result.Any(existing =>
-                            existing.Name.Equals(candidate.Name, StringComparison.OrdinalIgnoreCase) &&
-                            IsDescendantPath(candidate.FolderPath, existing.FolderPath)))
-                    {
-                        result.Add(candidate);
-                    }
-                }
-            }
-
-            return result;
-        }
-
-        private static bool IsDescendantPath(string path, string parentPath)
-        {
-            string parent = parentPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            return path.StartsWith(parent + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
-                   path.StartsWith(parent + Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-        }
-
-        private List<(string Path, string Name)> DiscoverCandidateDirectories(IProgress<string>? progress, CancellationToken cancellationToken)
-        {
-            var directories = new List<(string Path, string Name)>();
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (var drive in LocalDriveDiscovery.GetReadyNonNetworkDrives())
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                string driveRoot = drive.RootDirectory.FullName;
-
-                foreach (var relRoot in ScanRoots)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    string rootPath = Path.Combine(driveRoot, relRoot);
-                    if (!Directory.Exists(rootPath) || IsExcludedPath(rootPath))
+                    if (games.Any(outer => IsInside(folder.FullPath, outer.FullPath)) || JudgeSafely(folder) is not { } game)
                         continue;
 
-                    progress?.Report($"Scanning {rootPath}...");
-                    Debug.WriteLine($"  [HEURISTIC] Scanning root: {rootPath}");
-
-                    foreach (var dir in SafeGetDirectories(rootPath))
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        DiscoverCandidateDirectory(dir, relRoot, directories, seen);
-                    }
+                    games.Add(folder);
+                    found(game);
                 }
-            }
-
-            return directories;
+            });
         }
 
-        private void DiscoverCandidateDirectory(
-            string dir,
-            string rootName,
-            List<(string Path, string Name)> directories,
-            HashSet<string> seen)
-        {
-            string dirName = new DirectoryInfo(dir).Name;
+        private void InParallel<T>(IEnumerable<T> items, CancellationToken cancellationToken, Action<T> work) =>
+            Parallel.ForEach(
+                Partitioner.Create(items, EnumerablePartitionerOptions.NoBuffering),
+                new ParallelOptions { CancellationToken = cancellationToken, MaxDegreeOfParallelism = _workers },
+                work);
 
-            if (IsExcludedPath(dir))
-            {
-                Debug.WriteLine($"  [PLATFORM EXCLUDE] Skip: {dirName}");
-                return;
-            }
+        private static bool IsInside(string path, string folder) =>
+            path.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 
-            bool isContainer = ContainerDirectoryNames.Contains(dirName);
-            bool isBlacklisted = DirectoryBlacklist.Contains(dirName) || NonGameSoftwareCatalog.IsNonGameDirectory(dirName, dir);
+        private static bool IsKnownNonGame(FolderListing folder) =>
+            DirectoryBlacklist.Contains(folder.Name) || NonGameSoftwareCatalog.IsNonGameDirectory(folder.Name, folder.FullPath);
 
-            if (!isBlacklisted && seen.Add(dir))
-            {
-                directories.Add((dir, dirName));
-            }
-            else if (isBlacklisted && !isContainer)
-            {
-                Debug.WriteLine($"  [BLACKLIST] Skip: {dirName}");
-                return;
-            }
+        private static bool IsInUserGameFolder(FolderListing folder) =>
+            Path.GetFileName(Path.GetDirectoryName(folder.FullPath)) is { } parent && UserGameContainerNames.Contains(parent);
 
-            if (!ShouldScanOneLevelDeeper(rootName, dir, isContainer))
-            {
-                return;
-            }
-
-            foreach (var child in SafeGetDirectories(dir))
-            {
-                string childName = new DirectoryInfo(child).Name;
-                if (IsExcludedPath(child))
-                {
-                    Debug.WriteLine($"  [PLATFORM EXCLUDE] Skip nested: {childName}");
-                    continue;
-                }
-
-                if (DirectoryBlacklist.Contains(childName) || NonGameSoftwareCatalog.IsNonGameDirectory(childName, child))
-                {
-                    Debug.WriteLine($"  [BLACKLIST] Skip nested: {childName}");
-                    continue;
-                }
-
-                if (seen.Add(child))
-                {
-                    directories.Add((child, childName));
-                }
-            }
-        }
-
-        private static bool ShouldScanOneLevelDeeper(string rootName, string dir, bool isContainer)
-        {
-            if (isContainer)
-            {
-                return true;
-            }
-
-            return !HasTopLevelExecutable(dir);
-        }
-
-        private static bool HasTopLevelExecutable(string dir)
-        {
-            try { return Directory.GetFiles(dir, "*.exe", SearchOption.TopDirectoryOnly).Length > 0; }
-            catch { return false; }
-        }
-
-        private bool IsExcludedPath(string dir) =>
-            _excludedPaths.Any(p =>
-                dir.Equals(p, StringComparison.OrdinalIgnoreCase) ||
-                dir.StartsWith(p + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
-
-        private void TryAddCandidate(string dir, string dirName, ConcurrentBag<GameCandidate> candidates)
+        private static GameCandidate? JudgeSafely(FolderListing folder)
         {
             try
             {
-                if (IsExcludedPath(dir))
-                {
-                    Debug.WriteLine($"  [PLATFORM EXCLUDE] Owned by platform scanner: {dirName}");
-                    return;
-                }
-
-                if (NonGameSoftwareCatalog.IsNonGameDirectory(dirName, dir))
-                {
-                    Debug.WriteLine($"  [CATALOG REJECT] Utility directory: {dirName}");
-                    return;
-                }
-
-                if (DirectoryBlacklist.Contains(dirName))
-                {
-                    Debug.WriteLine($"  [STAGE 1 REJECT] Blacklisted directory: {dirName}");
-                    return;
-                }
-
-                if (IsDeveloperProject(dir))
-                {
-                    Debug.WriteLine($"  [STAGE 2 REJECT] Developer project detected: {dirName}");
-                    return;
-                }
-
-                if (IsEmulator(dir))
-                {
-                    Debug.WriteLine($"  [STAGE 3 REJECT] Emulator detected: {dirName}");
-                    return;
-                }
-
-                if (!SafeEnumerateFilesWithinDepth(dir, "*.exe", maxDepth: 2, maxFiles: 1).Any())
-                {
-                    Debug.WriteLine($"  [STAGE 4 REJECT] No .exe files found: {dirName}");
-                    return;
-                }
-
-                if (HasElectronOrCefSignals(dir))
-                {
-                    Debug.WriteLine($"  [STAGE 5 REJECT] Electron/CEF software fingerprint: {dirName}");
-                    return;
-                }
-
-                GameFingerprint fingerprint = ComputeGameFingerprint(dir);
-                if (!fingerprint.HasLocalGameEvidence)
-                {
-                    Debug.WriteLine($"  [STAGE 6 REJECT] Weak generic fingerprint ({fingerprint.DebugDetails}): {dirName}");
-                    return;
-                }
-
-                int gameScore = fingerprint.Score;
-                if (gameScore < -15)
-                {
-                    Debug.WriteLine($"  [STAGE 6 REJECT] Software pattern (score={gameScore}): {dirName}");
-                    return;
-                }
-
-                if (IsDocumentationOrMediaFolder(dir))
-                {
-                    Debug.WriteLine($"  [STAGE 7 REJECT] Documentation/Media folder: {dirName}");
-                    return;
-                }
-
-                bool hasGameSignals = fingerprint.HasStrongGameSignals;
-                if (hasGameSignals)
-                    Debug.WriteLine($"  [GAME SIGNALS] Strong game content (score={gameScore}): {dirName}");
-
-                string candidateName = GameNameCleaner.RemoveTrailingDomainTag(dirName);
-                Debug.WriteLine($"  [PASSED] Candidate added: {candidateName} (score={gameScore}, {dir})");
-                candidates.Add(new GameCandidate(candidateName, dir, "Heuristic Scan", HasStrongGameSignals: hasGameSignals));
+                return Judge(folder);
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"  [FUNNEL ERROR] Skipping '{dirName}' ({dir}): {ex.GetType().Name}: {ex.Message}");
+                Debug.WriteLine($"  [FOLDER ERROR] {folder.FullPath}: {ex.GetType().Name}: {ex.Message}");
+                return null;
             }
         }
 
-        private static bool HasElectronOrCefSignals(string directory)
+        /// <summary>The game the folder is, or null.</summary>
+        internal static GameCandidate? Judge(FolderListing folder)
         {
-            try
+            string? rejection =
+                IsKnownNonGame(folder) ? "known software" :
+                IsDeveloperProject(folder) ? "developer project" :
+                IsEmulator(folder) ? "emulator" :
+                !folder.FilesWithin(SearchDepth).Any(file => file.IsExecutable) ? "no program" :
+                HasElectronOrCefSignals(folder) ? "Electron or CEF" :
+                null;
+
+            GameFingerprint fingerprint = default;
+            if (rejection is null)
             {
-                var rootFiles = Directory.GetFiles(directory, "*", SearchOption.TopDirectoryOnly)
-                    .Select(f => Path.GetFileName(f).ToLowerInvariant())
-                    .ToHashSet();
-
-                if (rootFiles.Any(f => f.EndsWith(".asar"))) return true;
-                if (rootFiles.Contains("libcef.dll")) return true;
-                if (rootFiles.Contains("icudtl.dat")) return true;
-                if (rootFiles.Contains("v8_context_snapshot.bin")) return true;
-                if (rootFiles.Contains("snapshot_blob.bin")) return true;
-                if (rootFiles.Contains("package.json")) return true;
-
-                if (rootFiles.Contains("resources.pak"))
-                {
-                    var subDirNames = Directory.GetDirectories(directory, "*", SearchOption.TopDirectoryOnly)
-                        .Select(d => new DirectoryInfo(d).Name.ToLowerInvariant());
-                    if (subDirNames.Contains("locales")) return true;
-                }
+                fingerprint = ComputeGameFingerprint(folder);
+                rejection =
+                    !fingerprint.HasLocalGameEvidence ? $"no sign of a game (score={fingerprint.Score})" :
+                    fingerprint.Score < LowestGameScore ? $"software pattern (score={fingerprint.Score})" :
+                    IsDocumentationOrMediaFolder(folder) ? "documents or media" :
+                    null;
             }
-            catch { }
-            return false;
+
+            if (rejection != null)
+            {
+                Debug.WriteLine($"  [FOLDER] {folder.FullPath}: {rejection}");
+                return null;
+            }
+
+            Debug.WriteLine($"  [FOLDER] {folder.FullPath}: game (score={fingerprint.Score}, strong={fingerprint.HasStrongGameSignals})");
+            return new GameCandidate(
+                GameNameCleaner.RemoveTrailingDomainTag(folder.Name),
+                folder.FullPath,
+                SourceName,
+                HasStrongGameSignals: fingerprint.HasStrongGameSignals);
         }
+
+        private static bool HasElectronOrCefSignals(FolderListing folder)
+        {
+            HashSet<string> names = NamesOf(folder);
+            return names.Any(name => name.EndsWith(".asar", StringComparison.OrdinalIgnoreCase)) ||
+                names.Contains("libcef.dll") ||
+                names.Contains("icudtl.dat") ||
+                names.Contains("v8_context_snapshot.bin") ||
+                names.Contains("snapshot_blob.bin") ||
+                names.Contains("package.json") ||
+                (names.Contains("resources.pak") && folder.Folders.Any(inner => inner.Name.Equals("locales", StringComparison.OrdinalIgnoreCase)));
+        }
+
+        private static HashSet<string> NamesOf(FolderListing folder) =>
+            folder.Files.Select(file => file.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         private static readonly HashSet<string> StrongEngineDlls = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -436,68 +311,62 @@ namespace Codec.Services.Scanning.Scanners
             ["localization"] = 15,
         };
 
-        private static int ComputeGameLikelihoodScore(string directory)
-            => ComputeGameFingerprint(directory).Score;
+        private readonly record struct GameFingerprint(int Score, bool HasLocalGameEvidence, bool HasStrongGameSignals)
+        {
+            /// <summary>True when nothing an executable says of itself can change the verdict: it only ever adds to these.</summary>
+            public bool IsSettled => HasStrongGameSignals && Score >= LowestGameScore;
+        }
 
-        private sealed record GameFingerprint(
+        private readonly record struct ExecutableIdentity(
             int Score,
-            bool HasLocalGameEvidence,
-            bool HasStrongGameSignals,
-            string DebugDetails);
-
-        private sealed record ExecutableIdentityResult(
-            int Score,
-            bool HasExecutableNameMatch,
-            bool HasMetadataNameMatch,
+            bool HasNameMatch,
             bool HasKnownGamePublisher,
             bool HasUtilityMetadata);
 
-        private static GameFingerprint ComputeGameFingerprint(string directory)
+        private static GameFingerprint ComputeGameFingerprint(FolderListing folder)
         {
-            int score = 0;
+            if (!folder.IsReadable)
+                return default;
 
-            string[] rootFiles;
-            try { rootFiles = Directory.GetFiles(directory, "*", SearchOption.TopDirectoryOnly); }
-            catch { return new GameFingerprint(0, false, false, "rootFiles=unreadable"); }
-
-            var dllFilesWithinInstall = SafeEnumerateFilesWithinDepth(directory, "*.dll", maxDepth: 2, maxFiles: 500).ToList();
-            var exeFilesWithinInstall = SafeEnumerateFilesWithinDepth(directory, "*.exe", maxDepth: 2, maxFiles: 80)
-                .Where(exe => !IsUtilityExecutableName(Path.GetFileNameWithoutExtension(exe)))
-                .ToList();
-
-            // Group root files by extension for bulk checks
-            var byExt = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-            var rootNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var f in rootFiles)
+            int libraryCount = 0;
+            int executableCount = 0;
+            bool hasStrongEngineDll = false;
+            var executables = new List<FolderFile>();
+            foreach (FolderFile file in folder.FilesWithin(SearchDepth))
             {
-                string name = Path.GetFileName(f);
-                string ext = Path.GetExtension(f);
-                rootNames.Add(name);
-                if (!byExt.TryGetValue(ext, out var list))
-                    byExt[ext] = list = new List<string>();
-                list.Add(f);
+                if (file.IsLibrary && libraryCount < MostLibraries)
+                {
+                    libraryCount++;
+                    hasStrongEngineDll |= StrongEngineDlls.Contains(file.Name);
+                }
+                else if (file.IsExecutable && executableCount < MostExecutables)
+                {
+                    executableCount++;
+                    if (!IsUtilityExecutableName(Path.GetFileNameWithoutExtension(file.Name)))
+                        executables.Add(file);
+                }
+                else if (libraryCount == MostLibraries && executableCount == MostExecutables)
+                {
+                    break;
+                }
             }
 
-            // Strong engine DLL → definite game
-            bool hasStrongEngineDll = dllFilesWithinInstall.Select(Path.GetFileName).Any(n => n != null && StrongEngineDlls.Contains(n));
+            HashSet<string> names = NamesOf(folder);
+            ILookup<string, FolderFile> byExtension = folder.Files.ToLookup(file => Path.GetExtension(file.Name), StringComparer.OrdinalIgnoreCase);
+
+            int score = 0;
             if (hasStrongEngineDll)
                 score += 100;
 
-            bool hasSteamAppMarker = rootNames.Contains("steam_appid.txt")
-                || rootNames.Any(name => name.StartsWith("goggame-", StringComparison.OrdinalIgnoreCase)
-                    && name.EndsWith(".info", StringComparison.OrdinalIgnoreCase));
-            if (hasSteamAppMarker)
+            bool hasStoreMarker = names.Contains("steam_appid.txt") || names.Any(name =>
+                name.StartsWith("goggame-", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".info", StringComparison.OrdinalIgnoreCase));
+            if (hasStoreMarker)
                 score += 80;
 
-            // Unreal crash handler in root
-            if (rootNames.Contains("crashreportclient.exe") || rootNames.Contains("unrealcrashandler64.exe"))
+            if (names.Contains("crashreportclient.exe") || names.Contains("unrealcrashandler64.exe"))
                 score += 60;
 
-            // DLL count
-            int rootDllCount = byExt.TryGetValue(".dll", out var dlls) ? dlls.Count : 0;
-            int dllCount = dllFilesWithinInstall.Count;
-            int subfolderDllCount = Math.Max(0, dllCount - rootDllCount);
-            score += dllCount switch
+            score += libraryCount switch
             {
                 0 => -10,
                 1 => -25,
@@ -506,472 +375,265 @@ namespace Codec.Services.Scanning.Scanners
                 _ => 45,
             };
 
-            // Game asset file types
-            bool hasLargeGamePak = false;
-            if (byExt.TryGetValue(".pak", out var paks))
+            bool hasLargeGamePak = byExtension[".pak"].Any(file =>
+                !file.Name.Equals("resources.pak", StringComparison.OrdinalIgnoreCase) &&
+                !file.Name.StartsWith("chrome_", StringComparison.OrdinalIgnoreCase) &&
+                file.Size > 1024 * 1024);
+            if (hasLargeGamePak)
+                score += 40;
+
+            bool hasFmodBank = byExtension.Contains(".bank");
+            bool hasWwiseBank = byExtension.Contains(".wem") || byExtension.Contains(".bnk");
+            if (hasFmodBank)
+                score += 50;
+            if (hasWwiseBank)
+                score += 50;
+
+            bool hasTextureSet = byExtension[".dds"].Count() >= 3;
+            if (hasTextureSet)
+                score += 35;
+
+            int soundCount = byExtension[".ogg"].Count() + byExtension[".wav"].Count();
+            score += soundCount >= 5 ? 25 : soundCount >= 2 ? 10 : 0;
+
+            bool hasSaveGame = byExtension.Contains(".sav");
+            if (hasSaveGame)
+                score += 15;
+
+            foreach (string extension in new[] { ".dat", ".bin" })
             {
-                foreach (var p in paks)
-                {
-                    string fileName = Path.GetFileName(p);
-                    if (fileName.Equals("resources.pak", StringComparison.OrdinalIgnoreCase) ||
-                        fileName.StartsWith("chrome_", StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    try
-                    {
-                        if (new FileInfo(p).Length > 1024 * 1024)
-                        {
-                            hasLargeGamePak = true;
-                            score += 40;
-                            break;
-                        }
-                    }
-                    catch { }
-                }
-            }
-            bool hasGameAudioBank = byExt.ContainsKey(".bank") || byExt.ContainsKey(".wem") || byExt.ContainsKey(".bnk");
-            if (byExt.ContainsKey(".bank")) score += 50; // FMOD audio bank
-            if (byExt.ContainsKey(".wem") || byExt.ContainsKey(".bnk")) score += 50; // Wwise audio
-            bool hasTextureSet = byExt.TryGetValue(".dds", out var ddsFiles) && ddsFiles.Count >= 3;
-            if (hasTextureSet) score += 35;
-
-            int audioCount = (byExt.TryGetValue(".ogg", out var oggs) ? oggs.Count : 0)
-                           + (byExt.TryGetValue(".wav", out var wavs) ? wavs.Count : 0);
-            score += audioCount >= 5 ? 25 : audioCount >= 2 ? 10 : 0;
-
-            if (byExt.ContainsKey(".sav")) score += 15;
-
-            bool hasGameAssetFile = hasLargeGamePak || hasGameAudioBank || hasTextureSet || byExt.ContainsKey(".sav");
-
-            foreach (var ext in new[] { ".dat", ".bin" })
-            {
-                if (byExt.TryGetValue(ext, out var binFiles))
-                    foreach (var bf in binFiles)
-                    {
-                        try { if (new FileInfo(bf).Length > 50L * 1024 * 1024) { score += 25; break; } } catch { }
-                    }
+                if (byExtension[extension].Any(file => file.Size > 50L * 1024 * 1024))
+                    score += 25;
             }
 
-            // Subdirectory analysis
-            string[] subDirs;
-            try { subDirs = Directory.GetDirectories(directory, "*", SearchOption.TopDirectoryOnly); }
-            catch { subDirs = Array.Empty<string>(); }
-
-            int subExeCount = 0;
+            int programsInFolders = 0;
             bool hasStrongGameAssetDirectory = false;
-            foreach (var sub in subDirs)
+            foreach (FolderListing inner in folder.Folders)
             {
-                string subName = new DirectoryInfo(sub).Name;
-
-                // Unity _Data pattern (e.g. "GameName_Data/")
-                if (subName.EndsWith("_Data", StringComparison.OrdinalIgnoreCase))
+                // Unity keeps a game's data in "GameName_Data".
+                if (inner.Name.EndsWith("_Data", StringComparison.OrdinalIgnoreCase))
                 {
                     score += 60;
                     continue;
                 }
 
-                // Unreal Binaries directory
-                if (subName.Equals("Binaries", StringComparison.OrdinalIgnoreCase))
+                if (inner.Name.Equals("Binaries", StringComparison.OrdinalIgnoreCase))
                     score += 35;
 
-                // Named game asset directories
-                if (GameAssetDirScores.TryGetValue(subName, out int dirBonus))
+                if (GameAssetDirScores.TryGetValue(inner.Name, out int bonus))
                 {
-                    score += dirBonus;
-                    hasStrongGameAssetDirectory |= StrongGameAssetDirectoryNames.Contains(subName);
+                    score += bonus;
+                    hasStrongGameAssetDirectory |= StrongGameAssetDirectoryNames.Contains(inner.Name);
                 }
 
-                // Count exes in immediate subdirs (service/daemon pattern)
-                try { subExeCount += Directory.GetFiles(sub, "*.exe", SearchOption.TopDirectoryOnly).Length; }
-                catch { }
+                programsInFolders += inner.Files.Count(file => file.IsExecutable);
             }
 
-            ExecutableIdentityResult executableIdentity = ComputeExecutableIdentity(directory, exeFilesWithinInstall);
-            score += executableIdentity.Score;
+            int librariesInFolders = Math.Max(0, libraryCount - byExtension[".dll"].Count());
+            bool hasRuntimeInFolders = librariesInFolders >= 4 || libraryCount >= 8;
+            // Several programs in folders and hardly a library: a service, unless a program bears the folder's name.
+            int servicePenalty = hasRuntimeInFolders ? 0 : programsInFolders >= 3 ? 20 : programsInFolders >= 2 && libraryCount <= 2 ? 15 : 0;
 
-            // Service/daemon penalty: multiple sub-exes with very few DLLs and no game-like executable identity.
-            bool hasSubfolderRuntimeSupport = subfolderDllCount >= 4 || dllCount >= 8;
-            bool hasExecutableGameIdentity = executableIdentity.Score >= 25;
-            if (!hasSubfolderRuntimeSupport && !hasExecutableGameIdentity)
+            bool hasAnyGameAsset = byExtension.Contains(".pak") || hasFmodBank || hasWwiseBank ||
+                byExtension.Contains(".dds") || soundCount > 0 || hasSaveGame;
+            bool hasGameAssetFile = hasLargeGamePak || hasFmodBank || hasWwiseBank || hasTextureSet || hasSaveGame;
+            bool isInUserGameFolder = IsInUserGameFolder(folder);
+
+            var identity = new ExecutableIdentity();
+            GameFingerprint fingerprint = Weigh(identity);
+            if (fingerprint.IsSettled)
+                return fingerprint;
+
+            // Opens one executable after the other, until the verdict stands.
+            string[] folderWords = WordsOf(folder.Name);
+            foreach (FolderFile executable in executables
+                .OrderByDescending(file => file.Folder == folder.FullPath)
+                .ThenByDescending(file => file.Size)
+                .Take(MostExecutablesOpened))
             {
-                if (subExeCount >= 3) score -= 20;
-                else if (subExeCount >= 2 && dllCount <= 2) score -= 15;
+                identity = AskExecutable(executable, isInRoot: executable.Folder == folder.FullPath, folderWords, identity);
+                fingerprint = Weigh(identity);
+                if (fingerprint.IsSettled)
+                    break;
             }
 
-            // No recognisable game asset types → software-like
-            bool hasAnyGameAsset = byExt.ContainsKey(".pak") || byExt.ContainsKey(".bank")
-                || byExt.ContainsKey(".wem") || byExt.ContainsKey(".bnk")
-                || byExt.ContainsKey(".dds") || audioCount > 0 || byExt.ContainsKey(".sav");
-            if (!hasAnyGameAsset && score < 60)
-                score -= 20;
+            return fingerprint;
 
-            bool hasGameContainerPath = IsUnderUserGameContainer(directory);
-            bool hasLocalGameEvidence =
-                hasStrongEngineDll ||
-                hasSteamAppMarker ||
-                hasGameAssetFile ||
-                hasStrongGameAssetDirectory ||
-                executableIdentity.HasKnownGamePublisher ||
-                (hasGameContainerPath && (executableIdentity.HasExecutableNameMatch || executableIdentity.HasMetadataNameMatch));
-
-            if (executableIdentity.HasUtilityMetadata && !hasLocalGameEvidence)
+            GameFingerprint Weigh(ExecutableIdentity program)
             {
-                score -= 30;
+                int total = score + program.Score;
+                if (program.Score < 25)
+                    total -= servicePenalty;
+                if (!hasAnyGameAsset && total < 60)
+                    total -= 20;
+
+                bool hasEvidence = hasStrongEngineDll || hasStoreMarker || hasGameAssetFile || hasStrongGameAssetDirectory ||
+                    program.HasKnownGamePublisher || (isInUserGameFolder && program.HasNameMatch);
+                if (program.HasUtilityMetadata && !hasEvidence)
+                    total -= 30;
+
+                bool hasStrongSignals = hasStrongEngineDll || hasStoreMarker || hasGameAssetFile ||
+                    (hasStrongGameAssetDirectory && total >= 40) ||
+                    (program.HasKnownGamePublisher && total >= 35);
+                return new GameFingerprint(total, hasEvidence, hasStrongSignals);
             }
-
-            bool hasStrongGameSignals =
-                hasStrongEngineDll ||
-                hasSteamAppMarker ||
-                hasGameAssetFile ||
-                (hasStrongGameAssetDirectory && score >= 40) ||
-                (executableIdentity.HasKnownGamePublisher && score >= 35);
-
-            string debugDetails = $"score={score}, rootDlls={rootDllCount}, subDlls={subfolderDllCount}, subExes={subExeCount}, exeIdentity={executableIdentity.Score}, gameEvidence={hasLocalGameEvidence}, strong={hasStrongGameSignals}";
-            Debug.WriteLine($"  [SCORE] {new DirectoryInfo(directory).Name}: {debugDetails}");
-            return new GameFingerprint(score, hasLocalGameEvidence, hasStrongGameSignals, debugDetails);
         }
 
-        private static int ComputeExecutableIdentityScore(string directory, IReadOnlyList<string> executablePaths)
-            => ComputeExecutableIdentity(directory, executablePaths).Score;
-
-        private static ExecutableIdentityResult ComputeExecutableIdentity(string directory, IReadOnlyList<string> executablePaths)
+        private static ExecutableIdentity AskExecutable(FolderFile executable, bool isInRoot, string[] folderWords, ExecutableIdentity before)
         {
-            if (executablePaths.Count == 0)
-            {
-                return new ExecutableIdentityResult(0, false, false, false, false);
-            }
+            int nameScore = ScoreSharedWords(folderWords, WordsOf(Path.GetFileNameWithoutExtension(executable.Name)), exactBonus: 25);
+            int metadataScore = 0;
+            int score = (isInRoot ? 10 : 0) + nameScore;
+            bool hasPublisher = false;
+            bool isUtility = false;
 
-            string directoryName = new DirectoryInfo(directory).Name;
-            string normalizedDirectory = NormalizeFingerprintText(directoryName);
-            var directoryTokens = TokenizeFingerprintText(normalizedDirectory);
-
-            var likelyExecutables = executablePaths
-                .Select(path => new
-                {
-                    Path = path,
-                    IsRoot = string.Equals(Path.GetDirectoryName(path), directory, StringComparison.OrdinalIgnoreCase),
-                    Size = TryGetFileSize(path)
-                })
-                .OrderByDescending(exe => exe.IsRoot)
-                .ThenByDescending(exe => exe.Size)
-                .Take(8)
-                .ToList();
-
-            int bestScore = 0;
-            bool bestHasExecutableNameMatch = false;
-            bool bestHasMetadataNameMatch = false;
-            bool hasKnownGamePublisher = false;
-            bool hasUtilityMetadata = false;
-
-            foreach (var executable in likelyExecutables)
-            {
-                int score = executable.IsRoot ? 10 : 0;
-                string executableName = Path.GetFileNameWithoutExtension(executable.Path);
-                string normalizedExe = NormalizeFingerprintText(executableName);
-                int executableNameScore = ScoreTokenOverlap(directoryTokens, TokenizeFingerprintText(normalizedExe), exactBonus: 25);
-                score += executableNameScore;
-                bool executableNameMatches = executableNameScore > 0;
-                bool metadataNameMatches = false;
-
-                try
-                {
-                    var info = FileVersionInfo.GetVersionInfo(executable.Path);
-                    string metadata = string.Join(' ', new[]
-                    {
-                        info.ProductName,
-                        info.FileDescription,
-                        info.InternalName,
-                        info.OriginalFilename,
-                        info.CompanyName
-                    }.Where(value => !string.IsNullOrWhiteSpace(value)));
-
-                    string normalizedMetadata = NormalizeFingerprintText(metadata);
-                    if (!string.IsNullOrWhiteSpace(normalizedMetadata) && !IsUtilityExecutableName(normalizedMetadata))
-                    {
-                        score += 10;
-                        int metadataScore = ScoreTokenOverlap(directoryTokens, TokenizeFingerprintText(normalizedMetadata), exactBonus: 35);
-                        score += metadataScore;
-                        metadataNameMatches = metadataScore > 0;
-                    }
-                    else if (!string.IsNullOrWhiteSpace(normalizedMetadata))
-                    {
-                        hasUtilityMetadata = true;
-                    }
-
-                    if (LooksLikeGamePublisher(info.CompanyName))
-                    {
-                        score += 15;
-                        hasKnownGamePublisher = true;
-                    }
-                }
-                catch { }
-
-                int boundedScore = Math.Min(score, 75);
-                if (boundedScore > bestScore)
-                {
-                    bestScore = boundedScore;
-                    bestHasExecutableNameMatch = executableNameMatches;
-                    bestHasMetadataNameMatch = metadataNameMatches;
-                }
-            }
-
-            return new ExecutableIdentityResult(
-                bestScore,
-                bestHasExecutableNameMatch,
-                bestHasMetadataNameMatch,
-                hasKnownGamePublisher,
-                hasUtilityMetadata);
-        }
-
-        private static bool IsUnderUserGameContainer(string directory)
-        {
             try
             {
-                string? parentName = Directory.GetParent(directory)?.Name;
-                return parentName is not null && UserGameContainerNames.Contains(parentName);
+                var info = FileVersionInfo.GetVersionInfo(executable.FullPath);
+                string metadata = Normalize(string.Join(' ', new[]
+                {
+                    info.ProductName,
+                    info.FileDescription,
+                    info.InternalName,
+                    info.OriginalFilename,
+                    info.CompanyName
+                }.Where(value => !string.IsNullOrWhiteSpace(value))));
+
+                if (metadata.Length > 0 && !IsUtilityExecutableName(metadata))
+                {
+                    metadataScore = ScoreSharedWords(folderWords, WordsOf(metadata), exactBonus: 35);
+                    score += 10 + metadataScore;
+                }
+                else
+                {
+                    isUtility = metadata.Length > 0;
+                }
+
+                hasPublisher = LooksLikeGamePublisher(info.CompanyName);
+                if (hasPublisher)
+                    score += 15;
             }
-            catch
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                return false;
             }
+
+            score = Math.Min(score, 75);
+            bool isBest = score > before.Score;
+            return new ExecutableIdentity(
+                isBest ? score : before.Score,
+                isBest ? nameScore > 0 || metadataScore > 0 : before.HasNameMatch,
+                before.HasKnownGamePublisher || hasPublisher,
+                before.HasUtilityMetadata || isUtility);
         }
 
-        private static long TryGetFileSize(string path)
+        private static int ScoreSharedWords(string[] folderWords, string[] words, int exactBonus)
         {
-            try { return new FileInfo(path).Length; }
-            catch { return 0; }
+            int shared = folderWords.Count(words.Contains);
+            if (shared == 0)
+                return 0;
+
+            return Math.Min(shared * 8 + (shared == folderWords.Length ? exactBonus : 0), exactBonus + 30);
         }
 
-        private static int ScoreTokenOverlap(IReadOnlySet<string> directoryTokens, IReadOnlySet<string> candidateTokens, int exactBonus)
+        private static readonly HashSet<string> StopWords = new()
         {
-            if (directoryTokens.Count == 0 || candidateTokens.Count == 0)
-            {
-                return 0;
-            }
+            "the", "and", "of", "for", "game", "launcher", "app", "application",
+            "tm", "r", "x64", "x86", "win64", "win32", "exe"
+        };
 
-            int overlap = directoryTokens.Intersect(candidateTokens, StringComparer.OrdinalIgnoreCase).Count();
-            if (overlap == 0)
-            {
-                return 0;
-            }
+        private static string[] WordsOf(string text) =>
+            Normalize(text)
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Where(word => word.Length >= 2 && !StopWords.Contains(word))
+                .Distinct()
+                .ToArray();
 
-            int score = overlap * 8;
-            if (directoryTokens.All(candidateTokens.Contains))
-            {
-                score += exactBonus;
-            }
-
-            return Math.Min(score, exactBonus + 30);
-        }
-
-        private static string NormalizeFingerprintText(string? value)
+        private static string Normalize(string? value)
         {
             if (string.IsNullOrWhiteSpace(value))
-            {
                 return string.Empty;
-            }
 
-            string normalized = value
-                .Replace("™", " ", StringComparison.OrdinalIgnoreCase)
-                .Replace("®", " ", StringComparison.OrdinalIgnoreCase)
-                .Replace("©", " ", StringComparison.OrdinalIgnoreCase);
-
-            normalized = System.Text.RegularExpressions.Regex.Replace(normalized, @"(?<=[a-z])(?=[A-Z])", " ");
-            normalized = System.Text.RegularExpressions.Regex.Replace(normalized, @"\b(tm|r)\b", " ", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            normalized = System.Text.RegularExpressions.Regex.Replace(normalized, @"[^\p{L}\p{N}]+", " ");
-            return normalized.ToLowerInvariant().Trim();
+            string normalized = CamelCaseBoundary().Replace(value, " ");
+            normalized = BareTrademark().Replace(normalized, " ");
+            return NonWord().Replace(normalized, " ").ToLowerInvariant().Trim();
         }
 
-        private static IReadOnlySet<string> TokenizeFingerprintText(string value)
+        [GeneratedRegex(@"(?<=[a-z])(?=[A-Z])")]
+        private static partial Regex CamelCaseBoundary();
+
+        [GeneratedRegex(@"\b(tm|r)\b", RegexOptions.IgnoreCase)]
+        private static partial Regex BareTrademark();
+
+        [GeneratedRegex(@"[^\p{L}\p{N}]+")]
+        private static partial Regex NonWord();
+
+        private static readonly string[] GamePublishers =
         {
-            var stopWords = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            {
-                "the", "and", "of", "for", "game", "launcher", "app", "application",
-                "tm", "r", "x64", "x86", "win64", "win32", "exe"
-            };
-
-            return value
-                .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Where(token => token.Length >= 2 && !stopWords.Contains(token))
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        }
+            "electronic arts", "ea", "maxis", "ubisoft", "valve", "capcom",
+            "bethesda", "rockstar", "square enix", "sega", "bandai namco",
+            "2k", "cd projekt", "paradox", "devolver", "riot games"
+        };
 
         private static bool LooksLikeGamePublisher(string? companyName)
         {
-            if (string.IsNullOrWhiteSpace(companyName))
-            {
-                return false;
-            }
-
-            string normalized = NormalizeFingerprintText(companyName);
-            string[] publishers =
-            {
-                "electronic arts", "ea", "maxis", "ubisoft", "valve", "capcom",
-                "bethesda", "rockstar", "square enix", "sega", "bandai namco",
-                "2k", "cd projekt", "paradox", "devolver", "riot games"
-            };
-
-            return publishers.Any(publisher => normalized.Contains(publisher, StringComparison.OrdinalIgnoreCase));
+            string normalized = Normalize(companyName);
+            return GamePublishers.Any(publisher => normalized.Contains(publisher, StringComparison.Ordinal));
         }
 
-        private static bool IsUtilityExecutableName(string? executableName)
+        private static readonly string[] UtilityTerms =
         {
-            if (string.IsNullOrWhiteSpace(executableName))
-            {
-                return true;
-            }
+            "setup", "install", "installer", "uninstall", "cleanup", "touchup",
+            "crash", "report", "redist", "vcredist", "directx", "dxsetup",
+            "helper", "service", "daemon", "updater", "repair", "activation"
+        };
 
-            string normalized = NormalizeFingerprintText(executableName);
-            string[] utilityTerms =
-            {
-                "setup", "install", "installer", "uninstall", "cleanup", "touchup",
-                "crash", "report", "redist", "vcredist", "directx", "dxsetup",
-                "helper", "service", "daemon", "updater", "repair", "activation"
-            };
-
-            return utilityTerms.Any(term => normalized.Contains(term, StringComparison.OrdinalIgnoreCase));
+        private static bool IsUtilityExecutableName(string name)
+        {
+            string normalized = Normalize(name);
+            return UtilityTerms.Any(term => normalized.Contains(term, StringComparison.Ordinal));
         }
 
-        private static IEnumerable<string> SafeGetDirectories(string path)
+        private static readonly string[] DeveloperFolderNames =
         {
-            try { return Directory.GetDirectories(path); }
-            catch { return Array.Empty<string>(); }
-        }
+            "src", "lib", "test", "tests", "docs", ".git", ".vs", "node_modules", "packages"
+        };
 
-        private static bool IsDeveloperProject(string directory)
+        private static bool IsDeveloperProject(FolderListing folder) =>
+            folder.Folders.Count(inner => DeveloperFolderNames.Contains(inner.Name, StringComparer.OrdinalIgnoreCase)) >= 3;
+
+        private static readonly string[] EmulatorNames =
         {
-            try
+            "bluestacks", "nox", "ldplayer", "memu", "dolphin",
+            "rpcs3", "cemu", "yuzu", "ryujinx", "pcsx2", "epsxe",
+            "duckstation", "retroarch", "ppsspp"
+        };
+
+        private static readonly string[] EmulatorFileTerms = { "com.bluestacks", "noxplayer", "androidemulator" };
+
+        private static bool IsEmulator(FolderListing folder) =>
+            EmulatorNames.Any(emulator => folder.Name.Contains(emulator, StringComparison.OrdinalIgnoreCase)) ||
+            folder.Files.Any(file => EmulatorFileTerms.Any(term => file.Name.Contains(term, StringComparison.OrdinalIgnoreCase)));
+
+        private static bool IsDocumentationOrMediaFolder(FolderListing folder)
+        {
+            int total = 0;
+            int documentsAndMedia = 0;
+            int programs = 0;
+            foreach (FolderFile file in folder.FilesWithin(int.MaxValue).Take(750))
             {
-                var subDirs = Directory.GetDirectories(directory, "*", SearchOption.TopDirectoryOnly)
-                    .Select(d => new DirectoryInfo(d).Name.ToLowerInvariant())
-                    .ToHashSet();
-
-                var devIndicators = new[] { "src", "lib", "test", "tests", "docs", ".git", ".vs", "node_modules", "packages" };
-                return devIndicators.Count(indicator => subDirs.Contains(indicator)) >= 3;
-            }
-            catch { return false; }
-        }
-
-        private static bool IsEmulator(string directory)
-        {
-            try
-            {
-                var dirName = new DirectoryInfo(directory).Name.ToLowerInvariant();
-                var emulatorNames = new[]
+                total++;
+                switch (Path.GetExtension(file.Name).ToLowerInvariant())
                 {
-                    "bluestacks", "nox", "ldplayer", "memu", "dolphin",
-                    "rpcs3", "cemu", "yuzu", "ryujinx", "pcsx2", "epsxe",
-                    "duckstation", "retroarch", "ppsspp"
-                };
-
-                if (emulatorNames.Any(emu => dirName.Contains(emu)))
-                    return true;
-
-                var fileNames = Directory.GetFiles(directory, "*.*", SearchOption.TopDirectoryOnly)
-                    .Select(f => Path.GetFileName(f).ToLowerInvariant())
-                    .ToArray();
-
-                return fileNames.Any(f => f.Contains("com.bluestacks") ||
-                                          f.Contains("noxplayer") ||
-                                          f.Contains("androidemulator"));
-            }
-            catch { return false; }
-        }
-
-        private static bool IsDocumentationOrMediaFolder(string directory)
-        {
-            try
-            {
-                int totalFiles = 0, docFiles = 0, mediaFiles = 0, exeFiles = 0;
-
-                foreach (var file in SafeEnumerateFiles(directory, "*.*").Take(750))
-                {
-                    totalFiles++;
-                    switch (Path.GetExtension(file).ToLowerInvariant())
-                    {
-                        case ".pdf" or ".txt" or ".docx" or ".md": docFiles++; break;
-                        case ".mp3" or ".mp4" or ".avi" or ".mkv" or ".jpg" or ".png": mediaFiles++; break;
-                        case ".exe": exeFiles++; break;
-                    }
-                }
-
-                if (totalFiles == 0) return false;
-                return (double)(docFiles + mediaFiles) / totalFiles > 0.7 && exeFiles < 3;
-            }
-            catch { return false; }
-        }
-
-        private static IEnumerable<string> SafeEnumerateFiles(string rootPath, string searchPattern)
-        {
-            var stack = new Stack<string>();
-            stack.Push(rootPath);
-
-            while (stack.Count > 0)
-            {
-                string current = stack.Pop();
-
-                string[] files = Array.Empty<string>();
-                try { files = Directory.GetFiles(current, searchPattern, SearchOption.TopDirectoryOnly); }
-                catch (Exception ex) when (ex is UnauthorizedAccessException or PathTooLongException or IOException)
-                { Debug.WriteLine($"  [ACCESS] Skipping files in '{current}': {ex.Message}"); }
-
-                foreach (var file in files) yield return file;
-
-                string[] subDirs = Array.Empty<string>();
-                try { subDirs = Directory.GetDirectories(current); }
-                catch (Exception ex) when (ex is UnauthorizedAccessException or PathTooLongException or IOException)
-                { Debug.WriteLine($"  [ACCESS] Skipping subdirectories of '{current}': {ex.Message}"); continue; }
-
-                foreach (var subDir in subDirs) stack.Push(subDir);
-            }
-        }
-
-        private static IEnumerable<string> SafeEnumerateFilesWithinDepth(
-            string rootPath,
-            string searchPattern,
-            int maxDepth,
-            int maxFiles)
-        {
-            var stack = new Stack<(string Path, int Depth)>();
-            stack.Push((rootPath, 0));
-            int yielded = 0;
-
-            while (stack.Count > 0 && yielded < maxFiles)
-            {
-                var (current, depth) = stack.Pop();
-
-                string[] files = Array.Empty<string>();
-                try { files = Directory.GetFiles(current, searchPattern, SearchOption.TopDirectoryOnly); }
-                catch (Exception ex) when (ex is UnauthorizedAccessException or PathTooLongException or IOException)
-                { Debug.WriteLine($"  [ACCESS] Skipping files in '{current}': {ex.Message}"); }
-
-                foreach (var file in files)
-                {
-                    yield return file;
-                    yielded++;
-                    if (yielded >= maxFiles)
-                    {
-                        yield break;
-                    }
-                }
-
-                if (depth >= maxDepth)
-                {
-                    continue;
-                }
-
-                string[] subDirs = Array.Empty<string>();
-                try { subDirs = Directory.GetDirectories(current); }
-                catch (Exception ex) when (ex is UnauthorizedAccessException or PathTooLongException or IOException)
-                { Debug.WriteLine($"  [ACCESS] Skipping subdirectories of '{current}': {ex.Message}"); continue; }
-
-                foreach (var subDir in subDirs)
-                {
-                    stack.Push((subDir, depth + 1));
+                    case ".pdf" or ".txt" or ".docx" or ".md" or ".mp3" or ".mp4" or ".avi" or ".mkv" or ".jpg" or ".png":
+                        documentsAndMedia++;
+                        break;
+                    case ".exe":
+                        programs++;
+                        break;
                 }
             }
+
+            return total > 0 && (double)documentsAndMedia / total > 0.7 && programs < 3;
         }
     }
 }

@@ -50,12 +50,51 @@ namespace Codec.Services.Fetching
         private readonly GameAssetService _gameAssets;
         private readonly GridDbService _gridDb;
         private readonly RawgDetailsService _rawgDetails;
+        private readonly SteamStoreService? _store;
+        private readonly Func<string?>? _steamRoot;
 
-        public DisplayedAssetService(GameAssetService gameAssets, GridDbService gridDb, RawgDetailsService rawgDetails)
+        public DisplayedAssetService(
+            GameAssetService gameAssets,
+            GridDbService gridDb,
+            RawgDetailsService rawgDetails,
+            SteamStoreService? store = null,
+            Func<string?>? steamRoot = null)
         {
             _gameAssets = gameAssets;
             _gridDb = gridDb;
             _rawgDetails = rawgDetails;
+            _store = store;
+            _steamRoot = steamRoot;
+        }
+
+        /// <summary>
+        /// Gets a game that was just found its cover, from the nearest place that has one.
+        /// <see cref="EnsureDisplayedAssetsAsync"/> brings the current one later, with all other art.
+        /// </summary>
+        public async Task<bool> EnsureCoverAsync(Game game, CancellationToken cancellationToken = default)
+        {
+            if (ResolveBundledRiotAssets(game) is { } bundled)
+            {
+                game.LibraryCapsuleCache = bundled.CapsuleCachePath;
+            }
+            else if (game.SteamID is int appId)
+            {
+                game.LibraryCapsuleCache =
+                    _gameAssets.FindLocalSteamCover(appId, _steamRoot?.Invoke()) ??
+                    (_store != null && (await _store.GetAsync(appId).ConfigureAwait(false))?.CoverPath is { } path
+                        ? await _gameAssets.DownloadSteamCapsuleAsync(appId, path, cancellationToken).ConfigureAwait(false)
+                        : null) ??
+                    await _gameAssets.DownloadSteamLibraryCoverAsync(appId, cancellationToken: cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                var found = await _gridDb.ResolveGridAssetsAsync(
+                    game.EffectiveMetadataLookupName, game.GridDbId, game.LibraryCapsuleCache, cancellationToken: cancellationToken).ConfigureAwait(false);
+                game.GridDbId = found.GridDbId;
+                game.LibraryCapsuleCache = found.CoverCachePath;
+            }
+
+            return HasLocalFile(game.LibraryCapsuleCache);
         }
 
         public async Task<DisplayedAssetHydrationResult> EnsureDisplayedAssetsAsync(Game game, bool force = false, CancellationToken cancellationToken = default)

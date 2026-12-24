@@ -187,6 +187,69 @@ namespace Codec.Tests
             }
         }
 
+        [Fact]
+        public async Task GamesWithAPendingUpdate_StillCountAsInstalled_ButNotThoseOnlyBeingInstalled()
+        {
+            string tempRoot = CreateTempDirectory();
+
+            try
+            {
+                string manifestsPath = Path.Combine(tempRoot, "EpicGamesLauncher", "Data", "Manifests");
+                string pendingPath = Path.Combine(manifestsPath, "Pending");
+                string installedList = Path.Combine(tempRoot, "UnrealEngineLauncher", "LauncherInstalled.dat");
+                Directory.CreateDirectory(pendingPath);
+                Directory.CreateDirectory(Path.GetDirectoryName(installedList)!);
+                foreach (string name in new[] { "Frostpunk", "Fortnite", "Hades" })
+                {
+                    string installPath = Path.Combine(tempRoot, name);
+                    Directory.CreateDirectory(installPath);
+                    File.WriteAllText(Path.Combine(installPath, $"{name}.exe"), "stub");
+                    WriteManifest(
+                        Path.Combine(name == "Frostpunk" ? manifestsPath : pendingPath, $"{name}.item"),
+                        name, installPath, appName: $"App{name}", isApplication: true, launchExecutable: $"{name}.exe");
+                }
+                WriteManifest(
+                    Path.Combine(pendingPath, "Frostpunk.item"),
+                    "Frostpunk", Path.Combine(tempRoot, "Frostpunk"), appName: "AppFrostpunk", isApplication: true);
+                File.WriteAllText(installedList, """{"InstallationList":[{"AppName":"AppFrostpunk"},{"AppName":"AppFortnite"}]}""");
+                var scanner = new EpicGamesScanner(manifestsPath);
+
+                var candidates = await scanner.ScanAsync();
+                var installs = await EpicGamesScanner.ReadInstallsAsync(manifestsPath, TestContext.Current.CancellationToken);
+
+                Assert.Equal(["Frostpunk", "Fortnite"], candidates.Select(candidate => candidate.Name));
+                Assert.Contains(Path.Combine(tempRoot, "Fortnite"), scanner.KnownLibraryPaths);
+                Assert.Equal(["AppFortnite", "AppFrostpunk"], installs!.ByAppName.Keys.Order());
+                Assert.False(installs.HasUnreadableManifests);
+            }
+            finally
+            {
+                DeleteDirectoryIfExists(tempRoot);
+            }
+        }
+
+        [Fact]
+        public async Task PendingManifests_AreLeftOut_WhenEpicsListOfInstalledAppsCannotBeRead()
+        {
+            string tempRoot = CreateTempDirectory();
+
+            try
+            {
+                string manifestsPath = Path.Combine(tempRoot, "EpicGamesLauncher", "Data", "Manifests");
+                string installPath = Path.Combine(tempRoot, "Hades");
+                Directory.CreateDirectory(Path.Combine(manifestsPath, "Pending"));
+                Directory.CreateDirectory(installPath);
+                File.WriteAllText(Path.Combine(installPath, "Hades.exe"), "stub");
+                WriteManifest(Path.Combine(manifestsPath, "Pending", "Hades.item"), "Hades", installPath, "AppHades", isApplication: true);
+
+                Assert.Empty(await new EpicGamesScanner(manifestsPath).ScanAsync());
+            }
+            finally
+            {
+                DeleteDirectoryIfExists(tempRoot);
+            }
+        }
+
         private static void WriteManifest(
             string path,
             string displayName,

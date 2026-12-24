@@ -277,12 +277,12 @@ namespace Codec.Services.Importing
 
             string folder = Path.GetDirectoryName(normalizedPath) ?? string.Empty;
             string nameHint = Path.GetFileNameWithoutExtension(normalizedPath);
-            var manualBatch = new ScanLogBatch(nameHint, "Added manually");
+            var manualBatch = new ScanLogBatch(nameHint, PlatformSourceNames.Manual);
             var request = new GameImportRequest(
                 normalizedPath,
                 folder,
                 nameHint,
-                "Added manually",
+                PlatformSourceNames.Manual,
                 IsManual: true,
                 LogBatch: manualBatch);
             try
@@ -473,8 +473,10 @@ namespace Codec.Services.Importing
 
                         switch (result.Status)
                         {
-                            case GameImportResultStatus.Added when result.Game != null && result.Game.IsFullyImported && result.Game.DisplayedAssetsReady:
-                                bool committed = await CommitOrSkipAsync(result.Game, linkedCts.Token).ConfigureAwait(false);
+                            // A launcher's game counts even without its full artwork.
+                            case GameImportResultStatus.Added when result.Game is { } game &&
+                                (result.DetailsFollow || (game.IsFullyImported && (game.DisplayedAssetsReady || !request.IsManual))):
+                                bool committed = await CommitOrSkipAsync(game, linkedCts.Token).ConfigureAwait(false);
 
                                 if (request.IsManual && committed)
                                 {
@@ -494,10 +496,6 @@ namespace Codec.Services.Importing
                                         IsManual: true,
                                         ResultStatus: GameImportResultStatus.Duplicate));
                                 }
-                                break;
-                            case GameImportResultStatus.Added when result.Game != null && result.Game.IsFullyImported && !request.IsManual:
-                                // Platform scanner game: commit even without full artwork
-                                await CommitOrSkipAsync(result.Game, linkedCts.Token).ConfigureAwait(false);
                                 break;
                             case GameImportResultStatus.Added:
                                 lock (_stateGate)
@@ -602,7 +600,7 @@ namespace Codec.Services.Importing
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var latestLibrary = await _librarySnapshotProvider().ConfigureAwait(false);
-                if (IsDuplicateFinalIdentity(game, latestLibrary))
+                if (IsAnyTheSameGame(game, latestLibrary))
                 {
                     lock (_stateGate) { _skippedCount++; }
                     return false;
@@ -618,7 +616,7 @@ namespace Codec.Services.Importing
             }
         }
 
-        private static bool IsDuplicateFinalIdentity(Game candidate, IEnumerable<Game> library)
+        internal static bool IsAnyTheSameGame(Game candidate, IEnumerable<Game> library)
         {
             bool allowSharedMetadataIdentity = candidate.IsSteamLaunchTarget && candidate.UsesAlternateMetadataLookupName;
             return library.Any(existing =>

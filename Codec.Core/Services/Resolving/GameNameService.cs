@@ -1,3 +1,4 @@
+using Codec.Services.Fetching;
 using Codec.Services.Scanning;
 using System.Buffers;
 using System;
@@ -18,13 +19,14 @@ using System.Threading.Tasks;
 
 namespace Codec.Services.Resolving
 {
-    public class GameNameService
+    public partial class GameNameService
     {
         private const string SteamSearchUrl = "https://steamcommunity.com/actions/SearchApps/";
         private const string SteamDetailsUrl = "https://store.steampowered.com/api/appdetails?appids=";
 
         private readonly GameDetailsService _gameDetails;
         private readonly HttpClient _httpClient;
+        private readonly SteamStoreService? _store;
         private readonly ScannerConfig Config = new();
         private readonly SemaphoreSlim SteamApiSemaphore;
         private readonly ConcurrentDictionary<string, CachedSearchEntry> SearchCache = new(StringComparer.OrdinalIgnoreCase);
@@ -72,9 +74,10 @@ namespace Codec.Services.Resolving
         private readonly object RateLimitGate = new();
         private DateTime _lastSteamRequestUtc = DateTime.MinValue;
 
-        public GameNameService(GameDetailsService gameDetails, int maxConcurrentApiRequests = 3, HttpMessageHandler? httpHandler = null)
+        public GameNameService(GameDetailsService gameDetails, int maxConcurrentApiRequests = 3, HttpMessageHandler? httpHandler = null, SteamStoreService? store = null)
         {
             _gameDetails = gameDetails;
+            _store = store;
             _httpClient = httpHandler is null ? new HttpClient() : new HttpClient(httpHandler);
             int concurrency = Math.Max(1, maxConcurrentApiRequests);
             SteamApiSemaphore = new SemaphoreSlim(concurrency, concurrency);
@@ -330,9 +333,8 @@ namespace Codec.Services.Resolving
             "jordan russell", "inno setup"
         };
 
-        private static readonly Regex CopyrightPattern = new(
-            @"(copyright|\(c\)|\u00a9).{0,160}?\b(19[7-9]\d|20\d{2})\b.{0,120}",
-            RegexOptions.IgnoreCase);
+        [GeneratedRegex(@"(copyright|\(c\)|\u00a9).{0,160}?\b(19[7-9]\d|20\d{2})\b.{0,120}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex CopyrightPattern();
 
         /// <summary>
         /// Finds the first copyright notice in a file without loading the file. Every piece repeats
@@ -354,7 +356,7 @@ namespace Codec.Services.Resolving
                     int filled = kept + file.ReadAtLeast(window[kept..], window.Length - kept, throwOnEndOfStream: false);
                     bool last = filled < window.Length;
                     int length = encoding.GetChars(window[..(filled - filled % bytesPerChar)], text);
-                    foreach (ValueMatch match in CopyrightPattern.EnumerateMatches(text.AsSpan(0, length)))
+                    foreach (ValueMatch match in CopyrightPattern().EnumerateMatches(text.AsSpan(0, length)))
                     {
                         if (last || match.Index < piece - overlap)
                         {
@@ -790,6 +792,16 @@ namespace Codec.Services.Resolving
 
         private async Task<SteamAppSummary> GetSteamAppSummaryAsync(int steamId, CancellationToken cancellationToken = default)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_store != null)
+            {
+                var (item, failed) = await _store.LookupAsync(steamId).WaitAsync(cancellationToken).ConfigureAwait(false);
+                if (!failed)
+                {
+                    return item is null ? SteamAppSummary.NotFound : new SteamAppSummary(item.Name, item.ReleaseYear);
+                }
+            }
+
             try
             {
                 string url = $"{SteamDetailsUrl}{steamId}";

@@ -156,6 +156,74 @@ namespace Codec.Services.Fetching
             }
         }
 
+        /// <summary>
+        /// A cover that already lies on this disk: one Codec stored, or else the one the Steam
+        /// client keeps for its own library, which is copied.
+        /// </summary>
+        public string? FindLocalSteamCover(int steamId, string? steamRoot)
+        {
+            try
+            {
+                string dir = GetCapsulesDir();
+                string? stored = Directory.EnumerateFiles(dir, $"steam_{steamId}_*")
+                    .FirstOrDefault(file => !file.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase));
+                if (stored != null || string.IsNullOrWhiteSpace(steamRoot))
+                {
+                    return stored;
+                }
+
+                string clientDir = Path.Combine(steamRoot, "appcache", "librarycache", steamId.ToString());
+                if (!Directory.Exists(clientDir))
+                {
+                    return null;
+                }
+
+                string flat = Path.Combine(clientDir, "library_600x900.jpg");
+                string? source = File.Exists(flat)
+                    ? flat
+                    : Directory.EnumerateFiles(clientDir, "library_capsule.jpg", SearchOption.AllDirectories).FirstOrDefault();
+                if (source == null)
+                {
+                    return null;
+                }
+
+                string copy = Path.Combine(dir, $"steam_{steamId}_library_600x900.jpg");
+                File.Copy(source, copy, overwrite: true);
+                return copy;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Debug.WriteLine($"No local Steam cover for {steamId}: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>The cover at the path the store and PICS both name for an app.</summary>
+        public async Task<string?> DownloadSteamCapsuleAsync(int steamId, string path, CancellationToken cancellationToken = default)
+        {
+            string file = Path.Combine(GetCapsulesDir(), CapsuleFileName(steamId, path));
+            try
+            {
+                using var response = await GetAsync($"{SteamKitService.AssetCdnBase}/{steamId}/{path}", HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                {
+                    return null;
+                }
+
+                await using var remote = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+                await WriteStreamAtomicallyAsync(remote, file, cancellationToken).ConfigureAwait(false);
+                return file;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                Debug.WriteLine($"Capsule download failed for {steamId}: {ex.Message}");
+                return null;
+            }
+        }
+
+        private static string CapsuleFileName(int steamId, string path) =>
+            $"steam_{steamId}_library_capsule_{(path.Length > 12 ? path[..12] : path)}.jpg";
+
         private async Task<string?> DownloadSteamLibraryCoverCoreAsync(int steamId, bool force, CancellationToken cancellationToken)
         {
             {
@@ -169,9 +237,7 @@ namespace Codec.Services.Fetching
                     var assets = await _steamKit.GetLibraryAssetsAsync((uint)steamId).ConfigureAwait(false);
                     if (!string.IsNullOrEmpty(assets?.CapsuleUrl) && !string.IsNullOrEmpty(assets.CapsuleHash))
                     {
-                        string hashShort = assets.CapsuleHash.Length > 12 ? assets.CapsuleHash[..12] : assets.CapsuleHash;
-                        string fileName = $"steam_{steamId}_library_capsule_{hashShort}.jpg";
-                        string filePath = Path.Combine(dir, fileName);
+                        string filePath = Path.Combine(dir, CapsuleFileName(steamId, assets.CapsuleHash));
 
                         if (File.Exists(filePath) && !force)
                         {

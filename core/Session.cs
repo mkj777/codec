@@ -35,8 +35,6 @@ internal sealed partial class Session
     private readonly PriorityPause _artworkPause = new();
     private byte[] _sentSettings;
     private int _running;
-    private bool _scanIsBackground;
-    private volatile bool _importActive;
 
     private Session(ServiceHost services, Wire wire, List<Game> games, AppSettings settings)
     {
@@ -46,13 +44,13 @@ internal sealed partial class Session
         _settings = settings;
         _sent = games.ToDictionary(game => game.Id, Serialize);
         _sentSettings = Serialize(settings);
+        _completing = new SemaphoreSlim(services.ScanConcurrency.ValidationWorkers);
         _imports = new LibraryImportCoordinator(
-            services.GameImportPipeline,
+            new FirstStage(services.GameImportPipeline),
             new GameScanner(services.GameName, services.Igdb, services.ScanResources),
             () => Task.FromResult<IReadOnlyCollection<Game>>(Read(() => _games.Where(game => !IsPendingSteamRecord(game)).ToList())),
             CommitAsync,
-            CompleteMetadataAsync,
-            services.ScanConcurrency);
+            concurrency: services.ScanConcurrency);
         _imports.StatusChanged += (_, snapshot) => ReportImport(snapshot);
         _imports.NotificationRaised += (_, notice) =>
         {
@@ -129,6 +127,9 @@ internal sealed partial class Session
                 bool scan = root.TryGetProperty("scan", out JsonElement allowed) && allowed.GetBoolean();
                 Start("maintenance", () => _services.ScanResources.RunAsBackgroundAsync(() => MaintainAsync(scan)));
                 break;
+            case "prepare":
+                Start("preparation", PrepareAsync);
+                break;
             case "scan":
                 Start("scan", () => ScanAsync(background: false));
                 break;
@@ -168,10 +169,10 @@ internal sealed partial class Session
         }
     }
 
-    private void Start(string name, Func<Task> work)
+    private Task Start(string name, Func<Task> work)
     {
         Interlocked.Increment(ref _running);
-        _ = Task.Run(async () =>
+        return Task.Run(async () =>
         {
             await StepAsync(name, work);
             Interlocked.Decrement(ref _running);
@@ -274,123 +275,12 @@ internal sealed partial class Session
         await StepAsync("install states", RefreshInstallStatesAsync);
         if (scan)
             await StepAsync("startup scan", () => ScanAsync(background: true));
+        await StepAsync("details", CompleteUnfinishedAsync);
         if (IsSteamConnected)
             await StepAsync("Steam sync", () => SyncSteamAsync(useCode: false, background: true));
         await StepAsync("prices and reviews", RefreshStoreFactsAsync);
         await StepAsync("artwork", RefreshStaleArtworkAsync);
         await StepAsync("update", () => UpdateAsync(asked: false));
-    }
-
-    private async Task ScanAsync(bool background)
-    {
-        using IDisposable pause = _artworkPause.Hold();
-        _scanIsBackground = background;
-        await _imports.StartScanAsync();
-        await _imports.WaitForIdleAsync();
-        await RefreshInstallStatesAsync();
-    }
-
-    private void ReportImport(GameImportStatusSnapshot snapshot)
-    {
-        _importActive = snapshot.IsActive;
-        if (!snapshot.IsActive)
-        {
-            if (!string.IsNullOrEmpty(_imports.DetectedSteamClientPath))
-                _settings.SteamClientPath = _imports.DetectedSteamClientPath;
-            if (!string.IsNullOrEmpty(_imports.DetectedEpicLauncherPath))
-                _settings.EpicLauncherPath = _imports.DetectedEpicLauncherPath;
-            ReportSettings();
-        }
-        _wire.Send("import", writer =>
-        {
-            writer.WriteBoolean("active", snapshot.IsActive);
-            writer.WriteBoolean("scanning", snapshot.IsScanning);
-            writer.WriteBoolean("background", _scanIsBackground);
-            writer.WriteString("message", snapshot.Message);
-            writer.WriteNumber("queued", snapshot.QueuedCount);
-            writer.WriteNumber("processing", snapshot.ProcessingCount);
-            writer.WriteNumber("added", snapshot.AddedCount);
-            writer.WriteNumber("skipped", snapshot.SkippedCount);
-            writer.WriteNumber("failed", snapshot.FailedCount);
-            writer.WriteString("outcome", snapshot.Outcome.ToString());
-            writer.WriteStartArray("issues");
-            foreach (ImportIssue issue in snapshot.Issues)
-            {
-                writer.WriteStartObject();
-                writer.WriteString("name", issue.Name);
-                writer.WriteString("reason", issue.ReasonText);
-                writer.WriteEndObject();
-            }
-            writer.WriteEndArray();
-        });
-        if (!snapshot.IsActive)
-            _scanIsBackground = false;
-    }
-
-    private void ReportAdd(string status) => _wire.Send("add", writer => writer.WriteString("status", status));
-
-    private async Task AddAsync(string path)
-    {
-        ImportEnqueueResult result = await _imports.EnqueueManualExecutableAsync(path);
-        if (!result.IsAccepted)
-            ReportAdd(result.Status.ToString());
-        await _imports.WaitForIdleAsync();
-    }
-
-    /// <summary>A record the Steam sync left for a game that nobody imported yet; it must not count as a duplicate.</summary>
-    private static bool IsPendingSteamRecord(Game game) => game.IsSteamOwned && !game.IsFullyImported && !game.IsHidden;
-
-    private Game? FindSameGame(Game scanned)
-    {
-        foreach (Game existing in _games)
-        {
-            if ((scanned.SteamID is int appId && existing.SteamID == appId) || existing.IsMovedInstallOf(scanned))
-                return existing;
-            if (IsPendingSteamRecord(existing) &&
-                !string.IsNullOrWhiteSpace(scanned.Executable) &&
-                string.Equals(existing.Executable, scanned.Executable, StringComparison.OrdinalIgnoreCase))
-            {
-                return existing;
-            }
-        }
-        return null;
-    }
-
-    private Task CommitAsync(Game game)
-    {
-        Change(() =>
-        {
-            if (RiotGameDuplicateHelper.IsDuplicateGame(game.ImportedFrom, game.FolderLocation, game.LaunchScript, _games))
-                return DropRiotDuplicates();
-
-            if (FindSameGame(game) is { } existing)
-            {
-                bool wasSteamOwned = existing.IsSteamOwned;
-                bool moved = existing.IsMovedInstallOf(game);
-                existing.MergeFetchedMetadataFrom(game);
-                if (moved)
-                    existing.MoveInstallTo(game);
-                existing.IsSteamOwned |= wasSteamOwned;
-                return [existing, .. DropRiotDuplicates()];
-            }
-            _games.Add(game);
-            return [game, .. DropRiotDuplicates()];
-        });
-        return Task.CompletedTask;
-    }
-
-    private IEnumerable<Game> DropRiotDuplicates()
-    {
-        List<Game> kept = RiotGameDuplicateHelper.DeduplicateByIdentity(_games);
-        if (kept.Count == _games.Count)
-            return [];
-        foreach (Game gone in _games.Except(kept).ToList())
-        {
-            _games.Remove(gone);
-            _sent.Remove(gone.Id);
-            _wire.Send("gone", writer => writer.WriteString("id", gone.Id));
-        }
-        return kept.Where(game => game.IsRiotLaunchTarget);
     }
 
     private async Task RefreshInstallStatesAsync()

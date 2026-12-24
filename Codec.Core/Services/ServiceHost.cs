@@ -54,19 +54,19 @@ namespace Codec.Services
             AppReset = new AppResetService();
 
             GameDetails = new GameDetailsService(Cache);
-            GameName = new GameNameService(GameDetails, maxConcurrentApiRequests: 32);
+            SteamStore = new SteamStoreService(ScanResources);
+            GameName = new GameNameService(GameDetails, maxConcurrentApiRequests: 32, store: SteamStore);
 
             SteamKit = new SteamKitService(ScanResources);
             SteamAuth = new SteamAuthService(ScanResources, ScanConcurrency);
             SteamLibrary = new SteamLibraryService(SteamAuth, ScanConcurrency);
-            SteamStore = new SteamStoreService(ScanResources);
             SteamDetails = new SteamDetailsService(Cache, SteamKit, ScanResources, SteamStore);
             RawgDetails = new RawgDetailsService(Cache);
-            Igdb = new IgdbService(new System.Net.Http.HttpClient(), ScanResources);
+            Igdb = new IgdbService(new System.Net.Http.HttpClient(), ScanResources, SteamStore.PickGameAsync);
             Hltb = new HltbService(Cache);
             GameAssets = new GameAssetService(SteamKit, ScanResources);
             GridDb = new GridDbService(GameAssets, ScanResources);
-            DisplayedAssets = new DisplayedAssetService(GameAssets, GridDb, RawgDetails);
+            DisplayedAssets = new DisplayedAssetService(GameAssets, GridDb, RawgDetails, SteamStore, SteamScanner.FindSteamRoot);
             GameIcons = new GameIconService(GameAssets, SteamKit, Igdb, GridDb, SteamScanner.FindSteamRoot);
             GameImportPipeline = new GameImportPipeline(GameName, GameDetails, SteamDetails, RawgDetails, Igdb, Hltb, DisplayedAssets, ScanResources, GameIcons);
             Updates = new UpdateService();

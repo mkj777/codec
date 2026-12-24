@@ -59,7 +59,7 @@ internal sealed partial class Session
                 () =>
                 {
                     library = Copies();
-                    scanActive = _importActive;
+                    scanActive = IsImporting;
                     return Task.FromResult<IReadOnlyList<Game>>(library);
                 },
                 _settings.SteamAccountName,

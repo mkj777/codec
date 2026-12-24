@@ -59,6 +59,21 @@ namespace Codec.Services.Importing
 
         public async Task<GameImportResult> ImportAsync(GameImportRequest request, IReadOnlyCollection<Game> librarySnapshot, CancellationToken cancellationToken = default)
         {
+            GameImportResult found = await IdentifyAsync(request, librarySnapshot, withCover: false, cancellationToken).ConfigureAwait(false);
+            return found.Game is { } game
+                ? await CompleteAsync(game, cancellationToken).ConfigureAwait(false)
+                : found;
+        }
+
+        /// <summary>
+        /// Finds out which game it is and gets its cover, which is all it takes to stand on the
+        /// shelf. <see cref="CompleteAsync"/> brings the rest.
+        /// </summary>
+        public Task<GameImportResult> IdentifyAsync(GameImportRequest request, IReadOnlyCollection<Game> librarySnapshot, CancellationToken cancellationToken = default) =>
+            IdentifyAsync(request, librarySnapshot, withCover: true, cancellationToken);
+
+        private async Task<GameImportResult> IdentifyAsync(GameImportRequest request, IReadOnlyCollection<Game> librarySnapshot, bool withCover, CancellationToken cancellationToken)
+        {
             string normalizedImportSource = PlatformSourceNames.NormalizeImportSource(request.ImportSource);
             var batch = request.LogBatch ?? new ScanLogBatch(request.NameHint, normalizedImportSource);
 
@@ -216,8 +231,10 @@ namespace Codec.Services.Importing
                 }
 
                 // Non-Steam path: IGDB is the primary authority. If EXE copyright years exist,
-                // they are compared only against IGDB release years.
-                if (!steamId.HasValue && !igdbId.HasValue && !rawgId.HasValue && !string.IsNullOrWhiteSpace(detectedName))
+                // they are compared only against IGDB release years. Riot vouches for its games and
+                // their covers need no id, so those only wait for IGDB when they are to be completed.
+                bool canAskIgdbLater = withCover && isRiotSource;
+                if (!steamId.HasValue && !igdbId.HasValue && !rawgId.HasValue && !string.IsNullOrWhiteSpace(detectedName) && !canAskIgdbLater)
                 {
                     try
                     {
@@ -372,9 +389,56 @@ namespace Codec.Services.Importing
                         : null
                 };
 
-                Task<long>? folderSizeTask = Directory.Exists(folderLocation)
-                    ? CalculateFolderSizeAsync(folderLocation, cancellationToken)
+                if (withCover &&
+                    !await _displayedAssets.EnsureCoverAsync(game, cancellationToken).ConfigureAwait(false) &&
+                    !IsFromLauncher(game))
+                {
+                    batch.Flush("✗ FAILED", "no cover");
+                    return MissingArtwork(game);
+                }
+
+                batch.Flush("✓ ADDED", $"steam={game.SteamID} epic={game.EpicAppId} igdb={game.IgdbId} rawg={game.RawgID} lnk={game.LaunchScript}");
+                return GameImportResult.Added(game, $"{game.Name} was added to your library.") with { DetailsFollow = true };
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                batch.Flush("– CANCELLED", "import cancelled");
+                throw;
+            }
+            catch (Exception ex)
+            {
+                batch.Log($"PIPELINE EXCEPTION {ex.GetType().Name}: {ex.Message}");
+                batch.Log(ex.StackTrace ?? string.Empty);
+                batch.Flush("✗ FAILED", $"exception: {ex.GetType().Name}: {ex.Message}");
+                return GameImportResult.Failed("Codec could not finish importing this game.", ClassifyFailure(ex));
+            }
+        }
+
+        /// <summary>
+        /// Loads everything there is to know about a game that was identified, and all of its art.
+        /// What it found is on the game even when the result says that something is still missing.
+        /// </summary>
+        public async Task<GameImportResult> CompleteAsync(Game game, CancellationToken cancellationToken = default)
+        {
+            var batch = new ScanLogBatch(game.Name, game.ImportedFrom);
+            try
+            {
+                Task<long>? folderSizeTask = Directory.Exists(game.FolderLocation)
+                    ? CalculateFolderSizeAsync(game.FolderLocation, cancellationToken)
                     : null;
+
+                if (game is { SteamID: null, IgdbId: null, RawgID: null } &&
+                    string.Equals(game.ImportedFrom, PlatformSourceNames.RiotGames, StringComparison.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        game.IgdbId = (await _igdb.FindIgdbMatchByNameAsync(game.EffectiveMetadataLookupName).ConfigureAwait(false)).Id;
+                    }
+                    catch (Exception ex)
+                    {
+                        batch.Log($"COMPLETE IGDB lookup failed: {ex.Message}");
+                    }
+                }
 
                 await _ladder.PopulateAsync(game, cancellationToken).ConfigureAwait(false);
 
@@ -390,7 +454,7 @@ namespace Codec.Services.Importing
                     }
                     catch (Exception ex)
                     {
-                        batch.Log($"PIPELINE folder size lookup failed: {ex.Message}");
+                        batch.Log($"COMPLETE folder size lookup failed: {ex.Message}");
                     }
                 }
 
@@ -401,34 +465,38 @@ namespace Codec.Services.Importing
                 ApplyDisplayedAssetHydration(game, displayedAssets);
                 FinalizeFallbackLinks(game);
 
-                bool isFromPlatformScanner = !string.Equals(normalizedImportSource, PlatformSourceNames.HeuristicScan, StringComparison.OrdinalIgnoreCase)
-                    && !request.IsManual;
-
-                if (!displayedAssets.AreRequiredAssetsReady && !isFromPlatformScanner)
+                if (!displayedAssets.AreRequiredAssetsReady && !IsFromLauncher(game))
                 {
-                    batch.Flush("✗ FAILED", $"assets not ready (cover={displayedAssets.IsCoverCached} hero={displayedAssets.IsHeroCached}/{displayedAssets.HasHeroSource} logo={displayedAssets.IsLogoCached}/{displayedAssets.HasLogoSource})");
-                    return GameImportResult.Failed($"Codec could not finish downloading the required artwork for {game.Name}.", ImportIssueReason.ArtworkMissing);
+                    batch.Flush("✗ INCOMPLETE", $"assets not ready (cover={displayedAssets.IsCoverCached} hero={displayedAssets.IsHeroCached}/{displayedAssets.HasHeroSource} logo={displayedAssets.IsLogoCached}/{displayedAssets.HasLogoSource})");
+                    return MissingArtwork(game);
                 }
 
                 await ResolveIconAsync(game, batch, cancellationToken).ConfigureAwait(false);
 
                 game.IsFullyImported = true;
-                batch.Flush("✓ ADDED", $"steam={game.SteamID} epic={game.EpicAppId} igdb={game.IgdbId} rawg={game.RawgID} lnk={game.LaunchScript}");
+                batch.Flush("✓ COMPLETE", $"steam={game.SteamID} epic={game.EpicAppId} igdb={game.IgdbId} rawg={game.RawgID}");
                 return GameImportResult.Added(game, $"{game.Name} was added to your library.");
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                batch.Flush("– CANCELLED", "import cancelled");
+                batch.Flush("– CANCELLED", "details cancelled");
                 throw;
             }
             catch (Exception ex)
             {
-                batch.Log($"PIPELINE EXCEPTION {ex.GetType().Name}: {ex.Message}");
                 batch.Log(ex.StackTrace ?? string.Empty);
-                batch.Flush("✗ FAILED", $"exception: {ex.GetType().Name}: {ex.Message}");
+                batch.Flush("✗ INCOMPLETE", $"exception: {ex.GetType().Name}: {ex.Message}");
                 return GameImportResult.Failed("Codec could not finish importing this game.", ClassifyFailure(ex));
             }
         }
+
+        private static GameImportResult MissingArtwork(Game game) =>
+            GameImportResult.Failed($"Codec could not finish downloading the required artwork for {game.Name}.", ImportIssueReason.ArtworkMissing);
+
+        /// <summary>A launcher vouches for its games, so one of those counts even without its art.</summary>
+        private static bool IsFromLauncher(Game game) =>
+            !string.Equals(game.ImportedFrom, PlatformSourceNames.HeuristicScan, StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(game.ImportedFrom, PlatformSourceNames.Manual, StringComparison.OrdinalIgnoreCase);
 
         /// <summary>The player-facing reason for an import that threw; the log keeps the exception.</summary>
         internal static ImportIssueReason ClassifyFailure(Exception ex) => ex switch

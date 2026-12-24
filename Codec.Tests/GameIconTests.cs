@@ -250,7 +250,7 @@ namespace Codec.Tests
         public async Task IgdbWithoutIcon_MovesOnToSteamGridDb_AndPrefersTheOfficialOne()
         {
             var service = CreateService(new FakeSteam(), request =>
-                request.Contains("/api/igdb/") ? Json("[{\"name\":\"q0\",\"result\":[]}]")
+                request.Contains("/api/igdb/") ? Json("[]")
                 : request.Contains("/api/griddb/icons") ? Json(GridIcons)
                 : Image());
             var game = new Game { Name = "Some Game", IgdbId = 5, GridDbId = 77 };
@@ -679,7 +679,7 @@ namespace Codec.Tests
             return root;
         }
 
-        private static string IgdbIconAnswer(string imageId) => $"[{{\"name\":\"q0\",\"result\":[{{\"id\":1,\"image_id\":\"{imageId}\"}}]}}]";
+        private static string IgdbIconAnswer(string imageId) => $"[{{\"id\":1,\"image_id\":\"{imageId}\"}}]";
 
         private static Game SteamGame(string? iconPath = null) => new()
         {
