@@ -174,7 +174,14 @@ function Page({ game }: { game: Detail }) {
           <div class="flex gap-10 whitespace-nowrap">
             <Fact label="Main Story">{playtime(game.TimeToCompleteMainStory)}</Fact>
             <Fact label="Completionist">{playtime(game.TimeToCompleteCompletionist)}</Fact>
-            <Fact label="Controller">{controller(game)}</Fact>
+            <Fact label="Controller">
+              {controller(game) && (
+                <span class="flex items-baseline gap-2">
+                  {controller(game)}
+                  {!!game.IsControllerRecommended && <small class="text-[12px] font-semibold text-muted">Recommended</small>}
+                </span>
+              )}
+            </Fact>
           </div>
           <Fact label="Description" class="max-w-[440px]">{text(game.Description)}</Fact>
         </div>

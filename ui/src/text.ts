@@ -25,12 +25,10 @@ export function playtime(seconds: unknown) {
 
 export const count = (value: number) => String(value).replace(/\B(?=(\d{3})+$)/g, ",");
 
-export function controller(game: GameRecord) {
-  const level = game.ControllerSupport;
-  if (level === "Full" || level === 1) return "Full support";
-  if (level === "Partial" || level === 2) return "Partial support";
-  return level === "NotListed" || level === 3 ? "No support listed" : "";
-}
+/** In the order of ControllerSupportLevel in Codec.Core. */
+const support = ["", "No support listed", "Partial support", "Full support"];
+
+export const controller = (game: GameRecord) => support[Number(game.ControllerSupport ?? 0)] ?? "";
 
 const systems: [RegExp, string, string][] = [
   [/windows|^pc$/i, "windows_logo.png", "Windows"],

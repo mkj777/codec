@@ -8,6 +8,7 @@ ui() {
   cd ui
   pnpm install --frozen-lockfile --silent
   pnpm exec tsc --noEmit
+  node --test tests/*.test.js
   pnpm exec vite build --logLevel warn
   cd ..
 }
