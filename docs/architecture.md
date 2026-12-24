@@ -87,6 +87,6 @@ A surface that fades out (Details, Game Settings, an overlay, Options, a notice)
 
 ## Verification
 
-`scripts/check.sh` builds and tests everything. CI (`ci.yml`) runs it for every pull request and for `master`, the interface and the app beside the core. Tests never touch real app data: every C# path resolves through `AppDataPaths.Root`, which `Codec.Tests` redirects to a temp folder and which throws in a test host without a redirect.
+`scripts/check.sh` builds and tests everything. CI (`ci.yml`) runs it for every pull request and for `master`, the interface and the app beside the core. Tests never touch real app data: every C# path resolves through `AppDataPaths.Root`, which `Codec.Tests` redirects to a temp folder and which throws in a test host without a redirect. Every story in `prd.md` needs a test: a C# test names it as `Trait("Story", "US-050")`, a Rust test in its own name, `us_084_…`.
 
 `scripts/drive.ps1` uses the running app like a player and saves pictures of the window; `.claude/skills/verify` explains it. It posts messages to the window, so it needs no focus and works while the PC is locked. With `CODEC_SYNTHETIC_INPUT` set, Play reports what it would start instead of starting it, and with `CODEC_QUIET` no background work starts by itself.

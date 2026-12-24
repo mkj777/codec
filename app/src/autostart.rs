@@ -62,14 +62,24 @@ impl Autostart {
 
 #[cfg(test)]
 mod tests {
+    use windows::Win32::System::Registry::REG_BINARY;
+
     use super::*;
 
     #[test]
-    fn an_entry_can_be_switched_on_and_off_again() {
+    fn us_084_the_entry_follows_the_player_and_the_task_manager() {
         let autostart = Autostart::new(Some(Path::new("C:\\Codec test")), std::process::id());
         assert!(!autostart.is_on());
         autostart.set(true);
         assert!(autostart.is_on());
+
+        let off = [3u8, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8];
+        let verdict = Some(off.as_ptr() as *const c_void);
+        let written = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, VERDICTS, &autostart.name, REG_BINARY.0, verdict, 12) };
+        assert!(written.is_ok() && !autostart.is_on());
+        autostart.set(true);
+        assert!(autostart.is_on());
+
         autostart.set(false);
         assert!(!autostart.is_on());
     }
