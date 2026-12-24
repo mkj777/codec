@@ -76,6 +76,7 @@ function PlayButton({ game }: { game: Detail }) {
 const text = (value: unknown) => (Array.isArray(value) ? value.join(", ") : value ? String(value) : "");
 
 function Page({ game }: { game: Detail }) {
+  const loading = useApp((s) => s.loading.includes(game.Id));
   const [tones, setTones] = useState<PictureTones>({});
   const hero = text(game.LibHeroCache);
   const logo = text(game.LibLogoCache);
@@ -103,7 +104,7 @@ function Page({ game }: { game: Detail }) {
             background: "radial-gradient(circle at 100% 100%, var(--canvas), transparent 70%)",
           }}
         />
-        {!logo && <div class="pointer-events-none absolute inset-y-0 left-0 w-3/5 bg-linear-to-r from-play to-transparent" />}
+        {!logo && !loading && <div class="pointer-events-none absolute inset-y-0 left-0 w-3/5 bg-linear-to-r from-play to-transparent" />}
         <div class="hero-title absolute flex items-center">
           {logo ? (
             <img src={logo} data-trim class="h-full w-full object-contain object-left" />
@@ -120,9 +121,15 @@ function Page({ game }: { game: Detail }) {
           class="absolute right-4 bottom-[15px] size-9"
           onClick={() => set((s) => ({ overlay: s.overlay === "settings" ? null : "settings" }))}
         />
+        {loading && (
+          <div class="absolute inset-x-0 bottom-0">
+            <Hairline share={null} />
+          </div>
+        )}
       </section>
       <section class="facts h-2/5 pt-[13px] pr-[15px] pb-5 pl-[21px]">
         <div class="facts-side">
+          {loading && !game.Publisher && <span class="text-[13px] leading-[18px] text-muted">Loading details</span>}
           <Fact label="Publisher">{text(game.Publisher)}</Fact>
           <Fact label="Developer">{text(game.Developer)}</Fact>
           <Fact label="Genre" class="from-800">{text(game.Genres)}</Fact>

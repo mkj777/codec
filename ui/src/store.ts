@@ -16,7 +16,6 @@ export type Game = {
   owned: boolean;
   favourite: boolean;
   hidden: boolean;
-  imported: boolean;
   cover: string | null;
   icon: string | null;
   played: string | null;
@@ -74,12 +73,14 @@ type State = {
   question: Question | null;
   steam: { token: boolean; busy: boolean; waiting: boolean; share: number | null; code: string[] | null };
   importing: { active: boolean; scanning: boolean; added: number; left: number; outcome: string };
+  /** Games on the shelf whose details and art are still on their way. */
+  loading: string[];
   welcome: "hello" | "scanning" | "done" | null;
   resetting: boolean;
 };
 
 const fresh: Omit<Game, "id" | "name" | "key" | "words"> = {
-  source: "", installed: false, owned: false, favourite: false, hidden: false, imported: false,
+  source: "", installed: false, owned: false, favourite: false, hidden: false,
   cover: null, icon: null, played: null, added: "", size: 0, program: "",
 };
 
@@ -103,6 +104,7 @@ export const useApp = create<State>()(() => ({
   question: null,
   steam: { token: false, busy: false, waiting: false, share: null, code: null },
   importing: { active: false, scanning: false, added: 0, left: 0, outcome: "None" },
+  loading: [],
   welcome: null,
   resetting: false,
 }));
@@ -117,6 +119,8 @@ export function begin(start: Start) {
   document.documentElement.toggleAttribute("data-still", start.still);
   const games = start.games.map((record) => ({ name: "", key: "", words: "", ...fresh, ...toGame(record) }) as Game);
   const unreadable = start.outcome === "unreadable";
+  const welcome = !games.length && !start.settings.OnboardingCompleted && !unreadable;
+  if (welcome && !start.quiet) tell("core", { do: "prepare" });
   set({
     games,
     settings: start.settings,
@@ -125,7 +129,7 @@ export function begin(start: Start) {
     still: start.still,
     version: start.version,
     ready: true,
-    welcome: !games.length && !start.settings.OnboardingCompleted && !unreadable ? "hello" : null,
+    welcome: welcome ? "hello" : null,
     steam: { token: start.steam, busy: false, waiting: false, share: null, code: null },
   });
   if (start.administrator)
@@ -209,6 +213,9 @@ export function receive(message: Message) {
     case "gone":
       set((s) => ({ games: s.games.filter((g) => g.id !== message.id) }));
       break;
+    case "details":
+      set((s) => ({ loading: [...s.loading.filter((id) => id !== message.id), ...(message.loading ? [message.id] : [])] }));
+      break;
     case "settings":
       set((s) => ({ settings: { ...s.settings, ...message.set } }));
       break;
@@ -277,6 +284,7 @@ function closeWith(tray: boolean) {
 /** The core program has ended. After a crash its last messages are missing, so nothing may stay busy. */
 function settle() {
   const { importing, steam } = now();
+  set({ loading: [] });
   if (importing.active) {
     showImport({
       on: "import", active: false, scanning: false, background: false, outcome: "Stopped",
@@ -405,7 +413,7 @@ export function useReady(): Game[] {
   const games = useApp((s) => s.games);
   const connected = useApp(isConnected);
   return useMemo(
-    () => games.filter((g) => !g.hidden && g.cover && (connected || g.installed || !g.owned) && (!g.owned || g.imported)),
+    () => games.filter((g) => !g.hidden && g.cover && (connected || g.installed || !g.owned)),
     [games, connected],
   );
 }
