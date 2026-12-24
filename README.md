@@ -53,7 +53,7 @@ Most of the time you are not looking at your game library, you are playing. So C
 
 ## How it got here
 
-Codec has been built three times in less than fifteen months: with WinUI, with Avalonia, and now in Rust with nothing in between.
+Codec has been built three times in less than fifteen months: with WinUI, with Avalonia, and now in Rust, with a renderer of its own.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/brand/trace-dark.svg">
