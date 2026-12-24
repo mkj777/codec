@@ -815,10 +815,11 @@ impl Node {
             .is_some_and(|data| data.element_state.contains(ElementState::FOCUS_WITHIN))
     }
 
-    pub fn focus(&mut self, shell_provider: Arc<dyn ShellProvider>) {
+    pub fn focus(&mut self, shell_provider: Arc<dyn ShellProvider>, by_keyboard: bool) {
         if let Some(data) = self.element_data_mut() {
-            data.element_state
-                .insert(ElementState::FOCUS | ElementState::FOCUSRING);
+            let ring = by_keyboard || data.text_input_data().is_some();
+            data.element_state.insert(ElementState::FOCUS);
+            data.element_state.set(ElementState::FOCUSRING, ring);
         }
         self.mark_ancestors_dirty();
 

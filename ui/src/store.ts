@@ -98,6 +98,9 @@ export const useApp = create<State>()(() => ({
 export const set = useApp.setState;
 const now = useApp.getState;
 
+/** A dialog covers everything else, so the keyboard stays inside it. */
+export const isModal = (s: State) => s.panel === "options" || s.panel === "closing" || s.resetting || s.welcome !== null;
+
 export function begin(start: Start) {
   document.documentElement.toggleAttribute("data-still", start.still);
   const games = start.games.map((record) => ({ name: "", key: "", words: "", ...fresh, ...toGame(record) }) as Game);

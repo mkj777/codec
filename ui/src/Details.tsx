@@ -19,7 +19,7 @@ export function Details() {
   const overlay = useApp((s) => s.overlay);
   return (
     <>
-      <Reveal open={!!game} class="absolute inset-0">
+      <Reveal open={!!game} inert={overlay === "media" || overlay === "franchise"} class="absolute inset-0">
         {shown && <Page key={shown.Id} game={shown} />}
       </Reveal>
       {shown && (

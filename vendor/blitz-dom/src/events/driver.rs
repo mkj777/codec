@@ -1,4 +1,5 @@
 use crate::Document;
+use keyboard_types::Modifiers;
 use blitz_traits::events::{
     BlitzClipboardEvent, BlitzDragDataStoreMode, BlitzDragEvent, BlitzDragOperation,
     BlitzPointerEvent, DomEvent, DomEventData, EventDispatchSource, EventState, Point,
@@ -367,6 +368,7 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
                 self.handle_input_pointer_event(target, DomEventData::PointerUp(data), timestamp)
             }
             UiEventData::PointerDown(data) => {
+                self.doc.inner_mut().uses_keyboard = false;
                 self.handle_input_pointer_event(target, DomEventData::PointerDown(data), timestamp)
             }
             UiEventData::PointerCancel(data) => self.handle_input_pointer_event(
@@ -386,6 +388,7 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
             }
             UiEventData::KeyDown(mut data) => {
                 let mut doc = self.doc.inner_mut();
+                doc.uses_keyboard |= !data.modifiers.intersects(Modifiers::CONTROL | Modifiers::ALT | Modifiers::META);
                 doc.finish_pending_composition(target, timestamp);
                 data.is_composing |= doc.is_composing_node(target);
                 drop(doc);

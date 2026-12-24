@@ -125,7 +125,7 @@ export function Button(props: { kind?: "primary" | "ghost" | "text"; disabled?: 
 }
 
 /** Keeps the children of something that is on its way out until it has left. */
-export function Reveal(props: { open: boolean; rise?: boolean; from?: "right"; class?: string; children: ComponentChildren }) {
+export function Reveal(props: { open: boolean; rise?: boolean; from?: "right"; inert?: boolean; class?: string; children: ComponentChildren }) {
   const [present, setPresent] = useState(props.open);
   const [shown, setShown] = useState(false);
   useLayoutEffect(() => {
@@ -140,7 +140,12 @@ export function Reveal(props: { open: boolean; rise?: boolean; from?: "right"; c
   }, [props.open]);
   if (!present) return null;
   return (
-    <div class={`reveal ${props.rise ? "rise" : ""} ${props.from ? "drawer" : ""} ${shown ? "shown" : ""} ${props.class ?? ""}`}>{props.children}</div>
+    <div
+      class={`reveal ${props.rise ? "rise" : ""} ${props.from ? "drawer" : ""} ${shown ? "shown" : ""} ${props.class ?? ""}`}
+      inert={props.inert}
+    >
+      {props.children}
+    </div>
   );
 }
 

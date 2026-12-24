@@ -9,7 +9,7 @@ use crate::net::{
 };
 use crate::node::scrollbar::ScrollbarFade;
 use crate::node::{ImageData, NodeFlags, RasterImageData, SpecialElementData, Status, TextBrush};
-use crate::scrolling::{ScrollAnimationState, ScrollTarget};
+use crate::scrolling::{ScrollAnimationState, ScrollBehavior, ScrollLogicalPosition, ScrollTarget};
 use crate::selection::TextSelection;
 use crate::stylo::{BlitzNode, UserAgentStylesheet, init_stylo_prefs};
 use crate::stylo::{DeviceChanges, make_device, make_media_data};
@@ -346,6 +346,8 @@ pub struct BaseDocument {
     pub(crate) window_focused: bool,
     /// The node which is currently focussed (if any)
     pub(crate) focus_node_id: Option<NodeId>,
+    /// Whether the last input came from the keyboard, so that a new focus shows (`:focus-visible`)
+    pub(crate) uses_keyboard: bool,
     /// The last committed value of the currently focused text input (if any), used to
     /// decide whether to dispatch a `change` event on Enter or blur.
     pub(crate) focused_input_committed_value: Option<String>,
@@ -626,6 +628,7 @@ impl BaseDocument {
             #[cfg(feature = "devtools")]
             devtools_title: None,
             last_mousedown_time: None,
+            uses_keyboard: false,
             mousedown_position: taffy::Point::ZERO,
             click_count: 0,
             drag_mode: DragMode::None,
@@ -2191,8 +2194,9 @@ impl BaseDocument {
 
     pub(crate) fn focus_next_node_at(&mut self, timestamp: Timestamp) -> Option<NodeId> {
         let focussed_node_id = self.get_focussed_node_id()?;
-        let id = self.next_node(&self.nodes[focussed_node_id], |node| node.is_focussable())?;
+        let id = self.next_node(&self.nodes[focussed_node_id], |node| self.is_tab_stop(node))?;
         self.set_focus_to_at(id, timestamp);
+        self.scroll_into_view(id, ScrollBehavior::Instant, ScrollLogicalPosition::Nearest, ScrollLogicalPosition::Nearest);
         Some(id)
     }
 
@@ -2203,9 +2207,19 @@ impl BaseDocument {
 
     pub(crate) fn focus_prev_node_at(&mut self, timestamp: Timestamp) -> Option<NodeId> {
         let focussed_node_id = self.get_focussed_node_id()?;
-        let id = self.prev_node(&self.nodes[focussed_node_id], |node| node.is_focussable())?;
+        let id = self.prev_node(&self.nodes[focussed_node_id], |node| self.is_tab_stop(node))?;
         self.set_focus_to_at(id, timestamp);
+        self.scroll_into_view(id, ScrollBehavior::Instant, ScrollLogicalPosition::Nearest, ScrollLogicalPosition::Nearest);
         Some(id)
+    }
+
+    /// Whether the keyboard can move the focus to a node: it is shown and not in an `inert` part of the page.
+    fn is_tab_stop(&self, node: &Node) -> bool {
+        use style::computed_values::visibility::T as Visibility;
+
+        let is_shown = || node.primary_styles().is_some_and(|style| style.clone_visibility() == Visibility::Visible);
+        let is_inert = |node: &Node| node.element_data().is_some_and(|el| el.has_attr(LocalName::from("inert")));
+        node.is_focussable() && is_shown() && !std::iter::successors(Some(node), |node| node.parent_node()).any(is_inert)
     }
 
     /// Clear the focussed node, queueing blur and focusout events for it
@@ -2302,6 +2316,7 @@ impl BaseDocument {
         tracing::info!("Focussed node {focus_node_id}");
 
         let shell_provider = self.shell_provider.clone();
+        let by_keyboard = self.uses_keyboard;
 
         // Remove focus from the old node
         let old_focus_node_id = self.focus_node_id;
@@ -2315,7 +2330,7 @@ impl BaseDocument {
         self.snapshot_node_and(
             focus_node_id,
             ElementState::FOCUS | ElementState::FOCUSRING,
-            |node| node.focus(shell_provider),
+            |node| node.focus(shell_provider, by_keyboard),
         );
 
         // Update :focus-within on the ancestor chains (shared prefix stays)

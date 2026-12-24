@@ -145,7 +145,7 @@ Display tracking is -0.015 em, written in pixels for each size (18 → -0.27, 56
 - A skeleton stands only for something that will arrive or be known not to, holds the same box and corners as its content, and only single long waits breathe; lists never do.
 - Copy is short, warm, and in English.
 - Destructive actions always require an in-app confirmation; light-dismissible surfaces never dismiss a destructive choice.
-- Keyboard and mouse: Ctrl+F opens the rail first if it is closed and does nothing under an overlay; Escape, and right-click on Game Details, step back one layer at a time; right-click on a cover or rail row opens the context menu; Left and Right step through media.
+- Keyboard and mouse: Ctrl+F opens the rail first if it is closed and does nothing under an overlay; Escape, and right-click on Game Details, step back one layer at a time; right-click on a cover or rail row opens the context menu; Left and Right step through media. Tab walks through everything that is shown, Enter and Space press what has the ring, and a dialog keeps Tab inside itself (`inert` on what it covers).
 
 ## Motion contract
 

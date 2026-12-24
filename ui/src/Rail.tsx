@@ -1,11 +1,12 @@
 import { PanelLeftClose, Search, Settings, SlidersHorizontal, Star } from "lucide-preact";
 import { memo, useEffect } from "react";
 import { IconButton, useWindowed } from "./parts";
-import { configure, type Game, set, useApp, useRail, useReady } from "./store";
+import { configure, isModal, set, type Game, useApp, useRail, useReady } from "./store";
 
 const ROW = 29;
 
 export function Rail() {
+  const covered = useApp(isModal);
   const open = useApp((s) => !s.settings.IsSidebarCollapsed);
   const query = useApp((s) => s.query);
   const any = useReady().length > 0;
@@ -13,6 +14,7 @@ export function Rail() {
   return (
     <aside
       class={`relative h-full flex-none overflow-hidden bg-rail transition-[width] duration-[180ms] ease-out ${open ? "w-60" : "w-0"}`}
+      inert={covered || !open}
       onContextMenu={() => !useApp.getState().menu && configure({ IsSidebarCollapsed: true })}
     >
       <div

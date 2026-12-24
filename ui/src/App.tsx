@@ -7,7 +7,7 @@ import { Notices } from "./notices";
 import { Closing, ContextMenu, FilterPopup, Options, Resetting } from "./Overlays";
 import { IconButton, Tip } from "./parts";
 import { Rail } from "./Rail";
-import { back, configure, maintain, set, useApp } from "./store";
+import { back, configure, isModal, maintain, set, useApp } from "./store";
 import { Welcome } from "./Welcome";
 
 export function App() {
@@ -15,6 +15,7 @@ export function App() {
   const rail = useApp((s) => !s.settings.IsSidebarCollapsed);
   const welcome = useApp((s) => s.welcome);
   const hidden = useApp((s) => s.hidden);
+  const covered = useApp(isModal);
   useEffect(() => {
     document.documentElement.dataset.design = theme === "Classic" ? "classic" : "codec";
   }, [theme]);
@@ -44,6 +45,7 @@ export function App() {
       <Rail />
       <main
         class="relative z-0 min-w-0 flex-1"
+        inert={covered}
         style={{ "--page": rail ? "calc(100vw - 240px)" : "100vw" }}
         onContextMenu={() => !useApp.getState().menu && back()}
       >

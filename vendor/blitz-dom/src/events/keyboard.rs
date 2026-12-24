@@ -1,4 +1,4 @@
-use crate::{BaseDocument, node::GeneratedTextInputEvent, util::ACTION_MOD};
+use crate::{BaseDocument, ElementData, node::GeneratedTextInputEvent, util::ACTION_MOD};
 use blitz_traits::node_id::NodeId;
 use blitz_traits::{
     SmolStr,
@@ -110,7 +110,23 @@ pub(crate) fn handle_key_or_input_event(
             if selection_changed {
                 doc.queue_selectionchange(node_id, timestamp);
             }
+        } else if let KeyboardOrTextInputEvent::KeyPress(event) = event
+            && !event.is_auto_repeating
+            && is_activated_by(element_data, &event.key)
+        {
+            let click = node.synthetic_click_event(event.modifiers);
+            doc.queue_ua_event(node_id, click, timestamp);
         }
+    }
+}
+
+/// Whether a key pressed on a focused element clicks it.
+fn is_activated_by(element: &ElementData, key: &Key) -> bool {
+    let is_button = [local_name!("button"), local_name!("summary")].contains(&element.name.local);
+    match key {
+        Key::Named(NamedKey::Enter) => is_button || (element.name.local == local_name!("a") && element.has_attr(local_name!("href"))),
+        Key::Character(key) if key == " " => is_button || element.name.local == local_name!("input"),
+        _ => false,
     }
 }
 
