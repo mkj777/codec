@@ -245,6 +245,23 @@ button:focus-visible {
   }
 }
 
+/* What matters least leaves first when the window is low. */
+@media (max-height: 799px) {
+  .from-800 {
+    display: none;
+  }
+}
+@media (max-height: 919px) {
+  .from-920 {
+    display: none;
+  }
+}
+@media (max-height: 999px) {
+  .from-1000 {
+    display: none;
+  }
+}
+
 .seek {
   animation: seek 1.4s ease-in-out infinite;
 }

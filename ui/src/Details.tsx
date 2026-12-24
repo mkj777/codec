@@ -123,9 +123,9 @@ function Page({ game }: { game: Detail }) {
         <div class="facts-side">
           <Fact label="Publisher">{text(game.Publisher)}</Fact>
           <Fact label="Developer">{text(game.Developer)}</Fact>
-          <Fact label="Genre">{text(game.Genres)}</Fact>
-          <Fact label="Themes">{text(game.Themes)}</Fact>
-          <Fact label="Game Modes">{text(game.GameModes)}</Fact>
+          <Fact label="Genre" class="from-800">{text(game.Genres)}</Fact>
+          <Fact label="Themes" class="from-1000">{text(game.Themes)}</Fact>
+          <Fact label="Game Modes" class="from-920">{text(game.GameModes)}</Fact>
           <Fact label="Age Rating">{text(game.AgeRating)}</Fact>
           <Fact label="Release Date">
             {date(game.ReleaseDate) && (

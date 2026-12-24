@@ -1,8 +1,6 @@
 // Fills demo/ with a made-up library of well-known games, so the interface can be tried without a real account.
-import { spawn } from "node:child_process";
 import { cp, mkdir, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { createInterface } from "node:readline";
 import path from "node:path";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -48,22 +46,26 @@ const consoles = {
 };
 
 const riot = [
-  ["LeagueOfLegends", "league", "League of Legends", 890, 3, 24.6, "Oct 27, 2009", ["Action", "Strategy"]],
-  ["Valorant", "valorant", "VALORANT", 154, 13, 41.2, "Jun 2, 2020", ["Action"]],
+  ["LeagueOfLegends", "league", "League of Legends", 3, 24.6, "2009-10-27T00:00:00Z", ["Action", "Strategy"]],
+  ["Valorant", "valorant", "VALORANT", 13, 41.2, "2020-06-02T00:00:00Z", ["Action"]],
 ];
 
-function stores(ids) {
-  return new Promise((resolve, reject) => {
-    const steam = spawn(path.join(root, "steam/out/codec-steam.exe"));
-    steam.on("error", reject);
-    createInterface({ input: steam.stdout }).once("line", (line) => {
-      steam.stdin.end();
-      const answer = JSON.parse(line);
-      if (answer.error) reject(new Error(answer.error));
-      else resolve(answer.apps);
-    });
-    steam.stdin.write(JSON.stringify({ id: 1, op: "assets", apps: ids }) + "\n");
-  });
+/** Names and artwork of many games at once, from the interface behind Steam's own store. */
+async function stores(ids) {
+  const ask = {
+    ids: ids.map((appid) => ({ appid })),
+    context: { language: "english", country_code: "US" },
+    data_request: { include_assets: true },
+  };
+  const address = new URL("https://api.steampowered.com/IStoreBrowseService/GetItems/v1");
+  address.searchParams.set("input_json", JSON.stringify(ask));
+  const items = (await (await fetch(address)).json()).response.store_items;
+  return Object.fromEntries(items.filter((item) => item.assets).map(({ appid, name, assets }) => {
+    const url = (file) =>
+      file && `https://shared.akamai.steamstatic.com/store_item_assets/${assets.asset_url_format.replace("${FILENAME}", file)}`;
+    const icon = assets.community_icon && `https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/${appid}/${assets.community_icon}.jpg`;
+    return [appid, { name, cover: url(assets.library_capsule_2x), hero: url(assets.library_hero_2x), logo: url(assets.logo_2x ?? assets.logo), icon }];
+  }));
 }
 
 async function save(url, file) {
@@ -79,6 +81,8 @@ async function details(id) {
   return reply.ok ? (await reply.json())?.[id]?.data : undefined;
 }
 
+const guid = (id) => `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`;
+const day = (date) => (Date.parse(date) ? new Date(`${date} UTC`).toISOString() : null);
 const ago = (days) => (days ? new Date(Date.now() - days * 864e5).toISOString() : null);
 const text = (html) =>
   html?.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
@@ -94,43 +98,47 @@ await Promise.all(
       if (!found) continue;
       const folder = path.join(demo, String(id));
       await mkdir(folder, { recursive: true });
-      const icon = found.icon?.endsWith(".ico") ? "icon.ico" : "icon.jpg";
-      const [cover, hero, logo, small, info] = await Promise.all([
+      const [cover, hero, logo, , info] = await Promise.all([
         save(found.cover, path.join(folder, "cover.jpg")),
         save(found.hero, path.join(folder, "hero.jpg")),
         save(found.logo, path.join(folder, "logo.png")),
-        save(found.icon, path.join(folder, icon)),
+        save(found.icon, path.join(folder, "icon.jpg")),
         details(id),
       ]);
+      const price = info?.price_overview;
       library[index] = {
-        id: String(id),
-        name: found.name,
-        source: "Steam",
-        installed: !!installed,
-        favourite: [1245620, 2379780, 1086940].includes(id),
-        cover: cover ? `${id}/cover.jpg` : null,
-        hero: hero ? `${id}/hero.jpg` : null,
-        logo: logo ? `${id}/logo.png` : null,
-        icon: small ? `${id}/${icon}` : null,
-        publisher: info?.publishers?.join(", ") ?? null,
-        developer: info?.developers?.join(", ") ?? null,
-        genres: info?.genres?.slice(0, 4).map((g) => g.description) ?? [],
-        released: info?.release_date?.date ?? null,
-        price: info?.is_free ? "Free" : (info?.price_overview?.final_formatted ?? null),
-        discount: info?.price_overview?.discount_percent ?? 0,
-        fullPrice: info?.price_overview?.initial_formatted || null,
-        description: text(info?.short_description) ?? null,
-        achievements: info?.achievements?.total ?? 0,
-        platforms: [
+        Id: guid(id),
+        Name: found.name,
+        SteamID: id,
+        ImportedFrom: "Steam",
+        IsInstalled: !!installed,
+        IsFullyImported: true,
+        IsFavorite: [1245620, 2379780, 1086940].includes(id),
+        LibCapsuleCache: cover ? `${id}/cover.jpg` : null,
+        LibHeroCache: hero ? `${id}/hero.jpg` : null,
+        LibLogoCache: logo ? `${id}/logo.png` : null,
+        LibIconCache: ["icon.ico", "icon.jpg"].map((name) => `${id}/${name}`).find((file) => existsSync(path.join(demo, file))) ?? null,
+        Publisher: info?.publishers?.join(", ") ?? null,
+        Developer: info?.developers?.join(", ") ?? null,
+        Genres: info?.genres?.slice(0, 4).map((g) => g.description) ?? [],
+        ReleaseDate: day(info?.release_date?.date),
+        Price: info?.is_free ? "Free" : (price?.final_formatted ?? null),
+        PriceDiscount: price?.discount_percent ? `(${price.discount_percent}% off ${price.initial_formatted})` : null,
+        Description: text(info?.short_description) ?? null,
+        Media: [...(info?.screenshots ?? []).slice(0, 6).map((shot) => shot.path_full), ...(info?.movies ?? []).slice(0, 2).map((movie) => movie.hls_h264 ?? movie.dash_h264).filter(Boolean)],
+        SteamAchievementsTotal: info?.achievements?.total ?? 0,
+        SteamAchievementsUnlocked: Math.round((info?.achievements?.total ?? 0) * Math.min(0.94, hours / 110)),
+        Platforms: [
           ...Object.entries(info?.platforms ?? {}).filter(([, on]) => on).map(([name]) => name),
           ...Object.entries(consoles).filter(([, ids]) => ids.includes(id)).flatMap(([names]) => names.split(" ")),
         ],
-        hours,
-        lastPlayed: ago(last),
-        mainStory: main,
-        completionist: full,
-        sizeGb: size,
-        added: ago(1400 - index * 23),
+        SteamPageUrl: `https://store.steampowered.com/app/${id}`,
+        OfficialWebsiteUrl: info?.website ?? null,
+        LastPlayedUtc: ago(last),
+        TimeToCompleteMainStory: main * 3600,
+        TimeToCompleteCompletionist: full * 3600,
+        FolderSize: Math.round(size * 1024 ** 3),
+        DateAdded: ago(1400 - index * 23),
       };
     }
   }),
@@ -141,17 +149,17 @@ const assets = path.join(root, "Codec.Avalonia/Assets");
 await cp(path.join(assets, "Riot"), path.join(demo, "riot"), { recursive: true });
 await cp(path.join(assets, "Platforms"), path.join(demo, "Platforms"), { recursive: true });
 await cp(path.join(assets, "shrimpSleep.png"), path.join(demo, "shrimpSleep.png"));
-for (const [folder, prefix, name, hours, last, size, released, genres] of riot) {
+for (const [i, [folder, prefix, name, last, size, released, genres]] of riot.entries()) {
   const file = (kind) =>
     ["jpg", "png", "ico"].map((end) => `riot/${folder}/${prefix}${kind}.${end}`).find((f) => existsSync(path.join(demo, f))) ?? null;
   library.push({
-    id: `riot-${folder}`, name, source: "Riot Games", installed: true, favourite: false,
-    cover: file("Capsule"), hero: file("Hero"), logo: file("Logo"), icon: file("Icon"),
-    publisher: "Riot Games", developer: "Riot Games", genres, released, price: "Free", discount: 0, fullPrice: null,
-    description: null, achievements: 0, platforms: ["windows", "mac"], hours, lastPlayed: ago(last),
-    mainStory: 0, completionist: 0, sizeGb: size, added: ago(500),
+    Id: guid(i + 1), Name: name, ImportedFrom: "Riot Games", IsInstalled: true, IsFullyImported: true, IsFavorite: false,
+    LibCapsuleCache: file("Capsule"), LibHeroCache: file("Hero"), LibLogoCache: file("Logo"), LibIconCache: file("Icon"),
+    Publisher: "Riot Games", Developer: "Riot Games", Genres: genres, ReleaseDate: released, Price: "Free",
+    Platforms: ["windows", "mac"], LastPlayedUtc: ago(last), FolderSize: Math.round(size * 1024 ** 3), DateAdded: ago(500),
   });
 }
 const done = library.filter(Boolean);
 await writeFile(path.join(demo, "library.json"), JSON.stringify(done, null, 1));
-console.log(`${done.length} games, ${done.filter((g) => !g.hero || !g.logo || !g.cover).length} with missing art`);
+await writeFile(path.join(demo, "settings.json"), JSON.stringify({ OnboardingCompleted: true, CloseToTray: false, Theme: "Codec" }, null, 1));
+console.log(`${done.length} games, ${done.filter((g) => !g.LibHeroCache || !g.LibLogoCache || !g.LibCapsuleCache).length} with missing art`);

@@ -18,8 +18,9 @@ export function date(value: unknown) {
 export function playtime(seconds: unknown) {
   const hours = Number(seconds) / 3600;
   if (!(hours > 0)) return "";
-  const rounded = Math.round(hours * 2) / 2;
-  return `${rounded || 0.5} ${rounded === 1 ? "Hour" : "Hours"}`;
+  const halves = Math.max(1, Math.round(hours * 2));
+  const whole = Math.floor(halves / 2);
+  return `${whole || ""}${halves % 2 ? "½" : ""} ${halves <= 2 ? "Hour" : "Hours"}`;
 }
 
 export const count = (value: number) => String(value).replace(/\B(?=(\d{3})+$)/g, ",");
