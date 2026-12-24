@@ -60,3 +60,5 @@ One line per decision: `YYYY-MM-DD: decision — short reason`. Oldest first.
 2026-12-24: A reset ends the running work first, deletes the library last and stops at the first file it cannot delete — Codec can then go on with the library it had.
 2026-12-24: A file that another program holds is not a damaged one: it is waited for, and otherwise neither set aside, nor written over, nor replaced by its backup.
 2026-12-24: A question covers the notices too — Tab went from the question into a notice behind it.
+2026-12-24: The brand is Shrimp: he runs when you ask and sleeps when you don't, and his orange is the only colour beside grey — speed and calm are what the third build is for, and he had been asleep in the sidebar since January.
+2026-12-24: The README sells Codec as the fastest and calmest game library and tells how it got there; this replaces the structure from CLAUDE.md (2026-12-12) — three builds in fifteen months explain Codec better than a list of features.

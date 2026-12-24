@@ -188,6 +188,14 @@ Easing is `CodecEase`, spline `0.2, 0.7, 0.2, 1`. Nothing bounces.
 
 Launch: nine cover tiles rise in from 120 ms, 70 ms apart, 360 ms each; an orange line sweeps the mosaic from 450 ms (870 ms crossing, gone by 1320); the mosaic contracts to 0.84 at 1350 and settles to 0.28 opacity at 1450; the wordmark fades up at 1480. The overlay holds until both a 2.2 s floor and the library load are done, then leaves over 300 ms scaling to 1.035. A failed load still dismisses it. With Windows animations off it shows the resting composition for 450 ms and leaves without motion, and nothing else in the app moves either.
 
-## Brand signature
+## Brand
 
-The sleeping red panda is the single memorable illustration. It belongs in onboarding, the empty state, and the sidebar rest area; do not multiply it into decorative badges or backgrounds. It appears once at a time: the sidebar hides it whenever the library is empty, so it never competes with the empty-state illustration.
+Codec promises two things: it is the fastest game library there is, and the calmest. The line for both is "Fast when you ask. Asleep when you don't."
+
+- **Shrimp** is the red panda who shows it, and the only illustration Codec has. He runs while something is being done, sleeps when there is nothing to do, and stands when he has something to tell. He appears once at a time, never as a badge, a pattern or a background. In the app he sleeps: in onboarding, in the empty state and at the foot of the sidebar, which hides him whenever the library is empty, so he never competes with himself.
+- **The hairline** is the ground he runs on. It is grey and still at rest, and a light runs along it while Codec works: in the app in the design's primary colour, outside it in Shrimp's orange.
+- **Colour** belongs to the covers. Codec is grey, and Shrimp's orange `#E86B29` and red `#A3211E` are the only colours of the brand. Text on orange is dark, `#1C1C1C`; white is too faint on it.
+- **The wordmark** is "codec" in five equal rings on one line, and the last ring is Shrimp's tail. It is always lower case and keeps its stripes; the letters are `#F4F4F4` on dark and `#1C1C1C` on light. Around it stays as much room as one ring is wide. It is made for the outside: README, website, releases. In the app and in a sentence the name is Codec, in Nunito.
+- **The voice** is short and warm, with a dry joke where there is room for one. It says a number rather than an adjective, and only numbers that were measured.
+
+The files are in `docs/brand/`: the animated head of the README, the wordmark, Shrimp in his three poses, the download button and the picture that links to Codec show. Each head exists for dark and light pages; the animation plays three times, then he stays asleep, and with reduced motion he never wakes up.
