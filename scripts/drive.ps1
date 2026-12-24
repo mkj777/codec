@@ -3,7 +3,8 @@ param(
   [Parameter(Mandatory)][string]$Data,
   [string]$Do = 'wait 3500; shot start',
   [string]$Out = "$env:TEMP\codec-shots",
-  [string]$Exe = "$PSScriptRoot\..\target\fast\codec.exe"
+  [string]$Exe = "$PSScriptRoot\..\target\fast\codec.exe",
+  [switch]$Background
 )
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type -Namespace Codec -Name Win -MemberDefinition @'
@@ -23,7 +24,7 @@ New-Item -ItemType Directory -Force $Out | Out-Null
 $start = [Diagnostics.ProcessStartInfo]::new((Resolve-Path $Exe))
 '--data-dir', (Resolve-Path $Data).Path | ForEach-Object { $start.ArgumentList.Add($_) }
 $start.Environment['CODEC_SYNTHETIC_INPUT'] = '1'
-$start.Environment['CODEC_QUIET'] = '1'
+if (-not $Background) { $start.Environment['CODEC_QUIET'] = '1' }
 $start.UseShellExecute = $false
 $app = [Diagnostics.Process]::Start($start)
 $window = [IntPtr]::Zero
