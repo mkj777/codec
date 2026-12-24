@@ -322,6 +322,7 @@ impl App {
                         frame.come_forward();
                     }
                     (Wish::Quit, Some(frame)) => {
+                        frame.leave_tray();
                         view.window.set_visible(false);
                         (self.config.leaving)(frame.place());
                         event_loop.exit();
@@ -380,7 +381,7 @@ impl ApplicationHandler for App {
                 Closing::Quit => Messenger(self.blitz.proxy.clone()).wish(Wish::Quit),
                 Closing::Hide => {
                     if let (Some(frame), Some(view)) = (self.frame, self.blitz.windows.get_mut(&id)) {
-                        frame.show_icon(self.config.title);
+                        frame.enter_tray();
                         view.window.set_visible(false);
                         view.downcast_doc_mut::<Page>().script.emit("native", None, r#"{"on":"hidden"}"#);
                         view.redraw();

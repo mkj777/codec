@@ -13,17 +13,15 @@ use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
 use windows::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent};
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject};
-use windows::Win32::UI::Shell::{
-    DefSubclassProc, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW, SetWindowSubclass, Shell_NotifyIconW,
-};
+use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{BOOL, PCWSTR, w};
 
 use crate::app::{Config, Messenger, Place, Wish};
+use crate::tray::{self, Choice, WM_TRAY};
 
-const WM_ICON: u32 = WM_APP + 0x51;
-const WM_SHOW_AGAIN: u32 = WM_APP + 0x52;
-const INSTANCE: PCWSTR = w!("Codec.Instance");
+pub const WM_SHOW_AGAIN: u32 = WM_APP + 0x52;
+pub const INSTANCE: PCWSTR = w!("Codec.Instance");
 
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
 
@@ -37,8 +35,8 @@ pub fn ask_to_close() {
     let _ = unsafe { PostMessageW(Some(HWND(window() as _)), WM_CLOSE, WPARAM(0), LPARAM(0)) };
 }
 
-/// Brings an instance that already runs to the front. False when there is none.
-pub fn reach_running(instance: u32) -> bool {
+/// The window of an instance that already runs, or the one behind its icon.
+fn running(instance: u32) -> Option<HWND> {
     unsafe extern "system" fn look(hwnd: HWND, search: LPARAM) -> BOOL {
         let search = unsafe { &mut *(search.0 as *mut (usize, HWND)) };
         if unsafe { GetPropW(hwnd, INSTANCE) }.0 as usize == search.0 {
@@ -47,14 +45,20 @@ pub fn reach_running(instance: u32) -> bool {
         BOOL(search.1.is_invalid() as i32)
     }
     let mut search = (instance as usize, HWND::default());
-    unsafe {
-        let _ = EnumWindows(Some(look), LPARAM(&mut search as *mut _ as isize));
-        if search.1.is_invalid() {
-            return false;
-        }
+    let _ = unsafe { EnumWindows(Some(look), LPARAM(&mut search as *mut _ as isize)) };
+    (!search.1.is_invalid()).then_some(search.1)
+}
+
+pub fn is_running(instance: u32) -> bool {
+    running(instance).is_some()
+}
+
+/// Brings an instance that already runs to the front. False when there is none.
+pub fn reach_running(instance: u32) -> bool {
+    running(instance).is_some_and(|window| unsafe {
         let _ = AllowSetForegroundWindow(ASFW_ANY);
-        PostMessageW(Some(search.1), WM_SHOW_AGAIN, WPARAM(0), LPARAM(0)).is_ok()
-    }
+        PostMessageW(Some(window), WM_SHOW_AGAIN, WPARAM(0), LPARAM(0)).is_ok()
+    })
 }
 
 /// Waits a few seconds for another process to end.
@@ -75,6 +79,8 @@ pub struct Frame {
     messenger: Messenger,
     page: RefCell<Weak<RefCell<BaseDocument>>>,
     over_maximize: Cell<bool>,
+    in_tray: Cell<bool>,
+    new_taskbar: u32,
     synthetic_input: bool,
     background: COLORREF,
 }
@@ -101,6 +107,8 @@ impl Frame {
                 messenger,
                 page: RefCell::new(page),
                 over_maximize: Cell::new(false),
+                in_tray: Cell::new(false),
+                new_taskbar: tray::new_taskbar(),
                 synthetic_input: crate::app::synthetic_input(),
                 background: COLORREF(u32::from_le_bytes([config.background[0], config.background[1], config.background[2], 0])),
             }));
@@ -156,8 +164,8 @@ impl Frame {
 
     /// Brings the window back from the notification area or the taskbar.
     pub fn come_forward(&self) {
+        self.leave_tray();
         unsafe {
-            let _ = Shell_NotifyIconW(NIM_DELETE, &self.icon());
             if IsIconic(self.hwnd).as_bool() {
                 let _ = ShowWindow(self.hwnd, SW_RESTORE);
             }
@@ -165,45 +173,14 @@ impl Frame {
         }
     }
 
-    fn icon(&self) -> NOTIFYICONDATAW {
-        NOTIFYICONDATAW { cbSize: size_of::<NOTIFYICONDATAW>() as u32, hWnd: self.hwnd, uID: 1, ..Default::default() }
+    pub fn enter_tray(&self) {
+        self.in_tray.set(true);
+        tray::add(self.hwnd);
     }
 
-    pub fn show_icon(&self, title: &str) {
-        let mut icon = self.icon();
-        icon.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
-        icon.uCallbackMessage = WM_ICON;
-        for (to, from) in icon.szTip.iter_mut().zip(title.encode_utf16()) {
-            *to = from;
-        }
-        unsafe {
-            icon.hIcon = HICON(SendMessageW(self.hwnd, WM_GETICON, Some(WPARAM(ICON_SMALL as usize)), None).0 as _);
-            let _ = Shell_NotifyIconW(NIM_ADD, &icon);
-        }
-    }
-
-    fn icon_menu(&self) {
-        const OPEN: usize = 1;
-        const QUIT: usize = 2;
-        unsafe {
-            let Ok(menu) = CreatePopupMenu() else { return };
-            let _ = AppendMenuW(menu, MF_STRING, OPEN, w!("Open Codec"));
-            let _ = AppendMenuW(menu, MF_STRING, QUIT, w!("Quit"));
-            let _ = SetMenuDefaultItem(menu, OPEN as u32, 0);
-            let mut at = POINT::default();
-            let _ = GetCursorPos(&mut at);
-            // Without the foreground the menu would not close when the player clicks elsewhere.
-            let _ = SetForegroundWindow(self.hwnd);
-            let chosen = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, at.x, at.y, None, self.hwnd, None);
-            let _ = DestroyMenu(menu);
-            match chosen.0 as usize {
-                OPEN => self.messenger.wish(Wish::Show),
-                QUIT => {
-                    let _ = Shell_NotifyIconW(NIM_DELETE, &self.icon());
-                    self.messenger.wish(Wish::Quit);
-                }
-                _ => {}
-            }
+    pub fn leave_tray(&self) {
+        if self.in_tray.replace(false) {
+            tray::remove(self.hwnd);
         }
     }
 
@@ -263,12 +240,16 @@ unsafe extern "system" fn procedure(
             frame.messenger.wish(Wish::Show);
             LRESULT(0)
         }
-        WM_ICON => {
-            match lparam.0 as u32 & 0xffff {
-                WM_LBUTTONUP => frame.messenger.wish(Wish::Show),
-                WM_RBUTTONUP => frame.icon_menu(),
-                _ => {}
+        WM_TRAY => {
+            match tray::choice(hwnd, lparam) {
+                Some(Choice::Open) => frame.messenger.wish(Wish::Show),
+                Some(Choice::Quit) => frame.messenger.wish(Wish::Quit),
+                None => {}
             }
+            LRESULT(0)
+        }
+        _ if message == frame.new_taskbar && frame.in_tray.get() => {
+            tray::add(hwnd);
             LRESULT(0)
         }
         WM_NCCALCSIZE if wparam.0 != 0 => unsafe {

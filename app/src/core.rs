@@ -6,7 +6,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use shell::Messenger;
 use windows::Win32::System::Threading::{BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW};
 
 use crate::library::{Library, listed};
@@ -52,18 +51,21 @@ struct Line {
     active: bool,
 }
 
+/// Takes what the core process says, as JSON.
+pub type Listener = Arc<dyn Fn(String) + Send + Sync>;
+
 /// The process that scans, talks to Steam and fetches metadata. It runs only while there is work.
 #[derive(Clone)]
 pub struct Core {
     program: PathBuf,
     data: Arc<Data>,
-    messenger: Messenger,
+    listener: Listener,
     line: Arc<Mutex<Line>>,
 }
 
 impl Core {
-    pub fn new(program: PathBuf, data: Arc<Data>, messenger: Messenger) -> Self {
-        Self { program, data, messenger, line: Arc::default() }
+    pub fn new(program: PathBuf, data: Arc<Data>, listener: Listener) -> Self {
+        Self { program, data, listener, line: Arc::default() }
     }
 
     pub fn send(&self, command: &Value) {
@@ -107,7 +109,7 @@ impl Core {
                 break;
             }
         }
-        self.messenger.send(json!({ "on": "idle" }).to_string());
+        (self.listener)(json!({ "on": "idle" }).to_string());
     }
 
     fn work(&self) -> std::io::Result<()> {
@@ -154,18 +156,18 @@ impl Core {
                 let set = listed(set);
                 self.data.save_soon();
                 message.insert("set".into(), Value::Object(set));
-                self.messenger.send(Value::Object(message).to_string());
+                (self.listener)(Value::Object(message).to_string());
             }
             "gone" => {
                 self.data.library.lock().unwrap().remove(&id);
                 self.data.save_soon();
-                self.messenger.send(event.to_owned());
+                (self.listener)(event.to_owned());
             }
             "settings" => {
                 if let Some(Value::Object(set)) = message.get("set") {
                     self.data.settings.lock().unwrap().change(set);
                 }
-                self.messenger.send(event.to_owned());
+                (self.listener)(event.to_owned());
             }
             "fault" => shell::report("core", event),
             "rest" => {
@@ -175,7 +177,7 @@ impl Core {
                     let _ = input.write_all(b"{\"do\":\"saved\"}\n");
                 }
             }
-            _ => self.messenger.send(event.to_owned()),
+            _ => (self.listener)(event.to_owned()),
         }
     }
 }

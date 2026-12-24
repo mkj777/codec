@@ -37,7 +37,7 @@ function Surface() {
   return (
     <>
       <div class="absolute inset-0" onClick={close} />
-      <div inert={asked} class="popup relative flex h-[472px] max-h-[calc(100%-64px)] w-[680px] overflow-hidden rounded-large">
+      <div inert={asked} class="popup relative flex h-[528px] max-h-[calc(100%-64px)] w-[680px] overflow-hidden rounded-large">
         <div class="flex w-[184px] flex-none flex-col border-r border-line bg-surface px-3 pb-3">
           <h2 class="flex h-14 flex-none items-center px-3 text-[18px] leading-6 font-bold tracking-[-0.27px]">Options</h2>
           <nav role="tablist" class="flex flex-1 flex-col gap-1">
@@ -174,6 +174,7 @@ function AppPage() {
       <Group>
         <Toggle name="Scan on startup" note="Look for new games when Codec opens." setting="ScanOnStartup" />
         <Toggle name="Close to tray" note="Keep running when the window closes." setting="CloseToTray" />
+        <Toggle name="Start with Windows" note="Wait in the tray, without a window." setting="StartWithWindows" />
       </Group>
       <Group>
         <Row name="Design">
@@ -236,7 +237,7 @@ function Designs() {
   );
 }
 
-function Toggle(props: { name: string; note?: string; setting: "LaunchSteamSilent" | "ScanOnStartup" | "CloseToTray" }) {
+function Toggle(props: { name: string; note?: string; setting: "LaunchSteamSilent" | "ScanOnStartup" | "StartWithWindows" | "CloseToTray" }) {
   const on = useApp((s) => !!s.settings[props.setting]);
   return (
     <Row name={props.name} note={props.note} checked={on} onClick={() => configure({ [props.setting]: !on } as Partial<Settings>)}>

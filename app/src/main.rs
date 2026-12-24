@@ -1,5 +1,7 @@
 #![windows_subsystem = "windows"]
 
+mod autostart;
+mod calm;
 mod core;
 mod file;
 mod launch;
@@ -10,7 +12,7 @@ use std::cell::Cell;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
 
 use serde_json::{Value, json};
 use shell::{Closing, Interface, Messenger, Place, Shell};
@@ -18,7 +20,9 @@ use windows::Win32::UI::Shell::IsUserAnAdmin;
 use windows::Win32::UI::WindowsAndMessaging::{SPI_GETCLIENTAREAANIMATION, SystemParametersInfoW};
 use windows::core::BOOL;
 
+use crate::autostart::Autostart;
 use crate::core::{Core, Data};
+use crate::file::Outcome;
 use crate::library::{Fields, Library};
 use crate::settings::Settings;
 
@@ -31,13 +35,17 @@ const DATA_FILES: [&str; 5] = ["library.json", "settings.json", "scan-cache.json
 struct Arguments {
     data: PathBuf,
     after: Option<u32>,
+    background: bool,
+}
+
+fn default_folder() -> PathBuf {
+    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_default().join(DATA_FOLDER)
 }
 
 impl Arguments {
     fn read() -> Self {
         let mut arguments = std::env::args_os().skip(1);
-        let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_default();
-        let mut read = Self { data: local.join(DATA_FOLDER), after: None };
+        let mut read = Self { data: default_folder(), after: None, background: false };
         while let Some(argument) = arguments.next() {
             match argument.to_str() {
                 Some("--data-dir") => {
@@ -46,10 +54,15 @@ impl Arguments {
                     }
                 }
                 Some("--after") => read.after = arguments.next().and_then(|id| id.to_str()?.parse().ok()),
+                Some("--background") => read.background = true,
                 _ => {}
             }
         }
         read
+    }
+
+    fn autostart(&self, instance: u32) -> Autostart {
+        Autostart::new(Some(&*self.data).filter(|folder| *folder != default_folder()), instance)
     }
 }
 
@@ -68,6 +81,7 @@ struct App {
     data: Arc<Data>,
     core: Core,
     messenger: Messenger,
+    autostart: Autostart,
     first: Cell<Option<Value>>,
 }
 
@@ -91,7 +105,11 @@ impl App {
                 None
             }
             "settings" => {
-                self.data.settings.lock().unwrap().change(value.as_object()?);
+                let mut set = value.as_object()?.clone();
+                if let Some(on) = set.remove("StartWithWindows").as_ref().and_then(Value::as_bool) {
+                    self.autostart.set(on);
+                }
+                self.data.settings.lock().unwrap().change(&set);
                 None
             }
             "core" => {
@@ -140,6 +158,7 @@ impl App {
 
     fn reset(&self) {
         self.core.stop();
+        self.autostart.set(false);
         let (data, messenger) = (self.data.clone(), self.messenger.clone());
         std::thread::spawn(move || {
             erase(&data.folder);
@@ -183,12 +202,48 @@ fn erase(folder: &Path) {
     }
 }
 
+/// Does without a window what a start does: once the computer is calm it looks for new games and keeps the library
+/// up to date. True when the player opens Codec, false when they quit it.
+fn wait_in_background(folder: &Path, instance: u32) -> bool {
+    let (stop, stopped) = mpsc::channel();
+    let work = std::thread::spawn({
+        let (stop, folder) = (stop.clone(), folder.to_owned());
+        move || {
+            if !calm::wait(&stopped) {
+                return;
+            }
+            let (library, outcome, _) = Library::open(&folder.join("library.json"));
+            let settings = Settings::open(&folder.join("settings.json"));
+            if outcome == Outcome::Unreadable || !settings.is("OnboardingCompleted") {
+                return;
+            }
+            let scan = settings.is("ScanOnStartup");
+            let data = Data::new(folder, library, settings);
+            let done = move |message: String| {
+                if message.contains("\"idle\"") {
+                    let _ = stop.send(());
+                }
+            };
+            let core = Core::new(parts().1, data.clone(), Arc::new(done));
+            core.send(&json!({ "do": "maintain", "scan": scan }));
+            let _ = stopped.recv();
+            core.stop();
+            data.save();
+        }
+    });
+    let open = shell::wait_in_tray("Codec", instance);
+    let _ = stop.send(());
+    let _ = work.join();
+    open
+}
+
 fn main() {
     let arguments = Arguments::read();
     shell::report_to(arguments.data.join(LOG));
     // The installer runs the program once around every install, update and removal and waits for it to end.
     if let Some(step) = std::env::args().find(|argument| argument.starts_with("--veloapp-")) {
         if step == "--veloapp-uninstall" {
+            arguments.autostart(0).set(false);
             erase(&arguments.data);
         }
         return;
@@ -199,7 +254,11 @@ fn main() {
     let mut hasher = DefaultHasher::new();
     arguments.data.to_string_lossy().to_lowercase().hash(&mut hasher);
     let instance = hasher.finish() as u32 | 1;
-    if shell::reach_running(instance) {
+    if arguments.background {
+        if shell::is_running(instance) || !wait_in_background(&arguments.data, instance) {
+            return;
+        }
+    } else if shell::reach_running(instance) {
         return;
     }
     shell::prepare();
@@ -210,9 +269,12 @@ fn main() {
     let background = if settings.text("Theme") == Some("Codec") { [0x1c, 0x1a, 0x17] } else { [0x20, 0x20, 0x20] };
     let token = arguments.data.join("steam-token.dat");
     let games: Value = serde_json::from_str(&games).unwrap_or_default();
+    let autostart = arguments.autostart(instance);
+    let mut known = settings.values().clone();
+    known.insert("StartWithWindows".into(), autostart.is_on().into());
     let first = json!({
         "games": games,
-        "settings": settings.values(),
+        "settings": known,
         "outcome": outcome.name(),
         "administrator": unsafe { IsUserAnAdmin().as_bool() },
         "steam": token.exists(),
@@ -226,8 +288,9 @@ fn main() {
     let (interface, core) = parts();
     let pictures = arguments.data.join("Pictures");
     let data = Data::new(arguments.data, library, settings);
-    let core = Core::new(core, data.clone(), messenger.clone());
-    let app = Rc::new(App { data, core, messenger, first: Cell::new(Some(first)) });
+    let listener = messenger.clone();
+    let core = Core::new(core, data.clone(), Arc::new(move |message| listener.send(message)));
+    let app = Rc::new(App { data, core, messenger, autostart, first: Cell::new(Some(first)) });
     let (closing, leaving) = (app.clone(), app.clone());
 
     shell.run(shell::Config {

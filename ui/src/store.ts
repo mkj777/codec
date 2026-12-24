@@ -27,6 +27,7 @@ export type Game = {
 export type Settings = {
   OnboardingCompleted: boolean;
   ScanOnStartup: boolean;
+  StartWithWindows: boolean;
   LaunchSteamSilent: boolean;
   CloseToTray: boolean | null;
   SelectedSortIndex: number;
@@ -137,14 +138,18 @@ export function begin(start: Start) {
   if (unreadable)
     notify({ id: "library", kind: "error", text: "Library could not be read", detail: "The file was set aside, not deleted. Restart Codec to try again.", closes: true });
   if (start.outcome === "recovered") notify({ id: "library", kind: "info", text: "Library restored from backup", closes: true });
+  setInterval(() => !now().hidden && isConnected(now()) && tell("core", { do: "achievements" }), HALF_AN_HOUR);
 }
 
-/** Work that waits until the shelf is on screen. */
+const HALF_AN_HOUR = 30 * 60_000;
+let maintained = 0;
+
+/** Work that waits until the shelf is on screen. It is done again when Codec comes back from the tray after a while. */
 export function maintain() {
   const { quiet, settings, unreadable, welcome } = now();
-  if (quiet || welcome) return;
+  if (quiet || welcome || Date.now() - maintained < HALF_AN_HOUR) return;
+  maintained = Date.now();
   tell("core", { do: "maintain", scan: !!settings.OnboardingCompleted && !!settings.ScanOnStartup && !unreadable });
-  setInterval(() => isConnected(now()) && tell("core", { do: "achievements" }), 30 * 60_000);
 }
 
 export function configure(change: Partial<Settings>) {
@@ -248,6 +253,7 @@ export function receive(message: Message) {
     case "hidden":
     case "shown":
       set({ hidden: message.on === "hidden", overlay: null, menu: null, panel: null });
+      if (message.on === "shown") maintain();
       break;
     case "quit":
       tell("quit");
