@@ -1,19 +1,42 @@
 import { LoaderCircle, Play, Settings } from "lucide-preact";
 import type { ComponentChildren } from "preact";
-import { useEffect, useState } from "react";
-import type { PictureTones } from "./native";
-import { IconButton, Reveal, usePulse } from "./parts";
-import { type Game, useApp } from "./store";
+import { useEffect, useMemo, useState } from "react";
+import { Franchise, timeline } from "./Franchise";
+import { GameSettings } from "./GameSettings";
+import { Media } from "./Media";
+import { ask, type PictureTones } from "./native";
+import { IconButton, openLink, Reveal, usePulse } from "./parts";
+import { type Detail, play, set, useApp } from "./store";
+import { controller, count, date, platforms, playtime } from "./text";
 
 export function Details() {
-  const game = useApp((s) => s.games.find((g) => g.id === s.game));
-  const [last, setLast] = useState<Game>();
+  const id = useApp((s) => s.game);
+  const revision = useApp((s) => s.revision);
+  const game = useMemo(() => (id ? (ask("game", id) as Detail | undefined) : undefined), [id, revision]);
+  const [last, setLast] = useState<Detail>();
   if (game && game !== last) setLast(game);
   const shown = game ?? last;
+  const overlay = useApp((s) => s.overlay);
   return (
-    <Reveal open={!!game} class="absolute inset-0">
-      {shown && <Page key={shown.id} game={shown} />}
-    </Reveal>
+    <>
+      <Reveal open={!!game} class="absolute inset-0">
+        {shown && <Page key={shown.Id} game={shown} />}
+      </Reveal>
+      {shown && (
+        <>
+          {overlay === "settings" && <div class="absolute inset-0" onClick={() => set({ overlay: null })} />}
+          <Reveal open={!!game && overlay === "settings"} from="right" class="absolute inset-y-0 right-0">
+            <GameSettings game={shown} />
+          </Reveal>
+          <Reveal open={!!game && overlay === "media"} class="absolute inset-0">
+            <Media game={shown} />
+          </Reveal>
+          <Reveal open={!!game && overlay === "franchise"} class="absolute inset-0">
+            <Franchise game={shown} />
+          </Reveal>
+        </>
+      )}
+    </>
   );
 }
 
@@ -21,24 +44,51 @@ export function Details() {
 const shade = (light = 0, strongest: number) =>
   Math.min(1, Math.max(0, (light - 0.22) / 0.4)) * strongest;
 
-function Page({ game }: { game: Game }) {
-  const [tones, setTones] = useState<PictureTones>({});
+const answers = { play: ["LAUNCHING", 12_000], install: ["REQUESTING", 4000], failed: ["FAILED", 1400] } as const;
+
+function PlayButton({ game }: { game: Detail }) {
   const [pulse, answer] = usePulse();
-  const [starting, setStarting] = useState(false);
+  const [feedback, setFeedback] = useState<keyof typeof answers | null>(null);
   useEffect(() => {
-    if (!starting) return;
-    const timer = setTimeout(() => setStarting(false), 2600);
+    if (!feedback) return;
+    const timer = setTimeout(() => setFeedback(null), answers[feedback][1]);
     return () => clearTimeout(timer);
-  }, [starting]);
+  }, [feedback]);
+  if (game.Launch === "none") return null;
+  const busy = feedback === "play" || feedback === "install";
   return (
-    <article class="h-full bg-canvas">
+    <button
+      disabled={busy}
+      onClick={() => {
+        answer();
+        setFeedback(play(game.Id));
+      }}
+      class={`${pulse} play absolute bottom-[22px] left-5 flex h-[58px] min-w-[170px] items-center justify-center gap-[10px] rounded-full border-2 border-line-art bg-play px-8 text-[17px] font-bold tracking-[1.2px]`}
+    >
+      {busy ? <LoaderCircle size={16} strokeWidth={1.75} class="spin" /> : <Play size={16} strokeWidth={1.75} />}
+      {feedback ? answers[feedback][0] : game.Launch === "install" ? "INSTALL" : "PLAY"}
+    </button>
+  );
+}
+
+const text = (value: unknown) => (Array.isArray(value) ? value.join(", ") : value ? String(value) : "");
+
+function Page({ game }: { game: Detail }) {
+  const [tones, setTones] = useState<PictureTones>({});
+  const hero = text(game.LibHeroCache);
+  const logo = text(game.LibLogoCache);
+  const [unlocked, total] = [Number(game.SteamAchievementsUnlocked ?? 0), Number(game.SteamAchievementsTotal ?? 0)];
+  const reviews = Number(game.SteamReviewTotal ?? 0);
+  const discount = text(game.PriceDiscount);
+  const original = date(game.OriginalReleaseDate);
+  const media = Array.isArray(game.Media) && game.Media.length > 0;
+  const series = useMemo(() => timeline(game).length > 0, [game]);
+  const links = [["Website", game.OfficialWebsiteUrl], ["Steam", game.SteamPageUrl], ["RAWG", game.RawgUrl], ["IGDB", game.IgdbUrl], ["HowLongToBeat", game.HltbUrl]];
+  return (
+    <article class="facts-page h-full bg-canvas">
       <section class="relative h-3/5 overflow-hidden">
-        {game.hero && (
-          <img
-            src={game.hero}
-            onLoad={(e) => setTones(e as PictureTones)}
-            class="absolute inset-0 h-full w-full object-cover object-bottom"
-          />
+        {hero && (
+          <img src={hero} onLoad={(e) => setTones(e as PictureTones)} class="absolute inset-0 h-full w-full object-cover object-bottom" />
         )}
         <div
           class="pointer-events-none absolute inset-x-0 top-0 h-16 bg-linear-to-b from-canvas to-transparent transition-opacity duration-[220ms]"
@@ -51,75 +101,88 @@ function Page({ game }: { game: Game }) {
             background: "radial-gradient(circle at 100% 100%, var(--canvas), transparent 70%)",
           }}
         />
+        {!logo && <div class="pointer-events-none absolute inset-y-0 left-0 w-3/5 bg-linear-to-r from-play to-transparent" />}
         <div class="hero-title absolute flex items-center">
-          {game.logo ? (
-            <img src={game.logo} data-trim class="h-full w-full object-contain object-left" />
+          {logo ? (
+            <img src={logo} data-trim class="h-full w-full object-contain object-left" />
           ) : (
-            <h1 class="text-[42px] leading-[50px] font-bold tracking-[-0.63px]">{game.name}</h1>
+            <h1 class="text-[42px] leading-[50px] font-bold tracking-[-0.63px]">{game.Name}</h1>
           )}
         </div>
-        <button
-          onClick={() => {
-            answer();
-            setStarting(true);
-          }}
-          class={`${pulse} play absolute bottom-[22px] left-5 flex h-[58px] min-w-[170px] items-center justify-center gap-[10px] rounded-full border-2 border-line-art bg-play px-8 text-[17px] font-bold tracking-[1.2px]`}
-        >
-          {starting ? <LoaderCircle size={16} strokeWidth={1.75} class="spin" /> : <Play size={16} strokeWidth={1.75} />}
-          {game.installed ? (starting ? "LAUNCHING" : "PLAY") : starting ? "REQUESTING" : "INSTALL"}
-        </button>
-        <IconButton icon={Settings} label="Game settings" size={18} pulse class="absolute right-4 bottom-[15px] size-9" />
+        <PlayButton game={game} />
+        <IconButton
+          icon={Settings}
+          label="Game settings"
+          size={18}
+          pulse
+          class="absolute right-4 bottom-[15px] size-9"
+          onClick={() => set((s) => ({ overlay: s.overlay === "settings" ? null : "settings" }))}
+        />
       </section>
-      <section class="flex h-2/5 gap-8 overflow-hidden pt-[13px] pr-[15px] pb-5 pl-[21px]">
-        <div class="w-[268px] flex-none space-y-[7px]">
-          <Fact label="Publisher">{game.publisher}</Fact>
-          <Fact label="Developer">{game.developer}</Fact>
-          <Fact label="Genre">{game.genres.join(", ")}</Fact>
-          <Fact label="Release Date">{game.released}</Fact>
+      <section class="facts h-2/5 pt-[13px] pr-[15px] pb-5 pl-[21px]">
+        <div class="facts-side">
+          <Fact label="Publisher">{text(game.Publisher)}</Fact>
+          <Fact label="Developer">{text(game.Developer)}</Fact>
+          <Fact label="Genre">{text(game.Genres)}</Fact>
+          <Fact label="Themes">{text(game.Themes)}</Fact>
+          <Fact label="Game Modes">{text(game.GameModes)}</Fact>
+          <Fact label="Age Rating">{text(game.AgeRating)}</Fact>
+          <Fact label="Release Date">
+            {date(game.ReleaseDate) && (
+              <>
+                {date(game.ReleaseDate)}
+                {original && original !== date(game.ReleaseDate) && <small class="ml-2 text-[12px] text-muted">originally {original}</small>}
+              </>
+            )}
+          </Fact>
           <Fact label="Price">
-            {game.price && (
+            {text(game.Price) && (
               <span class="flex items-baseline gap-2">
-                {game.price}
-                {game.discount > 0 && <small class="text-[12px] font-semibold text-muted">({game.discount}% off {game.fullPrice})</small>}
+                {text(game.Price)}
+                {discount && <small class="text-[12px] font-semibold text-muted">{discount}</small>}
               </span>
             )}
           </Fact>
         </div>
-        <div class="min-w-0 flex-1 space-y-[7px]">
-          <Fact label="Steam Achievements">{game.achievements ? `${Math.round(game.achievements * Math.min(0.94, game.hours / 110))} / ${game.achievements}` : null}</Fact>
+        <div class="facts-main">
+          <Fact label="Steam Achievements">{total > 0 && `${unlocked} / ${total}`}</Fact>
+          <Fact label="Steam Reviews">
+            {text(game.SteamReviewSummary) && (
+              <span class="flex items-baseline gap-2">
+                {text(game.SteamReviewSummary)}
+                {reviews > 0 && <small class="text-[12px] font-semibold text-muted">{count(reviews)} reviews</small>}
+              </span>
+            )}
+          </Fact>
           <div class="flex gap-10 whitespace-nowrap">
-            <Fact label="Main Story">{hours(game.mainStory)}</Fact>
-            <Fact label="Completionist">{hours(game.completionist)}</Fact>
-            <Fact label="Played">{hours(game.hours)}</Fact>
+            <Fact label="Main Story">{playtime(game.TimeToCompleteMainStory)}</Fact>
+            <Fact label="Completionist">{playtime(game.TimeToCompleteCompletionist)}</Fact>
+            <Fact label="Controller">{controller(game)}</Fact>
           </div>
-          <Fact label="Description" class="max-w-[440px]">{game.description}</Fact>
+          <Fact label="Description" class="max-w-[440px]">{text(game.Description)}</Fact>
         </div>
-        <div class="flex w-[150px] flex-none flex-col items-end gap-[4px] text-[14px]">
+        <div class="facts-links">
           <div class="flex gap-2 pt-1 pb-1">
-            {Object.keys(platforms).filter((name) => game.platforms.includes(name)).map((name) => (
-              <img key={name} src={`Platforms/${platforms[name]}`} class="size-[22px] object-contain" />
+            {platforms(game.Platforms).map(({ file, name }) => (
+              <img key={name} src={`Platforms/${file}`} aria-label={name} class="size-[22px] object-contain" />
             ))}
           </div>
-          {["Website", game.source === "Steam" ? "Steam" : null, "IGDB", "HowLongToBeat"].map(
-            (name) => name && <span key={name} class="font-semibold underline underline-offset-2 hover:text-primary">{name}</span>,
-          )}
-          <span class="text-muted hover:text-ink">Media</span>
-          <span class="text-muted hover:text-ink">Franchise</span>
+          {links.map(([name, address]) => !!address && (
+            <button key={text(name)} class="font-semibold underline underline-offset-2 transition-colors duration-150 hover:text-primary" onClick={() => openLink(text(address))}>
+              {text(name)}
+            </button>
+          ))}
+          {media && <PageLink onClick={() => set({ overlay: "media" })}>Media</PageLink>}
+          {series && <PageLink onClick={() => set({ overlay: "franchise" })}>Franchise</PageLink>}
         </div>
       </section>
     </article>
   );
 }
 
-const platforms: Record<string, string> = {
-  windows: "windows_logo.png",
-  playstation: "playstation_logo.png",
-  xbox: "xbox_logo.png",
-  switch: "NintendoSwitch_logo.png",
-  mac: "MacOS_logo.png",
-  linux: "linux_logo.png",
-};
-const hours = (value: number) => (value ? `${value} Hours` : null);
+const PageLink = (props: { onClick: () => void; children: ComponentChildren }) => (
+  <button class="text-muted transition-colors duration-150 hover:text-ink" onClick={props.onClick}>{props.children}</button>
+);
 
 function Fact(props: { label: string; class?: string; children: ComponentChildren }) {
   if (!props.children) return null;

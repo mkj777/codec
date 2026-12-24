@@ -3,23 +3,32 @@ import { useEffect, useMemo, useState } from "react";
 import { Details } from "./Details";
 import { Library } from "./Library";
 import { kept, windowAction } from "./native";
-import { ContextMenu, FilterPopup, Options } from "./Overlays";
+import { Notices } from "./notices";
+import { Closing, ContextMenu, FilterPopup, Options, Resetting } from "./Overlays";
 import { IconButton } from "./parts";
 import { Rail } from "./Rail";
-import { set, useApp } from "./store";
+import { back, configure, maintain, set, useApp } from "./store";
+import { Welcome } from "./Welcome";
 
 export function App() {
-  const design = useApp((s) => s.design);
-  const rail = useApp((s) => s.rail);
+  const theme = useApp((s) => s.settings.Theme);
+  const rail = useApp((s) => !s.settings.IsSidebarCollapsed);
+  const welcome = useApp((s) => s.welcome);
   useEffect(() => {
-    document.documentElement.dataset.design = design;
-  }, [design]);
+    document.documentElement.dataset.design = theme === "Classic" ? "classic" : "codec";
+  }, [theme]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const state = useApp.getState();
       if (e.key === "Escape") {
-        set((s) => (s.menu ? { menu: null } : s.panel ? { panel: null } : { game: null }));
-      } else if (e.ctrlKey && e.key === "f" && useApp.getState().panel !== "options") {
-        set({ rail: true, panel: null });
+        const search = document.getElementById("search") as HTMLInputElement | null;
+        if (search && document.activeElement === search && !state.menu && !state.panel) {
+          if (state.query) set({ query: "" });
+          else search.blur();
+        } else back();
+      } else if (e.ctrlKey && e.key === "f" && !state.overlay && !state.welcome && (!state.panel || state.panel === "filter")) {
+        if (state.settings.IsSidebarCollapsed) configure({ IsSidebarCollapsed: false });
+        set({ panel: null });
         document.getElementById("search")?.focus();
       }
     };
@@ -32,15 +41,19 @@ export function App() {
       <main
         class="relative z-0 min-w-0 flex-1"
         style={{ "--page": rail ? "calc(100vw - 240px)" : "100vw" }}
-        onContextMenu={() => set((s) => (s.menu ? {} : { game: null }))}
+        onContextMenu={() => !useApp.getState().menu && back()}
       >
         <Library />
         <Details />
       </main>
+      {welcome && <Welcome />}
       <Caption />
       <FilterPopup />
       <Options />
+      <Closing />
       <ContextMenu />
+      {!welcome && <Notices />}
+      <Resetting />
       <Launch />
     </div>
   );
@@ -48,19 +61,38 @@ export function App() {
 
 /** One line of chrome over the page: back on the left, the window buttons on the right. */
 function Caption() {
-  const rail = useApp((s) => s.rail);
+  const rail = useApp((s) => !s.settings.IsSidebarCollapsed || s.welcome !== null);
+  const welcome = useApp((s) => s.welcome !== null);
   const inGame = useApp((s) => s.game !== null);
   return (
-    <div class={`absolute top-0 right-0 flex h-9 transition-[left] duration-[180ms] ease-out ${rail ? "left-60" : "left-0"}`} data-window="drag">
+    <div
+      class={`absolute top-0 right-0 flex h-9 transition-[left] duration-[180ms] ease-out ${rail && !welcome ? "left-60" : "left-0"}`}
+      data-window="drag"
+    >
       <div class="flex items-center gap-1 pl-[10px]" data-window="page">
-        {!rail && <IconButton icon={PanelLeftOpen} label="Open sidebar" class="h-[26px] w-7 text-ink-quiet" onClick={() => set({ rail: true })} />}
-        {inGame && <IconButton icon={ChevronLeft} label="Back" class="h-[26px] w-7 text-ink-quiet" pulse onClick={() => set({ game: null })} />}
+        {!rail && (
+          <IconButton
+            icon={PanelLeftOpen}
+            label="Show the sidebar"
+            class="h-[26px] w-7 text-ink-quiet"
+            onClick={() => configure({ IsSidebarCollapsed: false })}
+          />
+        )}
+        {inGame && (
+          <IconButton
+            icon={ChevronLeft}
+            label="Back to the library"
+            class="h-[26px] w-7 text-ink-quiet"
+            pulse
+            onClick={() => set({ game: null, overlay: null })}
+          />
+        )}
       </div>
       <div class="flex-1" />
       <CaptionButton part="page" label="Minimize" onClick={() => windowAction("minimize")}>
         <Minus size={14} strokeWidth={1.5} />
       </CaptionButton>
-      <CaptionButton part="maximize" label="Maximize" onClick={() => windowAction("maximize")}>
+      <CaptionButton part="maximize" label="Maximize or restore" onClick={() => windowAction("maximize")}>
         <Square size={11} strokeWidth={1.75} />
       </CaptionButton>
       <CaptionButton part="page" label="Close" close onClick={() => windowAction("close")}>
@@ -75,6 +107,7 @@ function CaptionButton(props: { part: string; label: string; close?: boolean; on
     <button
       aria-label={props.label}
       data-window={props.part}
+      tabIndex={-1}
       onClick={props.onClick}
       class={`flex h-9 w-[46px] items-center justify-center text-ink-soft transition-colors duration-150 ${props.close ? "hover:bg-[#c42b1c] hover:text-white" : "hover:bg-wash hover:text-ink"}`}
     >
@@ -83,23 +116,37 @@ function CaptionButton(props: { part: string; label: string; close?: boolean; on
   );
 }
 
+const LAUNCH_AT_LEAST = 2200;
+const LAUNCH_LEAVES = 300;
+
+/** Covers the start until both the sequence has played and the library is there. */
 function Launch() {
   const games = useApp((s) => s.games);
-  const [done, setDone] = useState(!!kept);
-  const tiles = useMemo(() => games.filter((g) => g.installed && g.cover).slice(0, 9), [games]);
+  const ready = useApp((s) => s.ready);
+  const [played, setPlayed] = useState(!!kept);
+  const [gone, setGone] = useState(!!kept);
+  const tiles = useMemo(() => games.filter((g) => g.installed && !g.hidden && g.cover).slice(0, 9), [ready]);
   useEffect(() => {
-    if (!games.length) return;
-    const timer = setTimeout(() => setDone(true), 2600);
+    if (!ready || played) return;
+    const timer = setTimeout(() => setPlayed(true), LAUNCH_AT_LEAST);
     return () => clearTimeout(timer);
-  }, [games.length > 0]);
-  if (done) return null;
+  }, [ready]);
+  useEffect(() => {
+    if (!played || gone) return;
+    const timer = setTimeout(() => {
+      setGone(true);
+      maintain();
+    }, LAUNCH_LEAVES);
+    return () => clearTimeout(timer);
+  }, [played]);
+  if (gone) return null;
   return (
-    <div class="launch absolute inset-0 flex items-center justify-center bg-canvas">
+    <div class={`launch ${played ? "leaving" : ""} absolute inset-0 flex items-center justify-center bg-canvas`} data-window="drag">
       <div class="mosaic relative grid grid-cols-[repeat(3,104px)] gap-3 overflow-hidden">
         {tiles.map((game, i) => (
           <img key={game.id} src={game.cover!} class="tile h-[156px] w-[104px] rounded-small object-cover" style={{ animationDelay: `${120 + i * 70}ms` }} />
         ))}
-        <span class="sweep absolute inset-y-0 w-[2px] bg-primary" />
+        {tiles.length > 0 && <span class="sweep absolute inset-y-0 w-[2px] bg-primary" />}
       </div>
       <h1 class="mark absolute text-[56px] leading-[67px] font-bold tracking-[-0.84px]">Codec</h1>
     </div>

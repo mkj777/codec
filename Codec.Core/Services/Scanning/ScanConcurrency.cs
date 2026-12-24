@@ -23,13 +23,13 @@ namespace Codec.Services.Scanning
         {
             int processors = Math.Max(1, processorCount ?? Environment.ProcessorCount);
             int validationWorkers = Math.Clamp(processors / 4, 2, 4);
-            int importWorkers = Math.Clamp(processors / 4, 2, 4);
+            const int importWorkers = 12;
 
             return new ScanConcurrencyOptions(
                 HeuristicWorkers: Math.Clamp(processors / 2, 2, 6),
                 ValidationWorkers: validationWorkers,
                 ImportWorkers: importWorkers,
-                NetworkOperations: 10,
+                NetworkOperations: 24,
                 DiskOperations: Math.Clamp(processors / 4, 1, 4),
                 FolderSizeOperations: Math.Clamp(processors / 8, 1, 2),
                 ImportQueueCapacity: Math.Max(8, importWorkers * 4),

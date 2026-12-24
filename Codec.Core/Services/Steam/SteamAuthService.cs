@@ -59,6 +59,9 @@ public sealed class SteamAuthService
 
     public event Action<byte[]>? QrCodeChanged;
 
+    /// <summary>The address behind the code, for a surface that draws the code itself.</summary>
+    public event Action<string>? ChallengeUrlChanged;
+
     public bool HasStoredToken
     {
         get
@@ -129,7 +132,11 @@ public sealed class SteamAuthService
                     IsPersistentSession = true
                 }).ConfigureAwait(false);
 
-                void PublishQr() => QrCodeChanged?.Invoke(CreateQrPng(authSession.ChallengeURL));
+                void PublishQr()
+                {
+                    QrCodeChanged?.Invoke(CreateQrPng(authSession.ChallengeURL));
+                    ChallengeUrlChanged?.Invoke(authSession.ChallengeURL);
+                }
                 authSession.ChallengeURLChanged = PublishQr;
                 PublishQr();
 

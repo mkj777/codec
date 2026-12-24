@@ -1,10 +1,11 @@
 import { render } from "react";
 import "./app.css";
 import { App } from "./App";
-import { kept, loadLibrary } from "./native";
-import { set, useApp } from "./store";
+import { kept, listen, start } from "./native";
+import { begin, receive, set, useApp } from "./store";
 
-globalThis.keep = () => JSON.stringify(useApp.getState());
+globalThis.keep = () => JSON.stringify({ ...useApp.getState(), quiet: true });
+listen(receive);
 if (kept) set(JSON.parse(kept));
-else loadLibrary().then((games) => set({ games }));
+else start().then(begin);
 render(<App />, document.getElementById("root")!);

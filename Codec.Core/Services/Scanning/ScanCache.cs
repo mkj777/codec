@@ -23,7 +23,8 @@ namespace Codec.Services.Scanning
         private static readonly JsonSerializerOptions JsonOptions = new()
         {
             WriteIndented = true,
-            PropertyNameCaseInsensitive = true
+            PropertyNameCaseInsensitive = true,
+            TypeInfoResolver = CodecJson.Resolver
         };
 
         private readonly ConcurrentDictionary<string, CachedScanResult> _entries;
@@ -175,7 +176,7 @@ namespace Codec.Services.Scanning
         {
             try
             {
-                byte[] content = JsonSerializer.SerializeToUtf8Bytes(_entries.Values, JsonOptions);
+                byte[] content = JsonSerializer.SerializeToUtf8Bytes(_entries.Values.ToArray(), JsonOptions);
                 if (await _store.WriteAsync(content).ConfigureAwait(false))
                     Debug.WriteLine($"Persisted scan cache with {_entries.Count} entries");
                 else

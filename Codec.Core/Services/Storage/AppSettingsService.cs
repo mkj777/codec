@@ -42,7 +42,7 @@ namespace Codec.Services.Storage
     {
         private const string SettingsFileName = "settings.json";
 
-        private readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
+        private readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true, TypeInfoResolver = CodecJson.Resolver };
         private readonly JsonFileStore _store;
 
         /// <param name="baseDirectory">Where settings.json lives. Defaults to the per-user app data folder.</param>

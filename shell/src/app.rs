@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant, SystemTime};
 
 use blitz_dom::FontContext;
@@ -18,12 +19,13 @@ use windows::Win32::UI::HiDpi::GetDpiForSystem;
 use windows::core::HSTRING;
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
-use winit::event_loop::{ActiveEventLoop, ControlFlow};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{WindowAttributes, WindowId};
 
 use crate::frame::Frame;
 use crate::page::Page;
 use crate::picture::{Pictures, PicturesReady};
+use crate::video::{FrameReady, Videos};
 use crate::render::{D2dWindowRenderer, DRAWN};
 use crate::script::Invoke;
 
@@ -33,10 +35,30 @@ pub enum Interface {
     Folder(PathBuf),
 }
 
+/// Where the window lies: its corner in physical pixels and the size of its content in logical ones.
+#[derive(Clone, Copy, Debug)]
+pub struct Place {
+    pub x: i32,
+    pub y: i32,
+    pub width: f64,
+    pub height: f64,
+    pub maximized: bool,
+}
+
+pub enum Closing {
+    Quit,
+    /// Leaves the app running behind an icon in the notification area.
+    Hide,
+    Stay,
+}
+
 pub struct Config {
     pub title: &'static str,
+    /// Tells this app from others that ask whether it already runs.
+    pub instance: u32,
     pub size: (f64, f64),
     pub min_size: (f64, f64),
+    pub place: Option<Place>,
     pub background: [u8; 3],
     pub fonts: Vec<&'static [u8]>,
     pub interface: Interface,
@@ -45,9 +67,34 @@ pub struct Config {
     /// Where pictures are kept at the size they are shown.
     pub picture_copies: PathBuf,
     pub invoke: Invoke,
+    /// Decides what the close button does.
+    pub closing: Box<dyn Fn() -> Closing>,
+    /// Called when the app ends, with the last place of its window.
+    pub leaving: Box<dyn Fn(Place)>,
 }
 
 struct Reload;
+struct Message(String);
+
+pub(crate) enum Wish {
+    Show,
+    Quit,
+}
+
+/// Reaches the running app from any thread.
+#[derive(Clone)]
+pub struct Messenger(BlitzShellProxy);
+
+impl Messenger {
+    /// Hands JSON to the interface, where it arrives as the data of a `native` event.
+    pub fn send(&self, json: String) {
+        self.0.send_event(BlitzShellEvent::embedder_event(Message(json)));
+    }
+
+    pub(crate) fn wish(&self, wish: Wish) {
+        self.0.send_event(BlitzShellEvent::embedder_event(wish));
+    }
+}
 
 /// Set by `CODEC_SYNTHETIC_INPUT` for tests: they post pointer messages while the real pointer is elsewhere,
 /// and their window must not take the focus away from whoever is using the computer.
@@ -112,6 +159,20 @@ impl Drop for Pace {
 }
 
 impl Config {
+    /// The folder of the interface, where its own pictures lie.
+    fn beside(&self) -> PathBuf {
+        match &self.interface {
+            Interface::Folder(folder) => folder.clone(),
+            #[allow(unreachable_patterns)]
+            _ => PathBuf::new(),
+        }
+    }
+
+    pub(crate) fn content(&self) -> (f64, f64) {
+        let (width, height) = self.place.map_or(self.size, |place| (place.width, place.height));
+        (width.max(self.min_size.0), height.max(self.min_size.1))
+    }
+
     fn page(&self, proxy: &BlitzShellProxy, kept: Option<String>) -> Page {
         let (script, style) = match &self.interface {
             Interface::Built { script, style } => (script.to_string(), style.to_string()),
@@ -127,11 +188,11 @@ impl Config {
         for font in &self.fonts {
             fonts.collection.register_fonts(Blob::new(Arc::new(*font)), None);
         }
-        let pictures = Rc::new(Pictures::new(self.pictures.clone(), self.picture_copies.clone(), proxy.clone()));
+        let pictures = Rc::new(Pictures::new([self.beside(), self.pictures.clone()], self.picture_copies.clone(), proxy.clone()));
         let scale = unsafe { GetDpiForSystem() } as f64 / 96.0;
         let physical = |length: f64| (length * scale).round() as u32;
-        let viewport = Viewport::new(physical(self.size.0), physical(self.size.1), scale as f32, ColorScheme::Dark);
-        Page::new(&script, &style, viewport, fonts, pictures, self.invoke.clone(), kept)
+        let viewport = Viewport::new(physical(self.content().0), physical(self.content().1), scale as f32, ColorScheme::Dark);
+        Page::new(&script, &style, viewport, fonts, pictures, Rc::new(Videos::new(proxy.clone())), self.invoke.clone(), kept)
     }
 }
 
@@ -167,9 +228,36 @@ fn follow(folder: PathBuf, proxy: BlitzShellProxy) {
     });
 }
 
-pub fn run(config: Config) {
-    let event_loop = create_default_event_loop();
-    let (proxy, queue) = BlitzShellProxy::new(event_loop.create_proxy());
+pub struct Shell {
+    event_loop: EventLoop,
+    proxy: BlitzShellProxy,
+    queue: Receiver<BlitzShellEvent>,
+}
+
+impl Default for Shell {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Shell {
+    pub fn new() -> Self {
+        let event_loop = create_default_event_loop();
+        let (proxy, queue) = BlitzShellProxy::new(event_loop.create_proxy());
+        Self { event_loop, proxy, queue }
+    }
+
+    pub fn messenger(&self) -> Messenger {
+        Messenger(self.proxy.clone())
+    }
+
+    pub fn run(self, config: Config) {
+        run(self, config);
+    }
+}
+
+fn run(shell: Shell, config: Config) {
+    let Shell { event_loop, proxy, queue } = shell;
     if let Interface::Folder(folder) = &config.interface {
         follow(folder.clone(), proxy.clone());
     }
@@ -177,7 +265,7 @@ pub fn run(config: Config) {
     let mut blitz = BlitzApplication::new(proxy, queue);
     let attributes = WindowAttributes::default()
         .with_title(config.title)
-        .with_surface_size(winit::dpi::LogicalSize::new(config.size.0, config.size.1))
+        .with_surface_size(winit::dpi::LogicalSize::new(config.content().0, config.content().1))
         .with_min_surface_size(winit::dpi::LogicalSize::new(config.min_size.0, config.min_size.1))
         .with_active(!synthetic_input())
         .with_visible(false);
@@ -200,8 +288,26 @@ impl App {
         };
         let proxy = self.blitz.proxy.clone();
         for view in self.blitz.windows.values_mut() {
-            if message.is::<PicturesReady>() {
+            if let Some(Message(json)) = message.downcast_ref() {
+                view.downcast_doc_mut::<Page>().script.emit("native", None, json);
+                view.request_redraw();
+            } else if let Some(wish) = message.downcast_ref::<Wish>() {
+                match (wish, self.frame) {
+                    (Wish::Show, Some(frame)) => {
+                        view.window.set_visible(true);
+                        frame.come_forward();
+                    }
+                    (Wish::Quit, Some(frame)) => {
+                        view.window.set_visible(false);
+                        (self.config.leaving)(frame.place());
+                        event_loop.exit();
+                    }
+                    _ => {}
+                }
+            } else if message.is::<PicturesReady>() {
                 view.downcast_doc_mut::<Page>().deliver_pictures();
+                view.request_redraw();
+            } else if message.is::<FrameReady>() {
                 view.request_redraw();
             } else if message.is::<Reload>() {
                 let kept = view.downcast_doc_mut::<Page>().script.keep();
@@ -219,6 +325,9 @@ impl App {
         self.shown = true;
         for view in self.blitz.windows.values_mut() {
             view.is_visible = true;
+            if self.config.place.is_some_and(|place| place.maximized) {
+                view.window.set_maximized(true);
+            }
             view.redraw();
             view.window.set_visible(true);
         }
@@ -231,7 +340,7 @@ impl ApplicationHandler for App {
         for view in self.blitz.windows.values_mut() {
             let Ok(RawWindowHandle::Win32(handle)) = view.window.window_handle().map(|h| h.as_raw()) else { continue };
             let page = Rc::downgrade(view.downcast_doc_mut::<Page>().document());
-            self.frame.get_or_insert_with(|| Frame::attach(HWND(handle.hwnd.get() as _), page, self.config.size));
+            self.frame.get_or_insert_with(|| Frame::attach(HWND(handle.hwnd.get() as _), page, Messenger(self.blitz.proxy.clone()), &self.config));
         }
     }
 
@@ -240,6 +349,19 @@ impl ApplicationHandler for App {
     }
 
     fn window_event(&mut self, event_loop: &dyn ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        if matches!(event, WindowEvent::CloseRequested) {
+            match (self.config.closing)() {
+                Closing::Quit => Messenger(self.blitz.proxy.clone()).wish(Wish::Quit),
+                Closing::Hide => {
+                    if let (Some(frame), Some(view)) = (self.frame, self.blitz.windows.get(&id)) {
+                        view.window.set_visible(false);
+                        frame.show_icon(self.config.title);
+                    }
+                }
+                Closing::Stay => {}
+            }
+            return;
+        }
         let resized = matches!(event, WindowEvent::SurfaceResized(_));
         let start = matches!(event, WindowEvent::RedrawRequested).then(Instant::now);
         #[cfg(feature = "devtools")]

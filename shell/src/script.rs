@@ -11,6 +11,7 @@ use rquickjs::function::IntoArgs;
 use rquickjs::{CatchResultExt, Context, Ctx, Function, Object, Persistent, Runtime, Value};
 
 use crate::picture::{Picture, Pictures};
+use crate::video::{Video, Videos};
 
 pub type Invoke = Rc<dyn Fn(&str, &str) -> Option<String>>;
 
@@ -30,6 +31,7 @@ fn attribute(name: &str) -> QualName {
 struct Host {
     doc: Rc<RefCell<BaseDocument>>,
     pictures: Rc<Pictures>,
+    videos: Rc<Videos>,
     invoke: Invoke,
     kept: Option<String>,
     listeners: RefCell<HashMap<String, i32>>,
@@ -61,6 +63,9 @@ impl Host {
         let id = self.edit(|m| m.create_element(name, Vec::new()));
         if picture {
             let widget = Picture::new(self.pictures.clone(), id);
+            self.doc.borrow_mut().set_custom_widget(id, Box::new(widget));
+        } else if tag == "video" {
+            let widget = Video::new(self.videos.clone(), id);
             self.doc.borrow_mut().set_custom_widget(id, Box::new(widget));
         }
         number(id)
@@ -158,6 +163,7 @@ fn install<'js>(ctx: &Ctx<'js>, host: &Rc<Host>) -> rquickjs::Result<()> {
     export!("drop", |h, id: f64| {
         h.edit(|m| m.remove_and_drop_node(node(id)));
     });
+    export!("video", |h, id: f64, action: String, value: f64| h.videos.control(node(id), &action, value));
     export!("rect", |h, id: f64| h.rect(id));
     export!("scroller", |h, id: f64| h.scroller(id));
     export!("scrollTo", |h, id: f64, x: f64, y: f64, smooth: bool| h.scroll_to(id, x, y, smooth));
@@ -247,6 +253,7 @@ impl Script {
         doc: Rc<RefCell<BaseDocument>>,
         roots: [NodeId; 4],
         pictures: Rc<Pictures>,
+        videos: Rc<Videos>,
         invoke: Invoke,
         kept: Option<String>,
     ) -> rquickjs::Result<Self> {
@@ -255,6 +262,7 @@ impl Script {
         let host = Rc::new(Host {
             doc,
             pictures,
+            videos,
             invoke,
             kept,
             listeners: RefCell::default(),

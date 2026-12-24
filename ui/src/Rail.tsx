@@ -1,13 +1,15 @@
 import { PanelLeftClose, Search, Settings, SlidersHorizontal, Star } from "lucide-preact";
-import { memo } from "react";
+import { memo, useEffect } from "react";
 import { IconButton, useWindowed } from "./parts";
-import { type Game, set, useApp, useShown } from "./store";
+import { configure, type Game, set, useApp, useRail, useReady } from "./store";
 
 const ROW = 29;
 
 export function Rail() {
-  const open = useApp((s) => s.rail);
+  const open = useApp((s) => !s.settings.IsSidebarCollapsed);
   const query = useApp((s) => s.query);
+  const any = useReady().length > 0;
+  const first = useRail()[0]?.id;
   return (
     <aside
       class={`relative h-full flex-none overflow-hidden bg-rail transition-[width] duration-[180ms] ease-out ${open ? "w-60" : "w-0"}`}
@@ -16,11 +18,11 @@ export function Rail() {
         class={`flex h-full w-60 flex-col border-r border-line transition-opacity duration-[160ms] ease-out ${open ? "" : "opacity-0"}`}
       >
         <header class="flex h-10 flex-none items-center justify-between pr-[11px] pl-4" data-window="drag">
-          <button class="text-[18px] leading-6 font-bold tracking-[-0.27px]" data-window="page" onClick={() => set({ game: null })}>
+          <button class="text-[18px] leading-6 font-bold tracking-[-0.27px]" data-window="page" onClick={() => set({ game: null, overlay: null })}>
             Codec
           </button>
           <span data-window="page">
-            <IconButton icon={PanelLeftClose} label="Close sidebar" class="h-[26px] w-7 text-ink-quiet" onClick={() => set({ rail: false })} />
+            <IconButton icon={PanelLeftClose} label="Hide the sidebar" class="h-[26px] w-7 text-ink-quiet" onClick={() => configure({ IsSidebarCollapsed: true })} />
           </span>
         </header>
         <div class="flex flex-none gap-[5px] px-[10px] pt-[7px] pb-3">
@@ -34,21 +36,26 @@ export function Rail() {
                 aria-label="Search"
                 value={query}
                 onInput={(e) => set({ query: e.currentTarget.value })}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && first) set({ game: first, overlay: null });
+                }}
               />
             </span>
           </label>
           <IconButton
             icon={SlidersHorizontal}
-            label="View and sort"
+            label="Filter and sort"
             size={14}
             class="h-7 w-7 rounded-medium bg-wash hover:bg-wash-press"
             onClick={() => set((s) => ({ panel: s.panel === "filter" ? null : "filter" }))}
           />
         </div>
         <GameList />
-        <div class="flex h-[140px] flex-none items-end justify-center pb-2">
-          <img src="shrimpSleep.png" class="h-[134px] w-[204px] object-contain" />
-        </div>
+        {any && (
+          <div class="flex h-[140px] flex-none items-end justify-center pb-2">
+            <img src="shrimpSleep.png" class="h-[134px] w-[204px] object-contain" />
+          </div>
+        )}
         <button
           class="flex h-[39px] flex-none items-center gap-2 border-t border-line px-4 text-muted transition-colors duration-150 hover:bg-row-hover hover:text-ink"
           onClick={() => set({ panel: "options" })}
@@ -62,8 +69,14 @@ export function Rail() {
 }
 
 function GameList() {
-  const games = useShown();
+  const games = useRail();
+  const any = useReady().length > 0;
   const current = useApp((s) => s.game);
+  const query = useApp((s) => s.query);
+  const first = games[0]?.id;
+  useEffect(() => {
+    if (query.trim() && first && useApp.getState().game) set({ game: first, overlay: null });
+  }, [query, first]);
   const list = useWindowed(games.length, ROW, 6);
   return (
     <div class="relative min-h-0 flex-1">
@@ -74,6 +87,7 @@ function GameList() {
           ))}
         </div>
       </div>
+      {!games.length && <p class="absolute top-1 left-[17px] text-muted">{any ? "Nothing found" : "No games yet"}</p>}
       <div class="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-linear-to-t from-rail to-transparent" />
     </div>
   );
@@ -81,7 +95,7 @@ function GameList() {
 
 const Row = memo(({ game, on }: { game: Game; on: boolean }) => (
   <button
-    onClick={() => set({ game: game.id })}
+    onClick={() => set({ game: game.id, overlay: null })}
     onContextMenu={(e) => {
       e.preventDefault();
       set({ menu: { game: game.id, x: e.clientX, y: e.clientY } });

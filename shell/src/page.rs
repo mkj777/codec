@@ -11,6 +11,7 @@ use blitz_traits::shell::Viewport;
 use blitz_traits::time::Timestamp;
 
 use crate::picture::Pictures;
+use crate::video::Videos;
 use crate::script::{Invoke, Listeners, Script};
 
 pub const WHEEL_NOTCH: f64 = 100.0;
@@ -37,6 +38,7 @@ impl Page {
         viewport: Viewport,
         fonts: FontContext,
         pictures: Rc<Pictures>,
+        videos: Rc<Videos>,
         invoke: Invoke,
         kept: Option<String>,
     ) -> Self {
@@ -53,7 +55,7 @@ impl Page {
         let find = |selector: &str| doc.query_selector(selector).ok().flatten().unwrap();
         let roots = [find("html"), find("head"), find("body"), find("#root")];
         let doc = Rc::new(RefCell::new(doc));
-        let runner = Script::new(doc.clone(), roots, pictures.clone(), invoke, kept).unwrap();
+        let runner = Script::new(doc.clone(), roots, pictures.clone(), videos, invoke, kept).unwrap();
         runner.load(script);
         Self { doc, script: Rc::new(runner), pictures, glide: None }
     }

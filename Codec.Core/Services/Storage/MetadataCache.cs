@@ -29,12 +29,13 @@ namespace Codec.Services.Storage
 
         private sealed record CacheEntry(string Content, DateTime TimestampUtc);
         private sealed record WarmupRequest(string Partition, string Url, TimeSpan? MaxAge);
-        private sealed record DiskEntry(string Url, string Content, DateTime CachedAtUtc);
+        internal sealed record DiskEntry(string Url, string Content, DateTime CachedAtUtc);
 
         private static readonly JsonSerializerOptions DiskJsonOptions = new()
         {
             WriteIndented = false,
-            PropertyNameCaseInsensitive = true
+            PropertyNameCaseInsensitive = true,
+            TypeInfoResolver = CodecJson.Resolver
         };
 
         /// <summary>

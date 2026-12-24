@@ -10,7 +10,7 @@ export default defineConfig(({ command }) => ({
       react: "preact/compat",
     },
   },
-  publicDir: command === "serve" ? "../demo" : false,
+  publicDir: command === "serve" ? "../demo" : "public",
   build: {
     target: "es2023",
     modulePreload: false,

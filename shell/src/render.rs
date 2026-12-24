@@ -29,6 +29,8 @@ use windows::Win32::Graphics::Dxgi::*;
 use windows::core::{Interface, Result};
 use windows_numerics::{Matrix3x2, Vector2};
 
+use crate::video::Frames;
+
 const LARGEST_SURFACE: u32 = 16384;
 const TOLERANCE: f64 = 0.1;
 const SHADOW_CACHE_LIMIT: usize = 96;
@@ -969,6 +971,7 @@ impl D2dScene<'_> {
 enum Resource {
     Waiting(GpuImage),
     Ready(ID2D1BitmapBrush1),
+    Video(Box<Frames>),
 }
 
 #[derive(Default)]
@@ -978,11 +981,14 @@ struct Resources {
 
 impl Resources {
     fn register(&mut self, resource: Box<dyn Any>) -> std::result::Result<ResourceId, RegisterResourceError> {
-        let image = resource
-            .downcast::<GpuImage>()
-            .map_err(|_| RegisterResourceError::from(RegisterResourceErrorKind::UnsupportedResourceKind))?;
+        let resource = match resource.downcast::<GpuImage>() {
+            Ok(image) => Resource::Waiting(*image),
+            Err(other) => other.downcast::<Frames>().map(Resource::Video).map_err(|_| {
+                RegisterResourceError::from(RegisterResourceErrorKind::UnsupportedResourceKind)
+            })?,
+        };
         let id = ResourceId::new();
-        self.entries.insert(id, Resource::Waiting(*image));
+        self.entries.insert(id, resource);
         Ok(id)
     }
 
@@ -994,6 +1000,7 @@ impl Resources {
         }
         match entry {
             Resource::Ready(brush) => Some(brush.clone()),
+            Resource::Video(frames) => frames.brush(gpu, dc),
             Resource::Waiting(_) => None,
         }
     }

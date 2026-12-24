@@ -20,6 +20,7 @@ use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
 };
 use windows::Win32::System::Com::StructuredStorage::PROPBAG2;
+use windows::Win32::System::Com::Urlmon::URLDownloadToCacheFileW;
 use windows::Win32::System::Variant::VARIANT;
 use windows::core::{HSTRING, Interface, PWSTR, w};
 
@@ -59,16 +60,26 @@ struct Queue {
 
 /// Decodes pictures on a few short-lived threads, newest request first.
 pub struct Pictures {
-    root: PathBuf,
+    roots: [PathBuf; 2],
     proxy: BlitzShellProxy,
     queue: Arc<Queue>,
     ready: RefCell<HashMap<NodeId, GpuImage>>,
 }
 
 impl Pictures {
-    pub fn new(root: PathBuf, copies: PathBuf, proxy: BlitzShellProxy) -> Self {
+    pub fn new(roots: [PathBuf; 2], copies: PathBuf, proxy: BlitzShellProxy) -> Self {
         let queue = Arc::new(Queue { copies, ..Default::default() });
-        Self { root, proxy, queue, ready: RefCell::default() }
+        Self { roots, proxy, queue, ready: RefCell::default() }
+    }
+
+    /// Pictures of the interface lie next to it, all others in the data folder or on the web.
+    fn find(&self, source: &str) -> PathBuf {
+        if source.starts_with("https://") {
+            return source.into();
+        }
+        let [beside, data] = &self.roots;
+        let path = beside.join(source);
+        if path.exists() { path } else { data.join(source) }
     }
 
     fn request(&self, job: Job) {
@@ -98,6 +109,15 @@ impl Pictures {
     }
 }
 
+/// A picture on the web comes through the cache that Windows keeps for them.
+fn fetched(job: Job) -> Option<Job> {
+    let Some(address) = job.path.to_str().filter(|path| path.starts_with("https://")) else { return Some(job) };
+    let mut file = [0; 1024];
+    unsafe { URLDownloadToCacheFileW(None, &HSTRING::from(address), &mut file, 0, None) }.ok()?;
+    let length = file.iter().position(|c| *c == 0)?;
+    Some(Job { path: String::from_utf16_lossy(&file[..length]).into(), ..job })
+}
+
 fn work(queue: &Queue, proxy: &BlitzShellProxy) {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
@@ -124,6 +144,7 @@ fn work(queue: &Queue, proxy: &BlitzShellProxy) {
                 continue;
             }
             let Some(factory) = &factory else { continue };
+            let Some(job) = fetched(job) else { continue };
             let copy = copy_of(&queue.copies, &job);
             let kept = copy.as_ref().and_then(|copy| decode(factory, copy, &Job { trim: false, ..job.clone() }).ok());
             let new = kept.is_none();
@@ -355,7 +376,7 @@ impl Widget for Picture {
     fn attribute_changed(&mut self, name: &str, _: Option<&str>, value: Option<&str>) {
         if name == "data-src" {
             self.cancel();
-            self.source = value.filter(|v| !v.is_empty()).map(|v| self.pictures.root.join(v));
+            self.source = value.filter(|v| !v.is_empty()).map(|v| self.pictures.find(v));
         } else if name == "data-trim" {
             self.trim = value.is_some();
         }

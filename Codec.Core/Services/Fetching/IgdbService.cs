@@ -28,6 +28,7 @@ namespace Codec.Services.Fetching
         private const string ArtworksEndpoint = ProxyBase + "/artworks";
         private const string MultiQueryEndpoint = ProxyBase + "/multiquery";
         private const int MaxMultiQuerySize = 10;
+        private const int MaxRequestsInFlight = 4;
         private static readonly TimeSpan MultiQueryCollectionWindow = TimeSpan.FromMilliseconds(25);
         private static readonly TimeSpan RequestInterval = TimeSpan.FromMilliseconds(250);
         private static readonly TimeSpan[] RateLimitBackoffs =
@@ -42,6 +43,8 @@ namespace Codec.Services.Fetching
         private readonly ConcurrentDictionary<int, int> _steamIdByIgdbIdCache = new();
         private readonly ConcurrentQueue<IgdbQueuedRequest> _pendingRequests = new();
         private readonly SemaphoreSlim _dispatcherGate = new(1, 1);
+        private readonly SemaphoreSlim _inFlight = new(MaxRequestsInFlight, MaxRequestsInFlight);
+        private readonly object _startGate = new();
         private DateTime _nextRequestStartUtc = DateTime.MinValue;
 
         public IgdbService()
@@ -1346,17 +1349,16 @@ limit 200;";
                 while (!_pendingRequests.IsEmpty)
                 {
                     await Task.Delay(MultiQueryCollectionWindow).ConfigureAwait(false);
+                    await _inFlight.WaitAsync().ConfigureAwait(false);
+                    // The batch is taken when its turn to start has come, so it holds everything asked for until then.
+                    await WaitForStartAsync(CancellationToken.None).ConfigureAwait(false);
 
                     var batch = new List<IgdbQueuedRequest>(MaxMultiQuerySize);
-                    if (!_pendingRequests.TryDequeue(out var first))
+                    if (_pendingRequests.TryDequeue(out var first))
                     {
-                        continue;
-                    }
-                    batch.Add(first);
-
-                    if (!first.IsDirectSearch)
-                    {
-                        while (batch.Count < MaxMultiQuerySize &&
+                        batch.Add(first);
+                        while (!first.IsDirectSearch &&
+                               batch.Count < MaxMultiQuerySize &&
                                _pendingRequests.TryPeek(out var next) &&
                                !next.IsDirectSearch &&
                                _pendingRequests.TryDequeue(out var queued))
@@ -1364,39 +1366,7 @@ limit 200;";
                             batch.Add(queued);
                         }
                     }
-
-                    try
-                    {
-                        if (first.IsDirectSearch)
-                        {
-                            Debug.WriteLine($"[IGDB] Direct search: {first.Endpoint}");
-                            string result = await SendRequestAsync(first.Url, first.Body).ConfigureAwait(false);
-                            first.Completion.TrySetResult(result);
-                            continue;
-                        }
-
-                        IReadOnlyDictionary<string, string> results = await SendMultiQueryAsync(batch).ConfigureAwait(false);
-                        for (int i = 0; i < batch.Count; i++)
-                        {
-                            string queryName = $"q{i}";
-                            if (results.TryGetValue(queryName, out string? result))
-                            {
-                                batch[i].Completion.TrySetResult(result);
-                            }
-                            else
-                            {
-                                batch[i].Completion.TrySetException(
-                                    new InvalidOperationException($"IGDB multi-query response did not contain '{queryName}'."));
-                            }
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        foreach (var queued in batch)
-                        {
-                            queued.Completion.TrySetException(ex);
-                        }
-                    }
+                    _ = SendBatchAsync(batch);
                 }
             }
             finally
@@ -1406,6 +1376,65 @@ limit 200;";
                 {
                     _ = DispatchQueuedRequestsAsync();
                 }
+            }
+        }
+
+        private async Task SendBatchAsync(List<IgdbQueuedRequest> batch)
+        {
+            try
+            {
+                if (batch.Count == 0)
+                {
+                    return;
+                }
+
+                if (batch[0].IsDirectSearch)
+                {
+                    batch[0].Completion.TrySetResult(await SendRequestAsync(batch[0].Url, batch[0].Body).ConfigureAwait(false));
+                    return;
+                }
+
+                IReadOnlyDictionary<string, string> results = await SendMultiQueryAsync(batch).ConfigureAwait(false);
+                for (int i = 0; i < batch.Count; i++)
+                {
+                    string queryName = $"q{i}";
+                    if (results.TryGetValue(queryName, out string? result))
+                    {
+                        batch[i].Completion.TrySetResult(result);
+                    }
+                    else
+                    {
+                        batch[i].Completion.TrySetException(
+                            new InvalidOperationException($"IGDB multi-query response did not contain '{queryName}'."));
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                foreach (var queued in batch)
+                {
+                    queued.Completion.TrySetException(ex);
+                }
+            }
+            finally
+            {
+                _inFlight.Release();
+            }
+        }
+
+        private async Task WaitForStartAsync(CancellationToken cancellationToken)
+        {
+            TimeSpan wait;
+            lock (_startGate)
+            {
+                DateTime now = DateTime.UtcNow;
+                DateTime start = _nextRequestStartUtc > now ? _nextRequestStartUtc : now;
+                _nextRequestStartUtc = start + RequestInterval;
+                wait = start - now;
+            }
+            if (wait > TimeSpan.Zero)
+            {
+                await Task.Delay(wait, cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -1451,14 +1480,8 @@ limit 200;";
                     if (attempt > 0)
                     {
                         await Task.Delay(RateLimitBackoffs[attempt - 1], cancellationToken).ConfigureAwait(false);
+                        await WaitForStartAsync(cancellationToken).ConfigureAwait(false);
                     }
-
-                    TimeSpan throttleDelay = _nextRequestStartUtc - DateTime.UtcNow;
-                    if (throttleDelay > TimeSpan.Zero)
-                    {
-                        await Task.Delay(throttleDelay, cancellationToken).ConfigureAwait(false);
-                    }
-                    _nextRequestStartUtc = DateTime.UtcNow + RequestInterval;
 
                     using var content = new StringContent(body, Encoding.UTF8, "text/plain");
                     using var response = await _http.PostAsync(url, content, cancellationToken).ConfigureAwait(false);

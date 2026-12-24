@@ -4,3 +4,4 @@ using System.Runtime.CompilerServices;
 // Core calls them. The tests do, and this line came across from the WinUI project's own
 // AssemblyInfo when Core was extracted.
 [assembly: InternalsVisibleTo("Codec.Tests")]
+[assembly: InternalsVisibleTo("codec-core")]

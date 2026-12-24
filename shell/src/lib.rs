@@ -6,5 +6,7 @@ mod page;
 mod picture;
 mod render;
 mod script;
+mod video;
 
-pub use app::{Config, Interface, run};
+pub use app::{Closing, Config, Interface, Messenger, Place, Shell};
+pub use frame::{reach_running, wait_for, window};

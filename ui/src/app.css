@@ -8,6 +8,7 @@
   --primary: #f0f0f0;
   --on-primary: #1c1c1c;
   --star: #d4a832;
+  --danger: #e5766b;
   --ink: #ffffff;
   --ink-soft: #ffffffcc;
   --ink-quiet: #ffffffb3;
@@ -67,6 +68,7 @@
   --color-primary: var(--primary);
   --color-on-primary: var(--on-primary);
   --color-star: var(--star);
+  --color-danger: var(--danger);
   --color-ink: var(--ink);
   --color-ink-soft: var(--ink-soft);
   --color-ink-quiet: var(--ink-quiet);
@@ -128,12 +130,20 @@
   &.rise {
     transform: translateY(10px);
   }
+  &.drawer {
+    transform: translateX(26px);
+  }
   &.shown {
     opacity: 1;
     visibility: visible;
     transform: none;
     transition-delay: 0s;
   }
+}
+
+button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .cover {
@@ -211,6 +221,69 @@
   left: calc(20px + var(--inset));
   width: clamp(300px, calc(var(--height) * 2.2), 520px);
   height: var(--height);
+}
+
+/* Facts, copy and links side by side; the links drop below when the page gets narrow or low. */
+.facts {
+  display: grid;
+  grid-template-columns: 268px minmax(0, 1fr) 150px;
+  gap: 0 32px;
+  overflow-y: auto;
+  align-content: start;
+  & .facts-side,
+  & .facts-main {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  & .facts-links {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    font-size: 14px;
+  }
+}
+
+.seek {
+  animation: seek 1.4s ease-in-out infinite;
+}
+@keyframes seek {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+.flyer {
+  animation: drop 0.72s cubic-bezier(0.4, 0, 0.7, 1) both;
+}
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translate(var(--from), -10px) rotate(-8deg);
+  }
+  25% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+    transform: translate(0, 96px) scale(0.75);
+  }
+  to {
+    opacity: 0;
+    transform: translate(0, 122px) scale(0.6);
+  }
+}
+.settle {
+  animation: settle-crate 0.35s var(--ease-codec) 0.55s;
+}
+@keyframes settle-crate {
+  25% {
+    transform: translateY(3px);
+  }
 }
 
 .pulse-0 {
@@ -302,7 +375,9 @@
 }
 
 .launch {
-  animation: leave 0.3s var(--ease-codec) 2.2s both;
+  &.leaving {
+    animation: leave 0.3s var(--ease-codec) both;
+  }
   & .mosaic {
     animation:
       contract 0.5s var(--ease-codec) 1.35s both,

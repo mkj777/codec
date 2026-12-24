@@ -1,4 +1,4 @@
-﻿using Codec.Services.Scanning;
+using Codec.Services.Scanning;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -31,7 +31,8 @@ namespace Codec.Services.Resolving
         {
             PropertyNameCaseInsensitive = true,
             ReadCommentHandling = JsonCommentHandling.Skip,
-            NumberHandling = JsonNumberHandling.AllowReadingFromString
+            NumberHandling = JsonNumberHandling.AllowReadingFromString,
+            TypeInfoResolver = CodecJson.Resolver
         };
 
         private readonly HashSet<string> DeprioritizedTerms = new(StringComparer.OrdinalIgnoreCase)

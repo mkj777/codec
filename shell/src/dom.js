@@ -390,13 +390,34 @@
       this.toggleAttribute("checked", !!on);
     }
   }
-  // A picture is decoded off the main thread and only lives on the graphics card.
-  class HTMLImageElement extends HTMLElement {
+  // Pictures and videos are decoded off the main thread and only live on the graphics card.
+  class HTMLSourceElement extends HTMLElement {
     setAttribute(name, value) {
       super.setAttribute(name === "src" ? "data-src" : name, value);
     }
     removeAttribute(name) {
       super.removeAttribute(name === "src" ? "data-src" : name);
+    }
+  }
+  class HTMLVideoElement extends HTMLSourceElement {
+    play() {
+      host.video(this.$, "play", 0);
+      return Promise.resolve();
+    }
+    pause() {
+      host.video(this.$, "pause", 0);
+    }
+    get paused() {
+      return !host.video(this.$, "playing", 0);
+    }
+    get duration() {
+      return host.video(this.$, "length", 0);
+    }
+    get currentTime() {
+      return host.video(this.$, "time", 0);
+    }
+    set currentTime(seconds) {
+      host.video(this.$, "seek", seconds);
     }
   }
 
@@ -430,7 +451,7 @@
     return queryAll(this, selector)[0] ?? null;
   };
 
-  const kinds = { input: HTMLInputElement, textarea: HTMLInputElement, img: HTMLImageElement };
+  const kinds = { input: HTMLInputElement, textarea: HTMLInputElement, img: HTMLSourceElement, video: HTMLVideoElement };
   const listenable = EventTarget.prototype;
   const document = Object.assign(new EventTarget(), {
     nodeType: 9,
