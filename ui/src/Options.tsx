@@ -5,7 +5,7 @@ import { GitHubMark, SteamMark } from "./marks";
 import { tell } from "./native";
 import { Button, Hairline, openLink, Reveal } from "./parts";
 import { Group, Heading, Row, Switch, Verb } from "./popup";
-import { configure, connectSteam, isConnected, restore, scan, type Settings, set, useApp, useShelf } from "./store";
+import { configure, connectSteam, isConnected, restore, scan, type Settings, set, syncSteam, useApp, useShelf } from "./store";
 
 const pages = [
   { name: "Library", icon: Library, page: LibraryPage },
@@ -122,7 +122,7 @@ function SteamPage() {
           <>
             <Row name="Steam account" note={`Connected as ${account}`}>
               <div class="flex gap-2">
-                <Button disabled={steam.busy} onClick={() => tell("core", { do: "steam" })}>{steam.busy ? "Syncing" : "Sync now"}</Button>
+                <Button disabled={steam.busy} onClick={syncSteam}>{steam.busy ? "Syncing" : "Sync now"}</Button>
                 <Button onClick={() => set({ question: disconnect })}>Disconnect</Button>
               </div>
             </Row>

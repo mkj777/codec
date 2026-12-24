@@ -47,9 +47,8 @@ export type Message =
   | { on: "steam"; state: string; background: boolean; message?: string; done: number; total: number }
   | { on: "steam-code"; rows: string[] }
   | { on: "picked"; what: string; path: string | null; folder: string | null }
-  | { on: "reset-failed"; error: string }
   | { on: "update"; status: "Checking" | "Downloading" | "Ready" | "NoUpdateFound" | "Error" | "DevelopmentMode"; percent: number; asked: boolean }
-  | { on: "back" | "closing" | "idle" | "hidden" | "shown" | "quit" };
+  | { on: "back" | "closing" | "idle" | "hidden" | "shown" | "quit" | "reset-failed" };
 
 type Answers = {
   start: Start;

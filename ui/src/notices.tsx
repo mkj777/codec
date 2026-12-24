@@ -56,12 +56,12 @@ export const percent = (text: string, value: number) => `${text}, ${Math.round(M
 
 const icons = { working: LoaderCircle, download: Download, update: RefreshCw, done: Check, info: Info, warning: TriangleAlert, error: CircleAlert };
 
-export function Notices() {
+export function Notices({ inert }: { inert: boolean }) {
   const notices = useNotices((s) => s.notices);
   const shown = [...notices].sort((a, b) => rank(a) - rank(b)).slice(0, AT_ONCE);
   if (!shown.length) return null;
   return (
-    <div class="absolute right-5 bottom-5 flex w-80 flex-col gap-2">
+    <div inert={inert} class="absolute right-5 bottom-5 flex w-80 flex-col gap-2">
       {notices.filter((n) => shown.includes(n)).reverse().map((n) => <Card key={n.id} notice={n} />)}
     </div>
   );

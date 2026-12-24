@@ -136,7 +136,7 @@ export function begin(start: Start) {
   if (start.administrator)
     notify({ id: "admin", kind: "warning", text: "Running as Administrator", detail: "Some features may not work correctly.", closes: true });
   if (unreadable)
-    notify({ id: "library", kind: "error", text: "Library could not be read", detail: "The file was set aside, not deleted. Restart Codec to try again.", closes: true });
+    notify({ id: "library", kind: "error", text: "Library could not be read", detail: "Nothing was deleted. Restart Codec to try again.", closes: true });
   if (start.outcome === "recovered") notify({ id: "library", kind: "info", text: "Library restored from backup", closes: true });
   setInterval(() => !now().hidden && isConnected(now()) && tell("core", { do: "achievements" }), HALF_AN_HOUR);
 }
@@ -167,6 +167,8 @@ function merge(id: string, change: GameRecord) {
   set((s) => {
     const revision = s.revision + 1;
     if (!s.games.some((g) => g.id === id)) {
+      // Only a whole record brings a game; this one is gone.
+      if (!("Id" in change)) return {};
       return { revision, games: [...s.games, { name: "", key: "", words: "", ...fresh, ...update, id }] };
     }
     if (!Object.keys(update).length) return { revision };
@@ -189,7 +191,17 @@ export function restore(game: Game) {
   notify({ id: "action", kind: "done", text: "Game restored", detail: game.name, hides: true });
 }
 
-export const scan = () => tell("core", { do: "scan" });
+// What the player asks for shows at once. `settle` takes it back when the work process ends without having begun.
+export const scan = () => {
+  reached = 0;
+  dismiss("scan");
+  set((s) => ({ importing: { ...s.importing, active: true, scanning: true, added: 0, left: 0 } }));
+  tell("core", { do: "scan" });
+};
+export const syncSteam = () => {
+  set((s) => ({ steam: { ...s.steam, busy: true } }));
+  tell("core", { do: "steam" });
+};
 export const connectSteam = () => {
   set((s) => ({ steam: { ...s.steam, waiting: true, code: null } }));
   tell("core", { do: "steam", code: true });
@@ -216,7 +228,11 @@ export function receive(message: Message) {
       merge(message.id, message.set);
       break;
     case "gone":
-      set((s) => ({ games: s.games.filter((g) => g.id !== message.id) }));
+      set((s) => ({
+        games: s.games.filter((g) => g.id !== message.id),
+        ...(s.game === message.id && { game: null, overlay: null }),
+        ...(s.menu?.game === message.id && { menu: null }),
+      }));
       break;
     case "details":
       set((s) => ({ loading: [...s.loading.filter((id) => id !== message.id), ...(message.loading ? [message.id] : [])] }));
@@ -266,7 +282,7 @@ export function receive(message: Message) {
       break;
     case "reset-failed":
       set({ resetting: false });
-      notify({ id: "reset", kind: "error", text: "Codec could not be reset", detail: message.error, closes: true });
+      notify({ id: "reset", kind: "error", text: "Codec could not be reset", detail: "Another program may be using its files. Close it, then try again.", closes: true });
       break;
     case "idle":
       settle();
@@ -297,7 +313,7 @@ function settle() {
       added: importing.added, skipped: 0, failed: 0, queued: 0, processing: 0, issues: [],
     });
   }
-  if (steam.busy) showSteam({ on: "steam", state: "stopped", background: false, message: "Try again in a moment.", done: 0, total: 0 });
+  if (steam.busy || steam.waiting) showSteam({ on: "steam", state: "stopped", background: false, message: "Try again in a moment.", done: 0, total: 0 });
   dismissWork();
 }
 

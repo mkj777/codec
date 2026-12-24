@@ -19,6 +19,7 @@ export function App() {
   const welcome = useApp((s) => s.welcome);
   const hidden = useApp((s) => s.hidden);
   const covered = useApp(isModal);
+  const asked = useApp((s) => s.question !== null || s.resetting);
   useEffect(() => {
     document.documentElement.dataset.design = theme === "Codec" ? "codec" : "classic";
   }, [theme]);
@@ -60,8 +61,8 @@ export function App() {
       <FilterPopup />
       <Options />
       <ContextMenu />
+      {!welcome && <Notices inert={asked} />}
       <Question />
-      {!welcome && <Notices />}
       <Resetting />
       <Launch />
       <Tip />
