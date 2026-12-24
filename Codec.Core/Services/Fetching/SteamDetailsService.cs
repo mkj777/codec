@@ -33,13 +33,15 @@ namespace Codec.Services.Fetching
         private readonly HttpClient _http = new();
         private readonly MetadataCache _cache;
         private readonly SteamKitService _steamKit;
+        private readonly SteamStoreService _store;
         private readonly ScanResourceLimiter? _resourceLimiter;
 
-        public SteamDetailsService(MetadataCache cache, SteamKitService steamKit, ScanResourceLimiter? resourceLimiter = null)
+        public SteamDetailsService(MetadataCache cache, SteamKitService steamKit, ScanResourceLimiter? resourceLimiter = null, SteamStoreService? store = null)
         {
             _cache = cache;
             _steamKit = steamKit;
             _resourceLimiter = resourceLimiter;
+            _store = store ?? new SteamStoreService(resourceLimiter);
         }
 
         private async Task<string?> ResolveAssetUrlAsync(string primaryUrl, string fallbackUrl)
@@ -183,8 +185,7 @@ namespace Codec.Services.Fetching
                 game.ControllerSupport = controllerMetadata.Support;
                 game.IsControllerRecommended = controllerMetadata.IsRecommended;
 
-                Task priceTask = PopulatePriceAsync(game, steamId);
-                Task reviewsTask = PopulateReviewsAsync(game, steamId);
+                Task<SteamStoreItem?> storeTask = _store.GetAsync(steamId);
                 Task<SteamLibraryAssets?> picsAssetsTask = _steamKit.GetLibraryAssetsAsync((uint)steamId);
 
                 // Release date fallback: only set when missing (RAWG preferred)
@@ -252,7 +253,8 @@ namespace Codec.Services.Fetching
                 }
 
                 // Hero + logo via SteamKit PICS hash lookup; legacy URL probe as fallback.
-                await Task.WhenAll(priceTask, reviewsTask, picsAssetsTask).ConfigureAwait(false);
+                await Task.WhenAll(storeTask, picsAssetsTask).ConfigureAwait(false);
+                storeTask.Result?.ApplyTo(game);
                 var picsAssets = picsAssetsTask.Result;
                 if (!string.IsNullOrEmpty(picsAssets?.HeroUrl))
                 {
@@ -434,136 +436,6 @@ namespace Codec.Services.Fetching
 
                 _ => string.IsNullOrWhiteSpace(normalized) ? "Not Rated" : $"ESRB {normalized}"
             };
-        }
-
-        private async Task PopulateReviewsAsync(Game game, int steamId)
-        {
-            try
-            {
-                var url = $"https://store.steampowered.com/appreviews/{steamId}/?json=1&language=all&filter=all&num_per_page=0";
-                var json = await _cache.GetOrFetchAsync("steam", url, TimeSpan.FromHours(6)).ConfigureAwait(false);
-                using var doc = JsonDocument.Parse(json);
-
-                if (!doc.RootElement.TryGetProperty("query_summary", out var summary) || summary.ValueKind != JsonValueKind.Object)
-                {
-                    return;
-                }
-
-                int totalPositive = summary.TryGetProperty("total_positive", out var posProp) && posProp.TryGetInt32(out var posVal) ? posVal : 0;
-                int totalReviews = summary.TryGetProperty("total_reviews", out var totProp) && totProp.TryGetInt32(out var totVal) ? totVal : 0;
-                string? desc = summary.TryGetProperty("review_score_desc", out var descProp) && descProp.ValueKind == JsonValueKind.String ? descProp.GetString() : null;
-
-                if (totalReviews > 0)
-                {
-                    double pct = (double)totalPositive / totalReviews * 100.0;
-                    game.SteamRating = pct;
-                    game.SteamReviewSummary = $"{pct:0}% {desc ?? ""}".Trim();
-                    game.SteamReviewTotal = totalReviews;
-                }
-            }
-            catch
-            {
-                // ignore review fetch errors
-            }
-        }
-
-        private async Task PopulatePriceAsync(Game game, int steamId)
-        {
-            try
-            {
-                var url = $"https://steamspy.com/api.php?request=appdetails&appid={steamId}";
-                var json = await _cache.GetOrFetchAsync("steam", url, TimeSpan.FromHours(4)).ConfigureAwait(false);
-                using var doc = JsonDocument.Parse(json);
-
-                var root = doc.RootElement;
-                if (root.ValueKind != JsonValueKind.Object)
-                {
-                    return;
-                }
-
-                int priceCents = TryGetInt(root, "price");
-                int initialCents = TryGetInt(root, "initialprice");
-                int apiDiscount = TryGetInt(root, "discount");
-
-                if (priceCents <= 0 && initialCents <= 0)
-                {
-                    game.Price = "Free";
-                    game.PriceDiscount = null;
-                    return;
-                }
-
-                if (initialCents <= 0)
-                {
-                    initialCents = priceCents;
-                }
-
-                string priceDisplay = priceCents <= 0 ? "Free" : FormatPrice(priceCents);
-                game.Price = priceDisplay;
-
-                if (initialCents == priceCents)
-                {
-                    game.PriceDiscount = null;
-                    return;
-                }
-
-                string initialDisplay = FormatPrice(initialCents);
-
-                int percent = apiDiscount >= 0 ? apiDiscount : ComputeDiscountPercent(initialCents, priceCents);
-                percent = Math.Clamp(percent, 0, 100);
-
-                game.PriceDiscount = $" ({percent}% off {initialDisplay})";
-            }
-            catch
-            {
-                // ignore price fetch errors
-            }
-        }
-
-        private int TryGetInt(JsonElement root, string property)
-        {
-            try
-            {
-                if (root.TryGetProperty(property, out var node))
-                {
-                    if (node.ValueKind == JsonValueKind.Number && node.TryGetInt32(out int intVal))
-                    {
-                        return intVal;
-                    }
-
-                    if (node.ValueKind == JsonValueKind.String && int.TryParse(node.GetString(), out int parsed))
-                    {
-                        return parsed;
-                    }
-                }
-            }
-            catch
-            {
-                // ignore parse issues
-            }
-
-            return -1;
-        }
-
-        private int ComputeDiscountPercent(int initialCents, int priceCents)
-        {
-            if (initialCents <= 0 || priceCents < 0)
-            {
-                return 0;
-            }
-
-            double pct = 1.0 - ((double)priceCents / initialCents);
-            return (int)Math.Round(pct * 100, MidpointRounding.AwayFromZero);
-        }
-
-        private string FormatPrice(int cents)
-        {
-            if (cents < 0)
-            {
-                return string.Empty;
-            }
-
-            // The price is persisted, so it must not pick up the machine's decimal separator.
-            return "$" + (cents / 100.0).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
         }
     }
 }

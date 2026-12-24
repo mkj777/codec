@@ -22,14 +22,14 @@ namespace Codec.Services.Scanning
         public static ScanConcurrencyOptions CreateAdaptive(int? processorCount = null)
         {
             int processors = Math.Max(1, processorCount ?? Environment.ProcessorCount);
-            int validationWorkers = Math.Clamp(processors / 4, 2, 4);
-            const int importWorkers = 12;
+            const int validationWorkers = 12;
+            const int importWorkers = 24;
 
             return new ScanConcurrencyOptions(
                 HeuristicWorkers: Math.Clamp(processors / 2, 2, 6),
                 ValidationWorkers: validationWorkers,
                 ImportWorkers: importWorkers,
-                NetworkOperations: 24,
+                NetworkOperations: 48,
                 DiskOperations: Math.Clamp(processors / 4, 1, 4),
                 FolderSizeOperations: Math.Clamp(processors / 8, 1, 2),
                 ImportQueueCapacity: Math.Max(8, importWorkers * 4),

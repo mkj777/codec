@@ -41,7 +41,9 @@ namespace Codec.Services.Fetching
         private readonly HttpClient _http;
         private readonly ScanResourceLimiter? _resourceLimiter;
         private readonly ConcurrentDictionary<int, int> _steamIdByIgdbIdCache = new();
-        private readonly ConcurrentQueue<IgdbQueuedRequest> _pendingRequests = new();
+        private readonly ConcurrentQueue<IgdbQueuedRequest> _pendingQueries = new();
+        private readonly ConcurrentQueue<IgdbQueuedRequest> _pendingSearches = new();
+        private int _searchesInARow;
         private readonly SemaphoreSlim _dispatcherGate = new(1, 1);
         private readonly SemaphoreSlim _inFlight = new(MaxRequestsInFlight, MaxRequestsInFlight);
         private readonly object _startGate = new();
@@ -180,20 +182,20 @@ namespace Codec.Services.Fetching
             string scoringName,
             IReadOnlySet<int>? allowedReleaseYears)
         {
-            string escaped = queryName.Replace("\"", "\\\"");
-            string body = $"search \"{escaped}\"; fields id, name, first_release_date, release_dates.date, game_type.type; limit 10;";
-            string json = await PostAsync(GamesEndpoint, body).ConfigureAwait(false);
+            const string fields = "fields id, name, first_release_date, release_dates.date, game_type.type;";
 
+            // The exact title shares its request with other queries. A search takes one of its own,
+            // so it only runs when no game bears the title.
+            string title = exactName.Replace("\"", "\\\"");
+            string json = await PostAsync(GamesEndpoint, $"{fields} where name ~ \"{title}\"; limit 50;").ConfigureAwait(false);
             var candidates = ParseNameCandidates(json, queryName, scoringName, allowedReleaseYears);
-            if (candidates.Count > 0 || allowedReleaseYears is null || allowedReleaseYears.Count == 0)
+            if (candidates.Count > 0)
             {
                 return candidates;
             }
 
-            Debug.WriteLine($"[IGDB] SearchAndParseCandidatesAsync: retry exact title for '{exactName}' allowed={FormatYears(allowedReleaseYears)}");
-            string escapedExact = exactName.Replace("\"", "\\\"");
-            body = $"fields id, name, first_release_date, release_dates.date, game_type.type; where name = \"{escapedExact}\"; limit 50;";
-            json = await PostAsync(GamesEndpoint, body).ConfigureAwait(false);
+            string escaped = queryName.Replace("\"", "\\\"");
+            json = await PostAsync(GamesEndpoint, $"search \"{escaped}\"; {fields} limit 10;").ConfigureAwait(false);
             return ParseNameCandidates(json, queryName, scoringName, allowedReleaseYears);
         }
 
@@ -564,6 +566,7 @@ namespace Codec.Services.Fetching
         {
             string normalized = GameNameCleaner.RemoveTrailingDomainTag(name);
             normalized = TrademarkRegex.Replace(normalized, " ");
+            normalized = Regex.Replace(normalized, @"(?<=[a-z])TM\b", " ");
             if (splitCamelCase)
                 normalized = Regex.Replace(normalized, @"(?<=[a-z])(?=[A-Z])", " ");
             normalized = Regex.Replace(normalized, @"\b(tm|r)\b", " ", RegexOptions.IgnoreCase);
@@ -1332,7 +1335,7 @@ limit 200;";
         private async Task<string> PostAsync(string url, string body)
         {
             var request = new IgdbQueuedRequest(url, GetEndpointName(url), body);
-            _pendingRequests.Enqueue(request);
+            (request.IsDirectSearch ? _pendingSearches : _pendingQueries).Enqueue(request);
             _ = DispatchQueuedRequestsAsync();
             return await request.Completion.Task.ConfigureAwait(false);
         }
@@ -1346,37 +1349,49 @@ limit 200;";
 
             try
             {
-                while (!_pendingRequests.IsEmpty)
+                while (HasPendingRequests)
                 {
                     await Task.Delay(MultiQueryCollectionWindow).ConfigureAwait(false);
                     await _inFlight.WaitAsync().ConfigureAwait(false);
                     // The batch is taken when its turn to start has come, so it holds everything asked for until then.
                     await WaitForStartAsync(CancellationToken.None).ConfigureAwait(false);
-
-                    var batch = new List<IgdbQueuedRequest>(MaxMultiQuerySize);
-                    if (_pendingRequests.TryDequeue(out var first))
-                    {
-                        batch.Add(first);
-                        while (!first.IsDirectSearch &&
-                               batch.Count < MaxMultiQuerySize &&
-                               _pendingRequests.TryPeek(out var next) &&
-                               !next.IsDirectSearch &&
-                               _pendingRequests.TryDequeue(out var queued))
-                        {
-                            batch.Add(queued);
-                        }
-                    }
-                    _ = SendBatchAsync(batch);
+                    _ = SendBatchAsync(TakeBatch());
                 }
             }
             finally
             {
                 _dispatcherGate.Release();
-                if (!_pendingRequests.IsEmpty)
+                if (HasPendingRequests)
                 {
                     _ = DispatchQueuedRequestsAsync();
                 }
             }
+        }
+
+        private bool HasPendingRequests => !_pendingQueries.IsEmpty || !_pendingSearches.IsEmpty;
+
+        /// <summary>
+        /// Queries share a request, a search needs one of its own. Queries that fill a request well
+        /// go first. Otherwise searches do, but after three of them it is the queries' turn.
+        /// </summary>
+        private List<IgdbQueuedRequest> TakeBatch()
+        {
+            int queries = _pendingQueries.Count;
+            bool searchNow = queries == 0 || (queries < MaxMultiQuerySize / 2 && _searchesInARow < 3);
+            if (searchNow && _pendingSearches.TryDequeue(out var search))
+            {
+                _searchesInARow++;
+                return [search];
+            }
+
+            _searchesInARow = 0;
+            var batch = new List<IgdbQueuedRequest>(MaxMultiQuerySize);
+            while (batch.Count < MaxMultiQuerySize && _pendingQueries.TryDequeue(out var query))
+            {
+                batch.Add(query);
+            }
+
+            return batch;
         }
 
         private async Task SendBatchAsync(List<IgdbQueuedRequest> batch)

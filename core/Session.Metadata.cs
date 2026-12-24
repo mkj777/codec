@@ -1,12 +1,14 @@
 using System.Collections.Concurrent;
 using Codec.Models;
 using Codec.Services.Fetching;
+using Codec.Services.Storage;
 
 namespace Codec.Host;
 
 internal sealed partial class Session
 {
     private static readonly TimeSpan ArtworkLifetime = TimeSpan.FromDays(7);
+    private static readonly TimeSpan StoreFactsLifetime = TimeSpan.FromHours(20);
 
     private Task ForEachAsync<T>(IEnumerable<T> items, Func<T, CancellationToken, ValueTask> work, CancellationToken cancellationToken = default) =>
         Parallel.ForEachAsync(items, new ParallelOptions { CancellationToken = cancellationToken, MaxDegreeOfParallelism = _services.ScanConcurrency.BackgroundWorkers }, work);
@@ -92,6 +94,30 @@ internal sealed partial class Session
                 game.IsControllerRecommended = copy.IsControllerRecommended;
             });
         }
+    }
+
+    /// <summary>Brings prices and reviews up to date, at most once a day.</summary>
+    private async Task RefreshStoreFactsAsync()
+    {
+        string marker = Path.Combine(AppDataPaths.Root, "Cache", "store-refreshed");
+        if (DateTime.UtcNow - File.GetLastWriteTimeUtc(marker) < StoreFactsLifetime)
+            return;
+        List<(Guid Id, int SteamId)> games = Read(() => _games
+            .Where(game => !game.IsHidden && game.EffectiveSteamMetadataAppId.HasValue)
+            .Select(game => (game.Id, game.EffectiveSteamMetadataAppId!.Value))
+            .ToList());
+        if (games.Count == 0)
+            return;
+        IReadOnlyDictionary<int, SteamStoreItem> items = await _services.SteamStore.GetAsync(games.Select(game => game.SteamId));
+        Change(() => games.Select(entry =>
+        {
+            Game? game = _games.Find(item => item.Id == entry.Id);
+            if (game != null)
+                items.GetValueOrDefault(entry.SteamId)?.ApplyTo(game);
+            return game;
+        }).OfType<Game>());
+        Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
+        await File.WriteAllBytesAsync(marker, []);
     }
 
     private async Task BackfillIconsAsync()

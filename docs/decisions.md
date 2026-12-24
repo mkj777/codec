@@ -36,3 +36,5 @@ One line per decision: `YYYY-MM-DD: decision — short reason`. Oldest first.
 2026-12-24: SteamKit2 4.0 beta instead of 3.4 — only version 4 can be compiled to native code.
 2026-12-24: Trailers play through Windows' own media player — it decodes on the graphics card and makes the 283 MB of LibVLC unnecessary.
 2026-12-24: The start no longer fetches three Steam addresses per game in advance — nothing read the results.
+2026-12-24: Prices and reviews come from Steam's store API instead of SteamSpy and the review address — the review address now leads to the store's home page, so no game had reviews, and one request answers for fifty games.
+2026-12-24: IGDB is asked for the exact title before it is searched — a title query shares its request with nine others, a search does not.

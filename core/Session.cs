@@ -276,6 +276,7 @@ internal sealed partial class Session
             await StepAsync("startup scan", () => ScanAsync(background: true));
         if (IsSteamConnected)
             await StepAsync("Steam sync", () => SyncSteamAsync(useCode: false, background: true));
+        await StepAsync("prices and reviews", RefreshStoreFactsAsync);
         await StepAsync("artwork", RefreshStaleArtworkAsync);
         await StepAsync("update", () => UpdateAsync(asked: false));
     }

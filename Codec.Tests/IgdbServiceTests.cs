@@ -79,7 +79,7 @@ namespace Codec.Tests
         }
 
         [Fact]
-        public async Task FindIgdbMatchByNameAsync_UsesExactTitleFallbackForSimCity2013()
+        public async Task FindIgdbMatchByNameAsync_AsksForTheExactTitleBeforeSearching()
         {
             int gamesCalls = 0;
             string? exactBody = null;
@@ -117,8 +117,8 @@ namespace Codec.Tests
 
             Assert.Equal(1274, match.Id);
             Assert.Equal(2013, match.ReleaseYear);
-            Assert.Equal(2, gamesCalls);
-            Assert.Contains("where name = \"SimCity\";", exactBody);
+            Assert.Equal(1, gamesCalls);
+            Assert.Contains("where name ~ \"SimCity\";", exactBody);
             Assert.Contains("limit 50;", exactBody);
         }
 
@@ -245,7 +245,7 @@ namespace Codec.Tests
             Assert.Equal(1262600, steamId);
             Assert.Equal(1, externalCalls);
             Assert.NotNull(capturedGamesBody);
-            Assert.Contains("search \"Need for Speed Rivals\";", capturedGamesBody!);
+            Assert.Contains("where name ~ \"Need for Speed Rivals\";", capturedGamesBody!);
             Assert.DoesNotContain("SpeedTM", capturedGamesBody!);
             Assert.Contains("where game = 2074 & external_game_source = 1;", capturedExternalBody);
         }
@@ -254,10 +254,17 @@ namespace Codec.Tests
         public async Task FindIgdbMatchByNameAsync_StripsTrailingDomainTagBeforeSearch()
         {
             string? capturedGamesBody = null;
+            string? capturedTitleBody = null;
             var service = CreateService((uri, body) =>
             {
                 if (uri.Contains("/external_games", StringComparison.OrdinalIgnoreCase))
                 {
+                    return JsonResponse("[]");
+                }
+
+                if (body.Contains("where name ~", StringComparison.Ordinal))
+                {
+                    capturedTitleBody = body;
                     return JsonResponse("[]");
                 }
 
@@ -275,6 +282,7 @@ namespace Codec.Tests
 
             Assert.Equal(3299120, match.Id);
             Assert.NotNull(capturedGamesBody);
+            Assert.Contains("where name ~ \"CloverPit\";", capturedTitleBody);
             Assert.Contains("search \"Clover Pit\";", capturedGamesBody!);
             Assert.DoesNotContain("SteamGG", capturedGamesBody!);
             Assert.DoesNotContain(".NET", capturedGamesBody!, StringComparison.OrdinalIgnoreCase);
@@ -333,6 +341,11 @@ namespace Codec.Tests
                       { "game": 8254, "name": "Resident Evil / biohazard HD REMASTER", "uid": "304240" }
                     ]
                     """);
+                }
+
+                if (body.Contains("where name ~", StringComparison.Ordinal))
+                {
+                    return JsonResponse("[]");
                 }
 
                 gamesCalls++;

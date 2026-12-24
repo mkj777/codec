@@ -37,6 +37,7 @@ namespace Codec.Services
         public DisplayedAssetService DisplayedAssets { get; }
         public GameIconService GameIcons { get; }
         public GameImportPipeline GameImportPipeline { get; }
+        public SteamStoreService SteamStore { get; }
         public UpdateService Updates { get; }
         public ScanConcurrencyOptions ScanConcurrency { get; }
         public ScanResourceLimiter ScanResources { get; }
@@ -58,7 +59,8 @@ namespace Codec.Services
             SteamKit = new SteamKitService(ScanResources);
             SteamAuth = new SteamAuthService(ScanResources, ScanConcurrency);
             SteamLibrary = new SteamLibraryService(SteamAuth, ScanConcurrency);
-            SteamDetails = new SteamDetailsService(Cache, SteamKit, ScanResources);
+            SteamStore = new SteamStoreService(ScanResources);
+            SteamDetails = new SteamDetailsService(Cache, SteamKit, ScanResources, SteamStore);
             RawgDetails = new RawgDetailsService(Cache);
             Igdb = new IgdbService(new System.Net.Http.HttpClient(), ScanResources);
             Hltb = new HltbService(Cache);

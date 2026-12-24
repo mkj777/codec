@@ -38,7 +38,9 @@ What the engine does not do: `backdrop-filter`, `mix-blend-mode`, conic gradient
 
 Every kind of metadata or asset follows one quality ladder: Steam first; if Steam does not have it, IGDB; then RAWG; then SteamGridDB. SteamGridDB comes last because its content is fan uploads rather than official art, but it is a legitimate last step. For icons, a game's own local official files (its executable's icon, bundled launcher assets such as Riot's) rank directly after Steam. A new field or asset takes its source from this ladder.
 
-IGDB allows four requests a second. Requests start at that pace but may overlap, which is what decides how long a scan takes.
+IGDB allows four requests a second, and that decides how long a scan takes. `IgdbService` therefore packs up to ten queries into one request. A search cannot be packed, so a game is looked up by its exact title first and only searched for when no game bears it.
+
+Prices and reviews come from Steam's store API (`SteamStoreService`), which answers for fifty games at a time. They are brought up to date once a day.
 
 ## Rules
 
