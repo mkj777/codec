@@ -9,7 +9,7 @@ Codec is a Windows app made of two programs. `codec.exe` is written in Rust: it 
 - `app/` is the executable: library, settings, launching games, tray, and the link to the core program.
 - `core/` is the core program, a thin host around `Codec.Core`.
 - `Codec.Core/` is the C# logic: scanning, launcher integrations, Steam, metadata and artwork, updates. It has no UI-framework types.
-- `Codec.Tests/` holds the C# tests.
+- `Codec.Tests/` holds the C# tests. It compiles the sources of `core/` too, all but `Program.cs`. The Rust tests stand below the code they test.
 - `vendor/` holds two Blitz packages with fixes that are not released yet, among them that a picture or video can be clicked like any other element, `:focus-visible`, Enter and Space on a focused button, and `inert`.
 - `Codec.Avalonia/` is the interface this one replaces. It leaves the repository when the native app is released.
 
