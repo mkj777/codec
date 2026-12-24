@@ -30,7 +30,7 @@ const WORKERS: usize = 3;
 const IDLE: Duration = Duration::from_secs(3);
 const FADE: f64 = 0.18;
 
-/// Sent to the window when decoded pictures are waiting.
+/// Sent to the window when decoded pictures are waiting or one is still fading in.
 pub struct PicturesReady;
 
 #[derive(Clone)]
@@ -436,6 +436,9 @@ impl Widget for Picture {
         let origin = (place(free_x, &position.horizontal), place(free_y, &position.vertical));
         let picture = Affine::translate(origin) * Affine::scale(fit);
         let alpha = self.shown_at.map_or(1.0, |at| (at.elapsed().as_secs_f64() / FADE).min(1.0));
+        if alpha < 1.0 {
+            self.pictures.proxy.send_event(BlitzShellEvent::embedder_event(PicturesReady));
+        }
         let sampler = ImageSampler { alpha: alpha as f32, ..Default::default() };
         let area = picture.transform_rect_bbox(Rect::new(0.0, 0.0, w as f64, h as f64));
         let area = area.intersect(Rect::new(0.0, 0.0, width, height));
