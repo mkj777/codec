@@ -1,5 +1,5 @@
 use std::cell::{Cell, RefCell};
-use std::rc::Weak;
+use std::rc::{Rc, Weak};
 use std::sync::atomic::{AtomicIsize, Ordering};
 
 use blitz_dom::{BaseDocument, LocalName};
@@ -80,6 +80,7 @@ pub struct Frame {
     page: RefCell<Weak<RefCell<BaseDocument>>>,
     over_maximize: Cell<bool>,
     in_tray: Cell<bool>,
+    leaving: Rc<dyn Fn(Place)>,
     new_taskbar: u32,
     synthetic_input: bool,
     background: COLORREF,
@@ -108,6 +109,7 @@ impl Frame {
                 page: RefCell::new(page),
                 over_maximize: Cell::new(false),
                 in_tray: Cell::new(false),
+                leaving: config.leaving.clone(),
                 new_taskbar: tray::new_taskbar(),
                 synthetic_input: crate::app::synthetic_input(),
                 background: COLORREF(u32::from_le_bytes([config.background[0], config.background[1], config.background[2], 0])),
@@ -250,6 +252,11 @@ unsafe extern "system" fn procedure(
         }
         _ if message == frame.new_taskbar && frame.in_tray.get() => {
             tray::add(hwnd);
+            LRESULT(0)
+        }
+        // Windows ends the process as soon as this returns.
+        WM_ENDSESSION if wparam.0 != 0 => {
+            (frame.leaving)(frame.place());
             LRESULT(0)
         }
         WM_NCCALCSIZE if wparam.0 != 0 => unsafe {

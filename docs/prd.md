@@ -574,7 +574,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want Codec to open where I left it, so that I do not resize it every time.
 
 **Acceptance Criteria:**
-- [ ] Position, size and maximised state are saved and restored, validated against the screens that still exist.
+- [x] Position, size and maximised state are saved and restored, validated against the screens that still exist, also when Windows shuts down while Codec is open or in the tray.
 - [ ] The window does not grow by its frame on each launch.
 
 #### US-082: Close to tray

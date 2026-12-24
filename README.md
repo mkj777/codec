@@ -10,12 +10,12 @@ Codec is a clean, fast Windows game library that finds all your games, from Stea
 
 ### Features
 
-- Scans your PC for games from Steam, Epic Games, Riot Games and third-party downloads, and lets you add any executable by hand.
+- Finds your games from Steam, Epic Games, Riot Games and third-party downloads within seconds, and lets you add any executable by hand.
 - Fills every game with artwork and facts: developer, release date, reviews, HowLongToBeat times, screenshots, trailers and its franchise timeline.
 - Connects to Steam by QR code to add the games you own and show your achievement progress.
 - Launches each game through its own launcher, or installs it through Steam if it is not installed.
 - Filter by installed or recently played, sort, search, and keep favourites at the top with a right-click.
-- Two designs: the warm Codec palette and a neutral Classic one.
+- Starts with Windows if you like, and keeps the library up to date without being noticed.
 
 ### Installation
 

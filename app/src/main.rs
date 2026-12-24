@@ -220,7 +220,7 @@ fn wait_in_background(folder: &Path, instance: u32) -> bool {
             let scan = settings.is("ScanOnStartup");
             let data = Data::new(folder, library, settings);
             let done = move |message: String| {
-                if message.contains("\"idle\"") {
+                if message == r#"{"on":"idle"}"# {
                     let _ = stop.send(());
                 }
             };
@@ -322,7 +322,7 @@ fn main() {
                 }
             }
         }),
-        leaving: Box::new(move |place| {
+        leaving: Rc::new(move |place| {
             let mut set = Fields::new();
             set.insert("WindowX".into(), place.x.into());
             set.insert("WindowY".into(), place.y.into());

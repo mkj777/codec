@@ -70,8 +70,8 @@ pub struct Config {
     pub invoke: Invoke,
     /// Decides what the close button does.
     pub closing: Box<dyn Fn() -> Closing>,
-    /// Called when the app ends, with the last place of its window.
-    pub leaving: Box<dyn Fn(Place)>,
+    /// Called when the app or Windows ends, with the last place of the window.
+    pub leaving: Rc<dyn Fn(Place)>,
 }
 
 struct Reload;
