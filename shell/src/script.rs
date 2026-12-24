@@ -165,6 +165,8 @@ fn install<'js>(ctx: &Ctx<'js>, host: &Rc<Host>) -> rquickjs::Result<()> {
     export!("remove", |h, id: f64| h.edit(|m| m.remove_node(node(id))));
     export!("drop", |h, id: f64| {
         h.edit(|m| m.remove_and_drop_node(node(id)));
+        // What the graphics card holds for the element goes with the next frame.
+        h.doc.borrow().shell_provider.request_redraw();
     });
     export!("video", |h, id: f64, action: String, value: f64| h.videos.control(node(id), &action, value));
     export!("rect", |h, id: f64| h.rect(id));
