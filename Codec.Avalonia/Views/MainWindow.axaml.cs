@@ -272,14 +272,24 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        if (e.Key == Key.Escape && ReferenceEquals(e.Source, SearchBox))
+        {
+            ReleaseSearchFocus(viewModel);
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key is not (Key.Back or Key.Escape) || e.Source is TextBox)
             return;
 
         // The first-close prompt is the most modal thing on screen, so it answers first.
         if (viewModel.IsCloseChoiceVisible)
             viewModel.IsCloseChoiceVisible = false;
-        else if (viewModel.IsResetConfirmVisible)
+        else if (viewModel.IsResetConfirmVisible || viewModel.IsDisconnectConfirmVisible)
+        {
             viewModel.IsResetConfirmVisible = false;
+            viewModel.IsDisconnectConfirmVisible = false;
+        }
         else if (viewModel.IsSettingsVisible)
             viewModel.IsSettingsVisible = false;
         else if (!TryCloseDetailLayer(viewModel))
@@ -352,6 +362,18 @@ public sealed partial class MainWindow : Window
             SearchBox.Focus();
             SearchBox.SelectAll();
         }, DispatcherPriority.Background);
+    }
+
+    // Escape empties a search first; with nothing typed it hands the keyboard back to the shelf.
+    private void ReleaseSearchFocus(MainViewModel viewModel)
+    {
+        if (!string.IsNullOrEmpty(SearchBox.Text))
+        {
+            SearchBox.Text = string.Empty;
+            return;
+        }
+
+        Focus();
     }
 
     private void OnClosing(object? sender, WindowClosingEventArgs e)

@@ -400,10 +400,12 @@
     <Setter Property="Transitions">
       <Transitions>
         <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
+        <BrushTransition Property="Background" Duration="0:0:0.15" />
       </Transitions>
     </Setter>
   </Style>
   <Style Selector="ToggleButton.dropdown:pointerover">
+    <Setter Property="Background" Value="{DynamicResource CodecHoverWashBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource CodecLineStrongBrush}" />
   </Style>
   <Style Selector="ToggleButton.dropdown:checked">
@@ -466,6 +468,10 @@
     <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusMedium}" />
     <Setter Property="Padding" Value="4" />
     <Setter Property="BoxShadow" Value="0 14 36 0 #80000000" />
+  </Style>
+  <Style Selector="Border.dropdown-popup.flyout-card">
+    <Setter Property="Width" Value="252" />
+    <Setter Property="Padding" Value="16" />
   </Style>
   <!--
     The menu never scrolls, so it keeps no gutter for a bar, and its rows come from
@@ -537,6 +543,17 @@
 
   <Style Selector="ToggleSwitch">
     <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
+  </Style>
+  <Style Selector="ToggleSwitch">
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+  </Style>
+  <Style Selector="ToggleSwitch:not(:checked) /template/ Border#OuterBorder">
+    <Setter Property="Background" Value="{DynamicResource CodecSinkBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CodecLineStrongBrush}" />
+  </Style>
+  <Style Selector="ToggleSwitch:focus-visible /template/ Border#SwitchKnobBounds">
+    <Setter Property="BorderBrush" Value="{DynamicResource CodecPrimaryLineHoverBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
   </Style>
 
   <!--

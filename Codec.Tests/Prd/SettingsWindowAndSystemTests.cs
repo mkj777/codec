@@ -22,11 +22,15 @@ namespace Codec.Tests.Prd
 
         [Fact]
         [Trait("Story", "US-070")]
-        public void Settings_IsOneSurface_440Wide_And580To680High()
+        public void Options_IsOneSurface_440Wide_WhoseHeightFollowsTheWindow()
         {
             string xaml = Repo.Read("Codec.Avalonia/Views/SettingsView.axaml");
+            string window = Repo.Read("Codec.Avalonia/Views/MainWindow.axaml");
 
-            Assert.Contains("Classes=\"overlay\" Width=\"440\" MinHeight=\"580\" MaxHeight=\"680\"", xaml);
+            Assert.Contains("Classes=\"overlay\" Width=\"440\"", xaml);
+            Assert.DoesNotContain("MinHeight=\"580\"", xaml);
+            Assert.DoesNotContain("setting-icon", xaml);
+            Assert.Matches("(?s)<views:SettingsView.*?MaxHeight=\"\\d+\".*?Margin=\"0,32\".*?VerticalAlignment=\"Stretch\"", window);
         }
 
         [Fact]
@@ -44,7 +48,7 @@ namespace Codec.Tests.Prd
         public void SettingsHeader_CentresTheTitleAndTheCloseButtonOnOneLine()
         {
             var document = Repo.Xml("Codec.Avalonia/Views/SettingsView.axaml");
-            var title = document.Descendants().First(element => (string?)element.Attribute("Text") == "Settings");
+            var title = document.Descendants().First(element => (string?)element.Attribute("Text") == "Options");
             var close = document.Descendants().First(element => (string?)element.Attribute("Kind") == "X");
 
             Assert.Equal("Center", (string?)title.Attribute("VerticalAlignment"));
@@ -144,7 +148,9 @@ namespace Codec.Tests.Prd
         public void Updates_AreCheckedThroughVelopack_OnDemandFromSettings()
         {
             Assert.Contains("Velopack", Repo.Read("Codec.Core/Services/UpdateService.cs"));
-            Assert.Contains("Content=\"Check for updates\" Command=\"{Binding CheckForUpdatesCommand}\"", Repo.Read("Codec.Avalonia/Views/SettingsView.axaml"));
+            string settings = Repo.Read("Codec.Avalonia/Views/SettingsView.axaml");
+            Assert.Contains("Command=\"{Binding CheckForUpdatesCommand}\"", settings);
+            Assert.Contains("Text=\"Check for updates\"", settings);
         }
 
         [Fact]
@@ -206,7 +212,8 @@ namespace Codec.Tests.Prd
         {
             string xaml = Repo.Read("Codec.Avalonia/Views/SettingsView.axaml");
 
-            Assert.Matches("(?s)IsVisible=\"\\{Binding IsDebugMode\\}\".*?Debug data.*?Refresh covers.*?Check IDs.*?Start Steam silent", xaml);
+            Assert.Matches("(?s)x:Name=\"DebugFlyout\".*?Debug data.*?Refresh covers.*?Check IDs.*?Start Steam silent", xaml);
+            Assert.Contains("IsDebugMode: true", Repo.Read("Codec.Avalonia/Views/SettingsView.axaml.cs"));
 #if DEBUG
             Assert.True(Shelf.CreateViewModel().IsDebugMode);
 #else
@@ -366,13 +373,15 @@ namespace Codec.Tests.Prd
 
         [Fact]
         [Trait("Story", "US-091")]
-        public void SearchListAddAndSettings_AreBoundToTheLock()
+        public void SearchListAddScanAndOptions_AreBoundToTheLock()
         {
             string xaml = Repo.Read("Codec.Avalonia/Views/MainWindow.axaml");
+            string options = Repo.Read("Codec.Avalonia/Views/SettingsView.axaml");
 
             Assert.Matches("(?s)x:Name=\"SearchBox\".*?IsEnabled=\"\\{Binding IsUiEnabled\\}\"", xaml);
             Assert.Matches("(?s)x:Name=\"RailList\".*?IsEnabled=\"\\{Binding IsUiEnabled\\}\"", xaml);
-            Assert.Matches("(?s)Command=\"\\{Binding AddGameFromPickerCommand\\}\"", xaml);
+            Assert.Matches("(?s)Command=\"\\{Binding AddGameFromPickerCommand\\}\"\\s*IsEnabled=\"\\{Binding IsUiEnabled\\}\"", options);
+            Assert.Matches("(?s)Command=\"\\{Binding ScanGamesCommand\\}\"\\s*IsEnabled=\"\\{Binding CanStartScan\\}\"", options);
             Assert.Matches("(?s)IsEnabled=\"\\{Binding IsUiEnabled\\}\"\\s*Click=\"SettingsButton_Click\"", xaml);
         }
 

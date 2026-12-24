@@ -257,7 +257,7 @@ public partial class MainViewModel
         var notices = new List<NoticeSpec>();
 
         if (IsUpdateErrorVisible)
-            notices.Add(NoticeSpec.Standing(NoticeIds.Update, NoticeKind.Error, "Update failed"));
+            notices.Add(NoticeSpec.Standing(NoticeIds.Update, NoticeKind.Error, "Update failed", "Check your connection, then check again in Settings."));
         else if (IsUpdateBannerVisible)
             notices.Add(NoticeSpec.Awaiting(NoticeIds.Update, NoticeKind.UpdateReady, "Update ready", "Restart"));
         else if (IsUpdateDownloadingVisible)
@@ -298,7 +298,7 @@ public partial class MainViewModel
         if (IsResetErrorVisible)
             notices.Add(NoticeSpec.Standing(NoticeIds.ResetError, NoticeKind.Error, ResetErrorMessage));
         if (IsLibraryUnreadableVisible)
-            notices.Add(NoticeSpec.Standing(NoticeIds.LibraryUnreadable, NoticeKind.Error, LibraryUnreadableText));
+            notices.Add(NoticeSpec.Standing(NoticeIds.LibraryUnreadable, NoticeKind.Error, LibraryUnreadableText, "The file was set aside, not deleted. Restart Codec to try again."));
         if (IsSteamSignInNeededVisible)
             notices.Add(NoticeSpec.Standing(NoticeIds.SteamSignIn, NoticeKind.Warning, SteamSignInNeededText));
         if (IsLibraryRestoredVisible)
@@ -313,11 +313,11 @@ public partial class MainViewModel
 
         // A manual add answers straight away, so these keep hiding by themselves as they did.
         if (IsGameMissingToastVisible)
-            notices.Add(NoticeSpec.Result(NoticeIds.GameMissing, NoticeKind.Error, "That file no longer exists"));
+            notices.Add(NoticeSpec.Result(NoticeIds.GameMissing, NoticeKind.Error, "That file no longer exists", "Pick it again from its folder."));
         if (IsGameNotAddedToastVisible)
-            notices.Add(NoticeSpec.Result(NoticeIds.GameNotAdded, NoticeKind.Error, "That file is not a game"));
+            notices.Add(NoticeSpec.Result(NoticeIds.GameNotAdded, NoticeKind.Error, "That file is not a game", "Choose the game's own .exe, not an installer."));
         if (IsGameAddFailedToastVisible)
-            notices.Add(NoticeSpec.Result(NoticeIds.GameAddFailed, NoticeKind.Error, GameAddFailedText));
+            notices.Add(NoticeSpec.Result(NoticeIds.GameAddFailed, NoticeKind.Error, GameAddFailedText, "Try again in a moment."));
         if (IsGameAlreadyAddedToastVisible)
             notices.Add(NoticeSpec.Result(NoticeIds.GameAlreadyAdded, NoticeKind.Done, "Already in your library"));
 
@@ -329,7 +329,7 @@ public partial class MainViewModel
             notices.Add(ScanResultText switch
             {
                 ScanFailedText => ScanResultNotice.WithProblems(
-                    NoticeSpec.Standing(NoticeIds.ScanResult, NoticeKind.Error, ScanResultText), ScanProblems),
+                    NoticeSpec.Standing(NoticeIds.ScanResult, NoticeKind.Error, ScanResultText, "Scan again. Games already found were kept."), ScanProblems),
                 ScanIncompleteText => ScanResultNotice.WithProblems(
                     NoticeSpec.Result(NoticeIds.ScanResult, NoticeKind.Warning, ScanResultText), ScanProblems),
                 _ => NoticeSpec.Result(NoticeIds.ScanResult, NoticeKind.Done, ScanResultText,

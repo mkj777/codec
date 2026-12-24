@@ -83,7 +83,7 @@ namespace Codec.ViewModels
 
         public bool IsPlayGlyphVisible => !IsLaunchSpinnerVisible;
 
-        public bool CanPlaySelectedGame => (SelectedGame?.CanLaunch == true || SelectedGame?.CanInstall == true) && !IsLaunchingGame;
+        public bool CanPlaySelectedGame => (SelectedGame?.CanLaunch == true || SelectedGame?.CanInstall == true || SelectedGame?.HasBrokenLaunchTarget == true) && !IsLaunchingGame;
 
         public string PlayButtonText => _launchFeedbackState switch
         {
@@ -320,7 +320,7 @@ namespace Codec.ViewModels
         [RelayCommand(CanExecute = nameof(CanRunPlayCommand))]
         private async Task PlayGameAsync()
         {
-            if (!IsDetailsVisible || SelectedGame == null || (!SelectedGame.CanLaunch && !SelectedGame.CanInstall))
+            if (!IsDetailsVisible || SelectedGame == null || (!SelectedGame.CanLaunch && !SelectedGame.CanInstall && !SelectedGame.HasBrokenLaunchTarget))
                 return;
 
             bool isInstallRequest = SelectedGame.CanInstall;
@@ -328,6 +328,7 @@ namespace Codec.ViewModels
                 ? LaunchFeedbackState.RequestingInstall
                 : LaunchFeedbackState.Launching);
             bool launched = false;
+            Exception? launchError = null;
 
             try
             {
@@ -386,10 +387,12 @@ namespace Codec.ViewModels
             catch (Exception ex)
             {
                 Debug.WriteLine($"Failed to launch {SelectedGame.Name}: {ex.Message}");
+                launchError = ex;
             }
 
             if (!launched)
             {
+                ShowLaunchFailure(SelectedGame, isInstallRequest, launchError);
                 SetLaunchFeedbackState(LaunchFeedbackState.Failed);
                 await Task.Delay(1400);
                 SetLaunchFeedbackState(LaunchFeedbackState.Idle);
@@ -433,6 +436,29 @@ namespace Codec.ViewModels
             }
         }
 
+        private void ShowLaunchFailure(Game game, bool installRequest, Exception? error)
+        {
+            if (installRequest)
+            {
+                ShowActionResult($"Couldn't ask Steam to install {game.Name}", "Check that Steam is installed and signed in, then try again.", failed: true);
+                return;
+            }
+
+            string? target = game.HasCustomLaunchScript ? game.LaunchScript
+                : !string.IsNullOrWhiteSpace(game.Executable) ? game.Executable
+                : game.LaunchScript;
+
+            string detail;
+            if (error != null)
+                detail = "Windows would not start it. Open its folder from Game Settings and start it from there, or choose another file.";
+            else if (string.IsNullOrWhiteSpace(target))
+                detail = "Codec has no file to start. Choose one in Game Settings.";
+            else
+                detail = $"{Path.GetFileName(target)} is missing. If the game moved, choose its new file in Game Settings.";
+
+            ShowActionResult($"Couldn't start {game.Name}", detail, failed: true);
+        }
+
         private bool TryLaunchFile(string? filePath)
         {
             if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
@@ -469,12 +495,12 @@ namespace Codec.ViewModels
                 }
                 else
                 {
-                    ShowActionResult("Folder not found", SelectedGame.Name, failed: true);
+                    ShowActionResult("Folder not found", $"{SelectedGame.Name} is not there any more. If it moved, choose its new file in Game Settings.", failed: true);
                 }
             }
             catch (Exception ex)
             {
-                ShowActionResult("Could not open the folder", ex.Message, failed: true);
+                ShowActionResult("Could not open the folder", "Open it from Windows Explorer, or choose the game's file again in Game Settings.", failed: true);
             }
         }
 

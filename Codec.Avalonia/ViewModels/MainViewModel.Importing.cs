@@ -85,6 +85,9 @@ namespace Codec.ViewModels
                 if (scanned.SteamID is int appId && existing.SteamID == appId)
                     return existing;
 
+                if (existing.IsMovedInstallOf(scanned))
+                    return existing;
+
                 if (IsPendingSteamRecord(existing) &&
                     !string.IsNullOrWhiteSpace(scanned.Executable) &&
                     string.Equals(existing.Executable, scanned.Executable, StringComparison.OrdinalIgnoreCase))
@@ -112,7 +115,10 @@ namespace Codec.ViewModels
                     // The scan's import completes the record the sync left. Merging takes the
                     // scan's own view of ownership, so the sync's is put back on top.
                     bool wasSteamOwned = existing.IsSteamOwned;
+                    bool moved = existing.IsMovedInstallOf(game);
                     existing.MergeFetchedMetadataFrom(game);
+                    if (moved)
+                        existing.MoveInstallTo(game);
                     existing.IsSteamOwned |= wasSteamOwned;
                     added = existing;
 
@@ -165,26 +171,17 @@ namespace Codec.ViewModels
         // message below, whose change rebuilds the notice that reads it.
         private double? _importProgress;
 
+        private readonly Notices.ImportProgress _importProgressModel = new();
+
         /// <summary>
         /// The import notice's title: one activity and one percentage, like the other progress
-        /// notices. The share never moves back while the session discovers more games.
+        /// notices.
         /// </summary>
         private string DescribeImport(GameImportStatusSnapshot snapshot)
         {
-            if (!snapshot.IsActive)
-            {
-                _importProgress = null;
-                return string.Empty;
-            }
-
-            int done = snapshot.AddedCount + snapshot.SkippedCount + snapshot.FailedCount;
-            int total = done + snapshot.QueuedCount + snapshot.ProcessingCount;
-            if (total <= 0)
-                return "Adding games";
-
-            double percent = Math.Min(99d, (double)done / total * 100d);
-            _importProgress = Math.Max(_importProgress ?? 0d, percent);
-            return WithPercent("Adding games", _importProgress.Value);
+            Notices.ImportActivity activity = _importProgressModel.Update(snapshot);
+            _importProgress = activity.Percent;
+            return activity.Percent is double percent ? WithPercent(activity.Text, percent) : activity.Text;
         }
 
         private void ImportCoordinator_StatusChanged(object? sender, GameImportStatusSnapshot snapshot)

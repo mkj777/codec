@@ -135,6 +135,27 @@ namespace Codec.Tests.Prd
         }
 
         [Fact]
+        [Trait("Story", "US-040")]
+        [Trait("QA", "LIB-009")]
+        public async Task PlayingAGameWhoseFileIsGone_SaysWhatIsMissingAndWhatToDo()
+        {
+            Game game = Shelf.Game("Alpha");
+            game.Executable = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "alpha.exe");
+            game.UseExecutableOverride = true;
+            (MainViewModel viewModel, RecordingLauncher launcher) = await OpenWithLauncher(game);
+
+            await viewModel.PlayGameCommand.ExecuteAsync(null);
+
+            Assert.Empty(launcher.Started);
+            Assert.True(viewModel.IsActionResultVisible);
+            Assert.True(viewModel.IsActionResultFailure);
+            Assert.Contains("Alpha", viewModel.ActionResultTitle);
+            Assert.Contains("alpha.exe", viewModel.ActionResultDetail);
+            Assert.Contains("Game Settings", viewModel.ActionResultDetail);
+            Assert.Null(game.LastPlayedUtc);
+        }
+
+        [Fact]
         [Trait("Story", "US-041")]
         public void AnUninstalledSteamGame_OffersInstallThroughSteam()
         {
