@@ -1,5 +1,6 @@
 import { Plus } from "lucide-preact";
 import { memo, useMemo, useRef, useState } from "react";
+import { menuOn } from "./input";
 import type { PictureTones } from "./native";
 import { tell } from "./native";
 import { Button, useWindowed } from "./parts";
@@ -36,7 +37,7 @@ export function Library() {
   const total = useMemo(() => games.reduce((sum, g) => sum + g.size, 0), [games]);
   const tag = view === "recent" ? null : sort === 2 || sort === 3 ? "size" : sort >= 4 ? "added" : null;
   return (
-    <div class={`reveal absolute inset-0 ${behind ? "" : "shown"}`}>
+    <div class={`reveal absolute inset-0 ${behind ? "" : "shown"}`} inert={behind}>
       <div ref={shelf.ref} onScroll={shelf.onScroll} class="h-full overflow-y-scroll">
         <div style={{ height: TOP + rows * row + FOOT, paddingTop: TOP + shelf.first * row }} class="relative px-8">
           {width > 0 && (
@@ -89,15 +90,7 @@ const Cover = memo(({ game, tag }: { game: Game; tag: string | null }) => {
       class={`cover ${game.installed ? "" : "away"}`}
       style={art ? { "--art": art } : undefined}
       onClick={() => set({ game: game.id, overlay: null })}
-      onKeyDown={(e) => {
-        if (!(e.shiftKey && e.key === "F10") && e.key !== "ContextMenu") return;
-        const box = e.currentTarget.getBoundingClientRect();
-        set({ menu: { game: game.id, x: box.left + 24, y: box.top + 24 } });
-      }}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        set({ menu: { game: game.id, x: e.clientX, y: e.clientY } });
-      }}
+      {...menuOn(game.id)}
     >
       <img src={game.cover!} onLoad={(e) => setArt((e as PictureTones).accent)} />
       {tag && <span class="absolute right-2 bottom-2 rounded-small bg-[#101010b8] px-2 py-[2px] text-[12px] leading-4 text-white">{tag}</span>}

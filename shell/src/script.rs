@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use blitz_dom::{BaseDocument, Document, DocumentMutator, EventHandler, LocalName, QualName, ScrollBehavior, ns};
+use blitz_dom::{BaseDocument, Document, DocumentMutator, EventHandler, LocalName, QualName, ScrollBehavior, ScrollLogicalPosition, ns};
 use blitz_traits::events::{BlitzPointerEvent, DomEvent, DomEventData, EventState};
 use blitz_traits::node_id::NodeId;
 use keyboard_types::Modifiers;
@@ -108,8 +108,8 @@ impl Host {
         let mut doc = self.measured();
         if id == 0.0 {
             doc.clear_focus();
-        } else {
-            doc.set_focus_to(node(id));
+        } else if doc.set_focus_to(node(id)) {
+            doc.scroll_into_view(node(id), ScrollBehavior::Instant, ScrollLogicalPosition::Nearest, ScrollLogicalPosition::Nearest);
         }
     }
 

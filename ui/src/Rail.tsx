@@ -1,5 +1,6 @@
 import { PanelLeftClose, Search, Settings, SlidersHorizontal, Star } from "lucide-preact";
 import { memo, useEffect } from "react";
+import { menuOn } from "./input";
 import { IconButton, useWindowed } from "./parts";
 import { configure, isModal, set, type Game, useApp, useRail, useReady } from "./store";
 
@@ -83,7 +84,7 @@ function GameList() {
   const list = useWindowed(games.length, ROW, 6);
   return (
     <div class="relative min-h-0 flex-1">
-      <div ref={list.ref} onScroll={list.onScroll} class="h-full overflow-y-scroll px-[10px]">
+      <div ref={list.ref} onScroll={list.onScroll} class="-mt-1 h-[calc(100%+4px)] overflow-y-scroll px-[10px] pt-1">
         <div style={{ height: games.length * ROW + 24, paddingTop: list.first * ROW }}>
           {games.slice(list.first, list.last).map((game) => (
             <Row key={game.id} game={game} on={game.id === current} />
@@ -99,11 +100,7 @@ function GameList() {
 const Row = memo(({ game, on }: { game: Game; on: boolean }) => (
   <button
     onClick={() => set({ game: game.id, overlay: null })}
-    onContextMenu={(e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      set({ menu: { game: game.id, x: e.clientX, y: e.clientY } });
-    }}
+    {...menuOn(game.id)}
     class={`relative mb-px flex h-7 w-full items-center gap-2 rounded-small pr-2 pl-[7px] transition-colors duration-[140ms] ${
       on ? "on bg-row-selected font-semibold text-ink" : "text-ink-quiet hover:bg-row-hover hover:text-ink"
     }`}

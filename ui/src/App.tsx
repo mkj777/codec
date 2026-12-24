@@ -2,6 +2,7 @@ import { ChevronLeft, Minus, PanelLeftOpen, Square, X } from "lucide-preact";
 import { useEffect, useMemo, useState } from "react";
 import { Details } from "./Details";
 import { Library } from "./Library";
+import { walk } from "./input";
 import { kept, windowAction } from "./native";
 import { Notices } from "./notices";
 import { Closing, ContextMenu, FilterPopup, Options, Resetting } from "./Overlays";
@@ -34,7 +35,7 @@ export function App() {
         if (state.settings.IsSidebarCollapsed) configure({ IsSidebarCollapsed: false });
         set({ panel: null });
         document.getElementById("search")?.focus();
-      }
+      } else if (!e.ctrlKey && !e.altKey && state.overlay !== "media") walk(e.key);
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);

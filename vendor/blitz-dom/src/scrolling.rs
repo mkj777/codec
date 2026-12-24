@@ -788,7 +788,8 @@ impl BaseDocument {
         }
     }
 
-    /// Scroll the viewport so that the given element has the requested alignment in each axis.
+    /// Scroll the scroll containers around an element, from the innermost outwards, and then the viewport, so that
+    /// the element has the requested alignment in each axis. `Nearest` leaves room around it where there is any.
     pub fn scroll_into_view(
         &mut self,
         node_id: NodeId,
@@ -796,12 +797,35 @@ impl BaseDocument {
         vertical: ScrollLogicalPosition,
         horizontal: ScrollLogicalPosition,
     ) {
+        const ROOM: f64 = 40.0;
+
         let Some(node) = self.nodes.get(node_id) else {
             return;
         };
-        let target =
-            node.absolute_position(node.scroll_offset().x as f32, node.scroll_offset().y as f32);
         let target_size = node.final_layout().size;
+        let position = |node: &Node| node.absolute_position(node.scroll_offset().x as f32, node.scroll_offset().y as f32);
+        let containers: Vec<_> = std::iter::successors(node.parent_node(), |node| node.parent_node())
+            .filter(|node| node.is_scroll_container())
+            .map(|node| node.id)
+            .collect();
+        for container_id in containers {
+            let (container, target) = (&self.nodes[container_id], position(&self.nodes[node_id]));
+            let (origin, layout, current) = (position(container), *container.final_layout(), *container.scroll_offset());
+            let align = |current: f64, port: f32, start: f32, size: f32, alignment: ScrollLogicalPosition| {
+                let (port, size) = (port as f64, size as f64);
+                let room = match alignment {
+                    ScrollLogicalPosition::Nearest => ((port - size) / 2.0).clamp(0.0, ROOM),
+                    _ => 0.0,
+                };
+                Self::aligned_scroll_offset(current, port, start as f64 + current - room, size + room * 2.0, alignment)
+            };
+            let border = layout.border;
+            let x = align(current.x, layout.size.width - border.left - border.right, target.x - origin.x - border.left, target_size.width, horizontal);
+            let y = align(current.y, layout.size.height - border.top - border.bottom, target.y - origin.y - border.top, target_size.height, vertical);
+            self.scroll_to(container_id, x, y, behavior);
+        }
+
+        let target = position(&self.nodes[node_id]);
         let Some(root_id) = self.try_root_element().map(|root| root.id) else {
             return;
         };

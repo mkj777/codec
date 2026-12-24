@@ -19,7 +19,18 @@ app() {
 
 core() {
   dotnet publish core/core.csproj -c Release -o target/core -v quiet -nologo
-  dotnet test Codec.Tests/Codec.Tests.csproj -c Release -v quiet -nologo
+  dotnet build Codec.Tests/Codec.Tests.csproj -c Release -v quiet -nologo -clp:ErrorsOnly
+  local name="FullyQualifiedName" jobs=()
+  local clicks="$name~Ui.SettingsClickTests" layout="$name~Ui.LayoutTests"
+  for tests in \
+    "$clicks.T|$clicks.R" \
+    "$clicks&$name!~Ui.SettingsClickTests.T&$name!~Ui.SettingsClickTests.R" \
+    "$layout" \
+    "$name!~Ui.SettingsClickTests&$name!~Ui.LayoutTests"; do
+    dotnet test Codec.Tests/Codec.Tests.csproj -c Release -v quiet -nologo --no-build --filter "$tests" &
+    jobs+=($!)
+  done
+  for job in "${jobs[@]}"; do wait "$job"; done
 }
 
 [ $# -gt 0 ] || set -- ui app core

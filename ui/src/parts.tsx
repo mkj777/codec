@@ -1,10 +1,9 @@
-import type { LucideIcon } from "lucide-preact";
-import type { ComponentChildren } from "preact";
+import type { ComponentChildren, ComponentType } from "preact";
 import { ask } from "./native";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export function IconButton(props: {
-  icon: LucideIcon;
+  icon: ComponentType<{ size: number; strokeWidth: number }>;
   label: string;
   size?: number;
   class?: string;
@@ -96,8 +95,9 @@ export const openLink = (address: string) => {
 };
 
 /** A full-width row that does one thing, as in menus. */
-export const MenuItem = (props: { on?: boolean; onClick: () => void; children: ComponentChildren }) => (
+export const MenuItem = (props: { on?: boolean; first?: boolean; onClick: () => void; children: ComponentChildren }) => (
   <button
+    data-first={props.first || undefined}
     onClick={props.onClick}
     class={`flex h-[31px] w-full items-center gap-2 rounded-small px-2 transition-colors duration-[140ms] ${
       props.on ? "bg-wash-selected font-semibold text-ink" : "text-muted hover:bg-wash hover:text-ink"
@@ -107,7 +107,7 @@ export const MenuItem = (props: { on?: boolean; onClick: () => void; children: C
   </button>
 );
 
-export function Button(props: { kind?: "primary" | "ghost" | "text"; disabled?: boolean; onClick: () => void; children: ComponentChildren }) {
+export function Button(props: { kind?: "primary" | "ghost" | "text"; disabled?: boolean; first?: boolean; onClick: (e: MouseEvent) => void; children: ComponentChildren }) {
   const looks = {
     primary: "bg-primary px-4 text-on-primary hover:opacity-90",
     ghost: "border border-line px-3 text-ink-soft hover:border-line-strong hover:bg-wash hover:text-ink",
@@ -116,6 +116,7 @@ export function Button(props: { kind?: "primary" | "ghost" | "text"; disabled?: 
   return (
     <button
       disabled={props.disabled}
+      data-first={props.first || undefined}
       onClick={props.onClick}
       class={`flex h-8 flex-none items-center justify-center gap-2 rounded-small text-[13px] font-semibold whitespace-nowrap transition-[color,background-color,border-color,opacity] duration-150 active:opacity-80 disabled:opacity-40 ${looks[props.kind ?? "ghost"]}`}
     >
@@ -124,8 +125,12 @@ export function Button(props: { kind?: "primary" | "ghost" | "text"; disabled?: 
   );
 }
 
-/** Keeps the children of something that is on its way out until it has left. */
-export function Reveal(props: { open: boolean; rise?: boolean; from?: "right"; inert?: boolean; class?: string; children: ComponentChildren }) {
+/**
+ * Keeps the children of something that is on its way out until it has left.
+ * A layer takes the keyboard, on `data-first` or its first button, and hands it back when it closes.
+ */
+export function Reveal(props: { open: boolean; layer?: boolean; rise?: boolean; from?: "right"; inert?: boolean; class?: string; children: ComponentChildren }) {
+  const box = useRef<HTMLDivElement>(null);
   const [present, setPresent] = useState(props.open);
   const [shown, setShown] = useState(false);
   useLayoutEffect(() => {
@@ -138,9 +143,20 @@ export function Reveal(props: { open: boolean; rise?: boolean; from?: "right"; i
     const timer = setTimeout(() => setPresent(false), 240);
     return () => clearTimeout(timer);
   }, [props.open]);
+  useEffect(() => {
+    if (!props.layer || !shown) return;
+    const before = document.activeElement as HTMLElement;
+    (box.current?.querySelector<HTMLElement>("[data-first]") ?? box.current?.querySelector("button"))?.focus();
+    return () => {
+      const at = document.activeElement;
+      if (before !== document.body && before.isConnected && (at === document.body || box.current?.contains(at))) before.focus();
+    };
+  }, [shown]);
   if (!present) return null;
   return (
     <div
+      ref={box}
+      data-layer={props.layer && shown ? "" : undefined}
       class={`reveal ${props.rise ? "rise" : ""} ${props.from ? "drawer" : ""} ${shown ? "shown" : ""} ${props.class ?? ""}`}
       inert={props.inert}
     >

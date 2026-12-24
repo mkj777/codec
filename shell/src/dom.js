@@ -375,7 +375,14 @@
   }
 
   class SVGElement extends Element {}
-  class HTMLElement extends Element {}
+  class HTMLElement extends Element {
+    setAttribute(name, value) {
+      super.setAttribute(name.toLowerCase(), value);
+    }
+    removeAttribute(name) {
+      super.removeAttribute(name.toLowerCase());
+    }
+  }
   class HTMLInputElement extends HTMLElement {
     get value() {
       return this.$value ?? this.getAttribute("value") ?? "";
@@ -470,7 +477,12 @@
     querySelectorAll: (selector) => queryAll(document, selector),
   });
   Object.defineProperties(document, {
-    activeElement: { get: () => nodes.get(host.focused()) ?? document.body },
+    activeElement: {
+      get: () => {
+        const focused = nodes.get(host.focused());
+        return !focused || focused === document.documentElement ? document.body : focused;
+      },
+    },
     title: { set: (value) => host.setTitle(String(value)) },
   });
 

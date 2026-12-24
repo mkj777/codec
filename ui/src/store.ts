@@ -61,6 +61,8 @@ type State = {
   panel: Panel;
   overlay: Overlay;
   menu: { game: string; x: number; y: number } | null;
+  /** Asked beside Options; `top` is the height of its row, from the middle of the window. */
+  question: { name: "disconnect" | "reset"; top: number } | null;
   steam: { token: boolean; busy: boolean; waiting: boolean; share: number | null; code: string[] | null };
   importing: { active: boolean; scanning: boolean; added: number; left: number; outcome: string };
   welcome: "hello" | "scanning" | "done" | null;
@@ -89,6 +91,7 @@ export const useApp = create<State>()(() => ({
   panel: null,
   overlay: null,
   menu: null,
+  question: null,
   steam: { token: false, busy: false, waiting: false, share: null, code: null },
   importing: { active: false, scanning: false, added: 0, left: 0, outcome: "None" },
   welcome: null,
@@ -352,8 +355,9 @@ export function play(id: string) {
 
 /** Steps back by one layer; false when there is nothing to step back from. */
 export function back() {
-  const { menu, overlay, panel, game } = now();
+  const { menu, question, overlay, panel, game } = now();
   if (menu) set({ menu: null });
+  else if (question) set({ question: null });
   else if (panel) set({ panel: null });
   else if (overlay) set({ overlay: null });
   else if (game) set({ game: null });
