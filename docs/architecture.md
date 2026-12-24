@@ -30,10 +30,12 @@ What the engine does not do: `backdrop-filter`, `mix-blend-mode`, conic gradient
 ## The core program
 
 - Both sides speak JSON, one object per line, over standard input and output. Commands carry `do`, reports carry `on`. The list of both is in `core/Session.cs` and `ui/src/native.ts`.
-- Only `codec.exe` writes `library.json` and `settings.json`. The core reads them when it starts and reports what changed; what the player changes meanwhile is sent to it as `patch`.
-- The library stays on disk. `codec.exe` keeps the few fields the shelf needs and reads the full record when a game is opened.
+- Only `codec.exe` writes `library.json` and `settings.json`. The core reads them when it starts and reports what changed; what the player changes meanwhile is sent to it as `patch`. When it cannot read them, it does not begin.
+- The library stays on disk. `codec.exe` keeps the few fields the shelf needs and where in the file each game lies, and reads the full record when a game is opened. When another program has written the file since, it looks for the places again.
+- One data folder has one Codec: the first start takes a named mutex and keeps it until the process ends, a later one brings the first to the front (`shell::claim`).
 - `Pace` decides how much of the PC the core may take. Work somebody waits for runs at full speed, just below normal priority. Work nobody waits for (`maintain` and the details that follow a quiet scan) runs at idle priority, in Windows' efficiency mode and last in line for the disk. A click on Scan in the middle of it brings the core back to full speed at once.
-- The core ends two seconds after its last piece of work, or as soon as Codec closes. When it crashes, the interface stops showing its work as running, and the next command starts it again.
+- The core ends two seconds after its last piece of work, or as soon as Codec closes. It says `rest`, the app saves and answers `saved`; a command that crossed that `rest` comes back as `again` and goes to the next process. When the core crashes or cannot start, the interface hears `idle` and stops showing its work as running, and the next command starts it again.
+- `Core::stop` is final: whatever the process still says after it is ignored, so whoever takes over the data folder is the only one to write it.
 - It is compiled ahead of time, so JSON goes through the generated contexts in `CodecJson` and COM through generated interfaces. Reflection-based serialization fails there.
 - Its heap is limited to 384 MB, which keeps artwork buffers from piling up during a scan.
 - Its thread pool starts with 64 threads. Much of the work waits for the disk, and that must not hold up what waits for the network.
@@ -75,7 +77,7 @@ A surface that fades out (Details, Game Settings, an overlay, Options, a notice)
 
 ### App data paths
 
-`--data-dir <folder>` decides where Codec stores things; without it that is `%LOCALAPPDATA%\Codec Game Library`. A file is written next to the old one and swapped in, with the previous version kept as `.bak`. A library that cannot be read is set aside, never deleted. Problems and crashes of both programs are written to `crash.log`.
+`--data-dir <folder>` decides where Codec stores things; without it that is `%LOCALAPPDATA%\Codec Game Library`. A file is written next to the old one and swapped in, with the previous version kept as `.bak`. A library that is damaged is set aside, never deleted; one that another program holds is waited for half a second and otherwise left alone. Problems and crashes of both programs are written to `crash.log`.
 
 ## Releases
 

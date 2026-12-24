@@ -545,6 +545,8 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - [x] "Start over" asks "Reset Codec?" and names what is removed (library, artwork, settings, logs, Steam sign-in) and that the games stay installed.
 - [x] Cancel closes only the question; Escape closes the question first and Options second; a click outside is not an answer. Nothing is deleted until Reset is pressed.
 - [x] The keyboard lands on Cancel when the question opens and returns to the Reset row when it closes.
+- [x] A search that is running ends before anything is deleted.
+- [x] When another program holds one of the files, a notice says so and Codec goes on with its library.
 - [ ] During the reset a full-screen veil says "Your data is being deleted"; Codec restarts clean into onboarding.
 - [ ] Uninstalling through Velopack deletes the app data too.
 - [ ] Verify in the running app against a copy of the data folder.
@@ -566,6 +568,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Acceptance Criteria:**
 - [x] Caption buttons follow platform metrics with the standard red close; maximize offers Snap Layouts.
 - [x] The caption strip drags the window, double-click maximises, and the system menu works.
+- [x] There is one Codec per library. Starting it again brings the running one to the front, also out of the tray, when it is minimized, and when it runs as administrator.
 - [ ] Caption buttons rest at 0.8 opacity and go to full on hover.
 - [ ] Verify in the running app.
 

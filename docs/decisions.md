@@ -56,3 +56,7 @@ One line per decision: `YYYY-MM-DD: decision — short reason`. Oldest first.
 2026-12-24: A search remembers every finished check, for a day also the folders no database knows, and no longer asks Steam again about games it knows — repeating a search takes 0.1 s instead of 0.7 s.
 2026-12-24: Work nobody waits for runs at idle priority in Windows' efficiency mode, work the player asked for at full speed — the one must never be noticed, the other never be waited for.
 2026-12-24: Codec can start with Windows as nothing but an icon in the tray, and searches once the PC is calm — 2.5 MB and no processor time leave nothing to weigh up. It is off until the player switches it on, because the start of Windows is theirs.
+2026-12-24: One data folder has one Codec, held by a named mutex from the first moment to the last — looking for the other's window left a gap, and six quick starts gave six Codecs that wrote over each other.
+2026-12-24: A reset ends the running work first, deletes the library last and stops at the first file it cannot delete — Codec can then go on with the library it had.
+2026-12-24: A file that another program holds is not a damaged one: it is waited for, and otherwise neither set aside, nor written over, nor replaced by its backup.
+2026-12-24: A question covers the notices too — Tab went from the question into a notice behind it.
