@@ -114,6 +114,8 @@ At 3:08 the first issue is written, at 3:47 the twenty-second. That was the road
 
 ### January 2026: Shrimp moves in
 
+<img src="docs/brand/shrimp-standing.svg" align="right" width="96" alt="Shrimp, standing upright.">
+
 Version 0.5.0 introduces a mascot, a red panda named Shrimp. The same release notes list a known issue: "play and settings buttons are placeholders and not functional". So the Play button did nothing yet, but somebody was already asleep in the sidebar. It took until December to understand that he was the specification.
 
 ### April 2026: the Play button
