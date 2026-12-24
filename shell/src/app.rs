@@ -355,6 +355,9 @@ impl App {
             }
             view.window.set_visible(true);
         }
+        if let Some(frame) = self.frame.filter(|_| !synthetic_input()) {
+            frame.come_forward();
+        }
         if let Some(pace) = &mut self.pace {
             pace.window = since_start();
         }
