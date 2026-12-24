@@ -410,10 +410,11 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - [x] Duplicates across sources are merged into one game (Riot duplicates included).
 - [x] A game stands on the shelf as soon as its name and cover are known; its details follow, and no game waits for another. The 40 games of the reference PC are there within 1.5 seconds of a first scan.
 - [x] An Epic game counts as installed while an update for it is waiting.
-- [ ] A scan cache skips unchanged folders on later scans.
+- [x] A later scan asks the network only about folders that changed. On the reference PC it says after a quarter of a second whether there is something new.
+- [x] The interface stays smooth during a scan: while scrolling, 95 of 100 frames come within 6 ms.
 - [x] Progress shows in a notice with Added and Processing counts; the library stays usable.
-- [ ] Scan for games starts from the Library section of Options.
-- [ ] A scan that finds nothing says "No new games found."
+- [x] A scan starts from Find games on the Library page of Options.
+- [x] A scan that finds nothing says "No new games found".
 - [x] A Steam game is found as soon as its manifest and install folder exist, without waiting for Steam to list it in `libraryfolders.vdf`. (QA SCN-008)
 - [ ] A game installed after the first scan appears on the next scan, with no restart. (QA SCN-008)
 - [ ] A game moved to another folder or library is followed: Steam and Epic through their manifests, a standalone game by the same metadata identity at a new executable. The old entry is updated, not duplicated, and it is installed again. (QA SCN-010)
@@ -425,7 +426,8 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want new installs picked up when Codec starts, so that the library keeps itself up to date.
 
 **Acceptance Criteria:**
-- [ ] With "Scan on startup" on and onboarding completed, a scan runs in the background after the shelf shows.
+- [x] With "Scan on startup" on and onboarding completed, a scan runs in the background after the shelf shows, and again when Codec comes back from the tray after half an hour or more.
+- [x] It takes only what nothing else on the PC needs: a PC under full load is not measurably slower for it. A click on Scan meanwhile makes it run at full speed.
 - [ ] It does not run when the library could not be read.
 - [ ] Verify in the running app.
 
@@ -503,10 +505,10 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 **Acceptance Criteria:**
 - [x] Options opens from the rail as one surface over a scrim. It stays fully inside the window, the open page scrolls, and text keeps its size.
-- [x] A rail on its left names three pages, each with an icon: Library (Find games, Add a game, Hidden games), Steam (Steam account, Launch Steam quietly) and App (Scan on startup, Close to tray, Design, Updates, Start over). Options opens on Library.
+- [x] A rail on its left names three pages, each with an icon: Library (Find games, Add a game, Hidden games), Steam (Steam account, Launch Steam quietly) and App (Scan on startup, Close to tray, Start with Windows, Design, Updates, Start over). Options opens on Library.
 - [x] Up and Down move between the pages and open them, Right goes into the page. The GitHub link stays visible on every page; the version stands with Updates.
 - [x] Every row that does something says so with a verb on its right.
-- [x] Toggles: Scan on startup, Launch Steam quietly, Close to tray; each saves at once.
+- [x] Toggles: Scan on startup, Launch Steam quietly, Close to tray, Start with Windows; each saves at once.
 - [x] A click anywhere on a toggle, Design or action row does what its control does, and a click on the control itself does it once.
 - [x] Rows keep their places and the surface its size while a question is open.
 - [x] The scrim, the close button and Escape close it; the GitHub link opens the project page.
@@ -591,6 +593,19 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 **Acceptance Criteria:**
 - [x] When elevated, a notice says "Running as Administrator" with "Some features may not work correctly."
+
+#### US-084: Start with Windows
+**Status:** Built, unverified
+**Description:** As a player, I want Codec to start with Windows without my noticing, so that my library is up to date when I open it.
+
+**Acceptance Criteria:**
+- [x] "Start with Windows" in Options is off until the player switches it on. It shows what is true, also when the Task Manager switched it off.
+- [x] Codec then is an icon in the tray and nothing else: no window, under 5 MB of memory, no processor time.
+- [x] The search at the start waits until the PC has little to do and no game fills the screen.
+- [x] Opening Codec, from the tray or by its shortcut, brings its window to the front as fast as a normal start, also in the middle of that search.
+- [x] When Windows restarts its taskbar, the icon comes back.
+- [x] Reset and uninstalling take Codec out of the start of Windows.
+- [ ] Verify after signing in to Windows on a real PC.
 
 ### Notices
 

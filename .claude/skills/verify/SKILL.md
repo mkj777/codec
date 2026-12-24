@@ -21,4 +21,6 @@ Never point the app at the real library in `%LOCALAPPDATA%\Codec Game Library`. 
    Steps are `wait ms`, `move x y`, `click x y`, `rclick x y`, `wheel delta`, `type text`, `key code` and `shot name`. Positions count from the top left of a 1280 x 760 window. It works while the PC is locked, and Play only reports what it would start.
 4. For the first start, use an empty folder as `-Data`. A real scan needs the network; the games are there after about 2 seconds and their details after 5.
 
+5. To try the start with Windows, run `codec.exe --background --data-dir <copy>`: only the icon in the tray appears, and starting Codec again with the same folder opens the window.
+
 Background work (startup scan, Steam sync, artwork, updates) stays off so that pictures are repeatable. Add `-Background` to let it run. `cargo build --features devtools` opens the app to Chrome DevTools with F12.

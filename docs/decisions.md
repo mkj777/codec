@@ -52,3 +52,7 @@ One line per decision: `YYYY-MM-DD: decision — short reason`. Oldest first.
 2026-12-24: The first scan is prepared while the greeting is on screen — opening the connections took up to 0.9 s after the click on Begin.
 2026-12-24: Releases come from a tag `v1.2.3` on `master` and are built and tried out by GitHub Actions — nobody has to build on their own PC, and what players get was installed, updated and removed once before.
 2026-12-24: Reviews of pull requests come from `mkj777/claude-review`; only the small file that starts them lies here.
+2026-12-24: The speed of a search goes before the memory it takes — it is over in seconds. More memory than it has now did not make it faster, so the limits stay.
+2026-12-24: A search remembers every finished check, for a day also the folders no database knows, and no longer asks Steam again about games it knows — repeating a search takes 0.1 s instead of 0.7 s.
+2026-12-24: Work nobody waits for runs at idle priority in Windows' efficiency mode, work the player asked for at full speed — the one must never be noticed, the other never be waited for.
+2026-12-24: Codec can start with Windows as nothing but an icon in the tray, and searches once the PC is calm — 2.5 MB and no processor time leave nothing to weigh up. It is off until the player switches it on, because the start of Windows is theirs.

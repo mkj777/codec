@@ -32,6 +32,7 @@ What the engine does not do: `backdrop-filter`, `mix-blend-mode`, conic gradient
 - Both sides speak JSON, one object per line, over standard input and output. Commands carry `do`, reports carry `on`. The list of both is in `core/Session.cs` and `ui/src/native.ts`.
 - Only `codec.exe` writes `library.json` and `settings.json`. The core reads them when it starts and reports what changed; what the player changes meanwhile is sent to it as `patch`.
 - The library stays on disk. `codec.exe` keeps the few fields the shelf needs and reads the full record when a game is opened.
+- `Pace` decides how much of the PC the core may take. Work somebody waits for runs at full speed, just below normal priority. Work nobody waits for (`maintain` and the details that follow a quiet scan) runs at idle priority, in Windows' efficiency mode and last in line for the disk. A click on Scan in the middle of it brings the core back to full speed at once.
 - The core ends two seconds after its last piece of work, or as soon as Codec closes. When it crashes, the interface stops showing its work as running, and the next command starts it again.
 - It is compiled ahead of time, so JSON goes through the generated contexts in `CodecJson` and COM through generated interfaces. Reflection-based serialization fails there.
 - Its heap is limited to 384 MB, which keeps artwork buffers from piling up during a scan.
@@ -46,7 +47,17 @@ A scan is a chain in which no game waits for another:
 3. `GameImportPipeline.IdentifyAsync` finds out which game it is and gets its cover. That is all it takes to stand on the shelf.
 4. `CompleteAsync` loads everything else, for all new games together. `details` tells the interface for which games it is still running. A game whose details did not arrive, because the app was closed or offline, gets them at the next start.
 
+`ScanCache` remembers every check that came to an end: a game with what it was recognised by, and for a day also a folder no database knows. The next scan asks the network only about folders that changed since. A check whose lookup failed is not remembered.
+
 While the greeting of a first start is on screen, the interface sends `prepare`: the core opens its connections, so Begin starts with the search itself. `SteamServers` finds the nearest Steam server by knocking at one server of every data centre. Art for Riot's games and Fortnite ships in `Codec.Core/Assets` and has to lie next to `codec-core.exe`.
+
+## Starting with Windows
+
+`codec.exe --background` is what Windows runs when the player switched this on. It shows the icon in the tray and nothing else (`shell/src/tray.rs`): no window, no graphics device, no library, 2.5 MB of memory. Opening Codec goes on with the normal start in the same process.
+
+Meanwhile `calm.rs` waits until the processor had little to do for ten seconds and no game fills the screen. Then the core does once what it does after every start, at its quiet pace.
+
+The entry lies in the registry (`autostart.rs`) and only there, since the Task Manager can switch it off as well. The interface sees it as the setting `StartWithWindows`, which never reaches `settings.json`. A folder given with `--data-dir` gets an entry of its own. Reset and uninstalling remove it.
 
 ## Data sources
 
@@ -69,7 +80,7 @@ A surface that fades out (Details, Game Settings, an overlay, Options, a notice)
 ## Releases
 
 - A tag `v1.2.3` on `master` starts `.github/workflows/release.yml`. The version comes from the tag alone; the project files stay at 0.0.0.
-- `package.yml` builds the package with `scripts/package.ps1` and tries it out with `scripts/try-package.ps1` on a runner: the published version updates to it, it starts, it updates itself, it is installed from scratch and removed. A pull request that changes the packaging runs the same.
+- `package.yml` builds the package with `scripts/package.ps1` and tries it out with `scripts/try-package.ps1` on a runner: the published version updates to it, it starts, it updates itself, it is installed from scratch, waits in the tray and is removed. A pull request that changes the packaging runs the same.
 - Then the release waits for the CI of that commit, publishes all files at once and checks that the latest release serves the new version. Every installed Codec and the download button of the website read from there, so the name `Codec-win-Setup.exe`, the package id `Codec` and the channel `win` must stay.
 - To take a release back, turn it into a draft on GitHub.
 - `vpk` is pinned in `.config/dotnet-tools.json` to the version of the Velopack package in `Codec.Core`.
