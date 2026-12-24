@@ -18,6 +18,8 @@ use peniko::{
     ImageFormat, ImageQuality, StyleRef,
 };
 use raw_window_handle::RawWindowHandle;
+use windows::Win32::Graphics::Gdi::{DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW};
+use windows::core::PCWSTR;
 use windows::Win32::Foundation::{D2DERR_RECREATE_TARGET, HMODULE, HWND};
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
@@ -1012,19 +1014,34 @@ impl Resources {
 #[derive(Default)]
 struct Beat {
     output: Option<(IDXGIOutput, Instant)>,
+    period: Duration,
+    last: Option<Instant>,
 }
 
 impl Beat {
     fn wait(&mut self, swap_chain: &IDXGISwapChain1) {
         if self.output.as_ref().is_none_or(|(_, since)| since.elapsed() > Duration::from_millis(500)) {
             self.output = unsafe { swap_chain.GetContainingOutput() }.ok().map(|output| (output, Instant::now()));
+            self.period = Duration::from_secs(1) / self.output.as_ref().and_then(|(output, _)| refresh_rate(output)).unwrap_or(60);
         }
         let waited = self.output.as_ref().is_some_and(|(output, _)| unsafe { output.WaitForVBlank() }.is_ok());
         if !waited {
             self.output = None;
-            std::thread::sleep(Duration::from_millis(8));
         }
+        // A display that is switched off does not wait but answers at once.
+        let passed = self.last.map_or(self.period, |last| last.elapsed());
+        if !waited || passed < self.period / 2 {
+            std::thread::sleep(self.period.saturating_sub(passed));
+        }
+        self.last = Some(Instant::now());
     }
+}
+
+fn refresh_rate(output: &IDXGIOutput) -> Option<u32> {
+    let mut mode = DEVMODEW { dmSize: size_of::<DEVMODEW>() as u16, ..Default::default() };
+    let name = unsafe { output.GetDesc() }.ok()?.DeviceName;
+    let known = unsafe { EnumDisplaySettingsW(PCWSTR(name.as_ptr()), ENUM_CURRENT_SETTINGS, &mut mode) };
+    (known.as_bool() && mode.dmDisplayFrequency >= 24).then_some(mode.dmDisplayFrequency)
 }
 
 struct Active {
