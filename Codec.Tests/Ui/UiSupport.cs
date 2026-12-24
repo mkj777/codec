@@ -22,7 +22,9 @@ namespace Codec.Tests.Ui
         public static AppBuilder BuildAvaloniaApp() =>
             AppBuilder.Configure<Codec.App>()
                 .UseSkia()
-                .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
+                .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+                .AfterSetup(_ => Application.Current!.PlatformSettings!.HotkeyConfiguration.OpenContextMenu
+                    .Add(new KeyGesture(Key.F10, KeyModifiers.Shift)));
     }
 
     internal sealed class RecordingReset : AppResetService

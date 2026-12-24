@@ -373,7 +373,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        Focus();
+        FocusManager?.Focus(null);
     }
 
     private void OnClosing(object? sender, WindowClosingEventArgs e)
