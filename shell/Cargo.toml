@@ -22,6 +22,7 @@ rquickjs = { version = "0.15", default-features = false, features = ["std"] }
 keyboard-types = "0.8"
 parley = "0.14"
 style = { package = "stylo", version = "0.26" }
+windows-core = "0.101"
 windows-numerics = "0.101"
 winit = "=0.31.0-beta.5"
 

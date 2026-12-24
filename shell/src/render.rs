@@ -14,10 +14,8 @@ use anyrender::{
     ResourceId, WindowHandle, WindowRenderer,
 };
 use kurbo::{Affine, Cap, Join, PathEl, Point, Rect, Shape, Stroke, Vec2};
-use peniko::{
-    BlendMode, Color, Compose, Extend, Fill, FontData, Gradient, GradientKind, ImageAlphaType, ImageBrushRef,
-    ImageFormat, ImageQuality, StyleRef,
-};
+use peniko::{Blob, BlendMode, Color, Compose, Extend, Fill, FontData, Gradient, GradientKind, ImageAlphaType, ImageBrushRef,
+    ImageFormat, ImageQuality, StyleRef,};
 use raw_window_handle::RawWindowHandle;
 use windows::Win32::Graphics::Gdi::{DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW};
 use windows::core::PCWSTR;
@@ -30,7 +28,8 @@ use windows::Win32::Graphics::DirectWrite::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::Win32::Graphics::Dxgi::*;
 use windows::Win32::Graphics::Gdi::{RDW_INTERNALPAINT, RedrawWindow};
-use windows::core::{Interface, Result};
+use windows::Win32::System::Com::{IAgileObject, IAgileObject_Impl};
+use windows::core::{Interface, Result, implement};
 use windows_numerics::{Matrix3x2, Vector2};
 
 use crate::report::report;
@@ -95,6 +94,14 @@ pub struct Gpu {
     /// Windows draws with the processor, for example while a graphics driver is being installed.
     software: bool,
 }
+
+/// Lets DirectWrite read a font where it lies. Without an owner it would copy the whole file.
+#[implement(IAgileObject)]
+struct FontOwner {
+    _data: Blob<u8>,
+}
+
+impl IAgileObject_Impl for FontOwner_Impl {}
 
 struct Early(ID3D11Device);
 unsafe impl Send for Early {}
@@ -609,12 +616,13 @@ impl D2dScene<'_> {
         }
         let data = font.data.data();
         let simulations = if bold { DWRITE_FONT_SIMULATIONS_BOLD } else { DWRITE_FONT_SIMULATIONS_NONE };
+        let owner: IAgileObject = FontOwner { _data: font.data.clone() }.into();
         let face = unsafe {
             let factory = &self.gpu.dwrite;
             let file = self
                 .gpu
                 .font_loader
-                .CreateInMemoryFontFileReference(factory, data.as_ptr() as _, data.len() as u32, None)
+                .CreateInMemoryFontFileReference(factory, data.as_ptr() as _, data.len() as u32, &owner)
                 .ok()?;
             let resource = factory.CreateFontResource(&file, font.index).ok()?;
             let count = resource.GetFontAxisCount() as usize;
