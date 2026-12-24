@@ -1,47 +1,57 @@
 # Architecture
 
-Codec is a C# application on .NET 9. The logic is C#, the UI is Avalonia, and Codec no longer uses WinUI. It is Windows-only, keeps its Windows integrations (Registry, DPAPI, launcher discovery, tray, file pickers), and Velopack handles install and updates. Why it is built this way is in `decisions.md`.
+Codec is a Windows app made of two programs. `codec.exe` is written in Rust: it owns the window, draws the interface on the graphics card and keeps the library. `codec-core.exe` is written in C# and compiled to native code: it finds games, fetches metadata and artwork and talks to Steam, and it only runs while there is such work. The interface is TypeScript, HTML and CSS. Why it is built this way is in `decisions.md`.
 
-## C# core
+## Layout
 
-The backend and logic are C#. Codec depends on SteamKit2 for its Steam features: it signs in with a stored token or a QR code, reads the account's owned library, and refreshes achievement progress (`Codec.Core/Services/Steam`).
+- `ui/` is the interface: Preact (imported as `react`), Tailwind 4, zustand, Lucide. Vite builds it to one script and one stylesheet.
+- `shell/` runs that interface in a native window without a browser. It knows nothing about games.
+- `app/` is the executable: library, settings, launching games, tray, and the link to the core program.
+- `core/` is the core program, a thin host around `Codec.Core`.
+- `Codec.Core/` is the C# logic: scanning, launcher integrations, Steam, metadata and artwork, updates. It has no UI-framework types.
+- `Codec.Tests/` holds the C# tests.
+- `vendor/` holds two Blitz packages with fixes that are not released yet.
+- `Codec.Avalonia/` is the interface this one replaces. It leaves the repository when the native app is released.
 
-If a different UI is ever added, it would be a sidecar process on top of this C# core.
+## The window
 
-## Avalonia UI
+- Blitz computes style and layout (Stylo from Firefox, Taffy, Parley). `shell/src/render.rs` draws the result with Direct2D and DirectWrite on a Direct3D 11 swap chain.
+- `shell/src/script.rs` runs the interface in QuickJS, and `dom.js` gives it the part of the browser's DOM that Preact needs.
+- A frame is only drawn when something changed. At rest the app uses no processor time.
+- Pictures are decoded on short-lived threads at the size they are shown and live only on the graphics card. A smaller copy goes to `Pictures/` in the data folder, so the next start does not decode the original again.
+- Videos are decoded by Windows on the graphics card and drawn like a picture.
+- Closing to the tray removes the interface and hands its memory back; opening builds it again from the kept state.
+- Long lists only contain the rows near the viewport (`useWindowed`).
 
-The UI is Avalonia 12.1, rendered through Skia and HarfBuzz, the same rasteriser and text shaper behind Chromium-based apps. Avalonia's Simple theme is only a neutral foundation: Codec owns the visible control styling, so there is no Fluent material, ripple, reveal or glow effect to design around. Avalonia also has a render-thread compositor with its own animation API, available when UI-thread animation is not enough.
+What the engine does not do: `backdrop-filter`, `mix-blend-mode`, conic gradients, `drop-shadow` filters, colour emoji. `user-select` has to be set on every element. An absolutely positioned child needs a positioned parent, or it lies above its siblings.
+
+## The core program
+
+- Both sides speak JSON, one object per line, over standard input and output. Commands carry `do`, reports carry `on`. The list of both is in `core/Session.cs` and `ui/src/native.ts`.
+- Only `codec.exe` writes `library.json` and `settings.json`. The core reads them when it starts and reports what changed; what the player changes meanwhile is sent to it as `patch`.
+- The library stays on disk. `codec.exe` keeps the few fields the shelf needs and reads the full record when a game is opened.
+- The core ends two seconds after its last piece of work, or as soon as Codec closes.
+- It is compiled ahead of time, so JSON goes through the generated contexts in `CodecJson` and COM through generated interfaces. Reflection-based serialization fails there.
+- Its heap is limited to 384 MB, which keeps artwork buffers from piling up during a scan.
 
 ## Data sources
 
 Every kind of metadata or asset follows one quality ladder: Steam first; if Steam does not have it, IGDB; then RAWG; then SteamGridDB. SteamGridDB comes last because its content is fan uploads rather than official art, but it is a legitimate last step. For icons, a game's own local official files (its executable's icon, bundled launcher assets such as Riot's) rank directly after Steam. A new field or asset takes its source from this ladder.
 
-## Layout
-
-- `Codec.Core` is the C# logic and services: models, storage, scanning, launcher integrations, Steam, metadata and artwork, updates. It has no UI-framework types, and models and services stay independent of the UI framework.
-- `Codec.Avalonia` is the UI and the executable: views, styles, view models, tray and window handling.
-- `Codec.Tests` holds the tests.
+IGDB allows four requests a second. Requests start at that pace but may overlap, which is what decides how long a scan takes.
 
 ## Rules
 
 ### Closing keeps the data
 
-Closing keeps the data. A surface that fades out (Details, Game Settings, an overlay, Settings, a notice, the hidden-games list) is still on screen for its exit, so closing flips only its open flag and never clears or swaps what it shows; the last shown data stays until the next open replaces it, and a view model sets the new data before it sets the open flag. Logic that asks whether a surface is open reads the flag, never whether its data is null, and anything the surface runs (commands, hotkeys, trailers) stops on close while the data stays as a plain reference.
+A surface that fades out (Details, Game Settings, an overlay, Options, a notice) is still on screen for its exit. `Reveal` keeps its children until it has left, and the surface keeps showing the last data until the next open replaces it.
 
 ### App data paths
 
-Every app data path resolves through `AppDataPaths.Root`, so there is one place that decides where Codec stores things.
-
-### Performance and threading
-
-- Images decode to the width they are drawn at, times render scaling, times 1.06 headroom for hover growth, and re-decode once a resize has settled for 150 ms. Layout always runs on the artwork's own size, so a smaller decode moves nothing.
-- A recycled row or a new game drops the previous image at once (`ClearOnRebind`) rather than showing it until the next one decodes.
-- The art tint samples the cover at 24x36, averages pixels with saturation above 0.22 and luminance between 45 and 225, and lifts anything darker than 90. It is decoded off the UI thread, cached by source, and stays a view concern.
+`--data-dir <folder>` decides where Codec stores things; without it that is `%LOCALAPPDATA%\Codec Game Library`. A file is written next to the old one and swapped in, with the previous version kept as `.bak`. A library that cannot be read is set aside, never deleted.
 
 ## Verification
 
-Tests never touch real app data: every path resolves through `AppDataPaths.Root`, which `Codec.Tests` redirects to a temp folder before any test runs, and which throws in a detected test host (xunit assemblies loaded) whenever no redirect is set, independent of the redirect being armed.
+`scripts/check.sh` builds and tests everything. Tests never touch real app data: every C# path resolves through `AppDataPaths.Root`, which `Codec.Tests` redirects to a temp folder and which throws in a test host without a redirect.
 
-Runtime checks drive the real window without stealing focus. Capture with `PrintWindow` (`PW_RENDERFULLCONTENT`) from a per-monitor DPI-aware process, sizing the bitmap by `GetDpiForWindow`, or the right and bottom edges are silently lost. Measure pixels across frames taken at known offsets to prove motion. Posted clicks and keys work. A posted hover is cancelled by `WM_MOUSELEAVE` within a frame, and Ctrl must go through `SendInput` because Avalonia reads modifiers off the real keyboard. Hit-testing is checked by sending `WM_NCHITTEST`. Frame colour and corners need a real screen capture, because DWM composites them.
-
-Measured runs start the published Release build (ReadyToRun) with `--data-dir <folder>`, which redirects `AppDataPaths.Root`, and `--perf-log <file>`, which writes how long the UI thread was blocked and the working set twice a second. `PerformanceTests` in `Codec.Tests` does this on a seeded temp library and drives the window with posted messages; they are `Explicit` and run locally with `Codec.Tests.exe -explicit only -trait Category=Performance`.
+`scripts/drive.ps1` uses the running app like a player and saves pictures of the window; `.claude/skills/verify` explains it. It posts messages to the window, so it needs no focus and works while the PC is locked. With `CODEC_SYNTHETIC_INPUT` set, Play reports what it would start instead of starting it, and with `CODEC_QUIET` no background work starts by itself.

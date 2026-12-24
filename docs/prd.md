@@ -730,7 +730,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 ## 8. Technical considerations
 
-- .NET 9, Avalonia 12.1 with the Simple theme as a neutral base, CommunityToolkit.Mvvm, LibVLCSharp for trailers, SteamKit2 for Steam, Velopack for install and updates. See `architecture.md`.
+- Rust for the window, the renderer and the library; TypeScript, Preact and Tailwind for the interface; the C# core on .NET 10 as a native program with SteamKit2 for Steam; Velopack for install and updates. See `architecture.md`.
 - `Codec.Core` stays free of UI-framework types.
 - Runtime checks use the `PrintWindow` harness without stealing focus.
 

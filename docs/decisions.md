@@ -29,3 +29,10 @@ One line per decision: `YYYY-MM-DD: decision — short reason`. Oldest first.
 2026-12-12: The README follows the structure in CLAUDE.md: one sentence, screenshot, features, installation, development, build, thanks.
 2026-12-12: Every PRD story has tests tagged `Story` with its id (`dotnet test --filter Story=US-014`), written before the migration is finished; a failing test marks a story the code does not meet yet, and runtime-only criteria are `Explicit` tests.
 2026-12-12: Performance stories are measured by `--perf-log` runs of the published ReadyToRun build in explicit local tests, not in CI; the logic seams are `IProcessLauncher` and `MetadataLadder`.
+2026-12-24: Rebuild the app shell in Rust with its own Direct2D renderer; this replaces Avalonia (2026-08-11) — far less memory and a faster start, and AXAML never became pleasant to work with.
+2026-12-24: The interface is TypeScript, HTML and CSS on Blitz, without a browser — the freedom and the libraries of web design without a second browser in memory.
+2026-12-24: The C# core stays, compiled to native code, as a separate program that only runs while there is work; this replaces "the core stays C#" as the host of the UI (2026-12-04) — SteamKit2 needs C#, the tested logic stays valid, and at rest it costs nothing.
+2026-12-24: No scanner in Rust — the local search already takes 0.15 s; the time of a scan is spent waiting for IGDB's four requests a second.
+2026-12-24: SteamKit2 4.0 beta instead of 3.4 — only version 4 can be compiled to native code.
+2026-12-24: Trailers play through Windows' own media player — it decodes on the graphics card and makes the 283 MB of LibVLC unnecessary.
+2026-12-24: The start no longer fetches three Steam addresses per game in advance — nothing read the results.

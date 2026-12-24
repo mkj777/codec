@@ -25,15 +25,17 @@ Requires Windows 10 or later, x64.
 
 ### Development
 
-Prerequisites: Windows 10 or later, [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0).
+Prerequisites: Windows 10 or later, [Rust](https://rustup.rs) 1.98, [Node](https://nodejs.org) 24, [pnpm](https://pnpm.io) 11, [.NET SDK 10 or newer](https://dotnet.microsoft.com/download/dotnet/10.0) and the C++ workload of the Visual Studio Build Tools.
 
-```powershell
+```bash
 git clone https://github.com/mkj777/codec.git
 cd codec
-dotnet build Codec.slnx
-dotnet run --project Codec.Avalonia
-dotnet test Codec.slnx
+scripts/check.sh                                         # builds and tests everything
+node scripts/demo.mjs                                    # makes a sample library in demo/
+cargo run --profile fast -p codec -- --data-dir demo     # starts Codec with it
 ```
+
+To work on the interface, run `pnpm exec vite build --watch` in `ui/`; the running app reloads by itself.
 
 ### Build
 
@@ -44,7 +46,7 @@ dotnet tool install -g vpk
 .\scripts\package.ps1 -Version 0.9.0
 ```
 
-The published app goes to `obj\publish-avalonia` and the installer and update packages to `obj\velopack-releases`.
+The app goes to `target\package`, the installer and update packages to `target\releases`.
 
 ### Thanks
 
