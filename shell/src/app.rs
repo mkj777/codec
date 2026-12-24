@@ -316,9 +316,11 @@ impl App {
             } else if let Some(wish) = message.downcast_ref::<Wish>() {
                 match (wish, self.frame) {
                     (Wish::Show, Some(frame)) => {
-                        view.downcast_doc_mut::<Page>().script.emit("native", None, r#"{"on":"shown"}"#);
-                        view.redraw();
-                        view.window.set_visible(true);
+                        if view.window.is_visible() == Some(false) {
+                            view.downcast_doc_mut::<Page>().script.emit("native", None, r#"{"on":"shown"}"#);
+                            view.redraw();
+                            view.window.set_visible(true);
+                        }
                         frame.come_forward();
                     }
                     (Wish::Quit, Some(frame)) => {
