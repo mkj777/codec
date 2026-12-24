@@ -6,7 +6,7 @@ Codec is a clean, fast Windows game library that finds all your games, from Stea
 
 <br clear="left"/>
 
-<img width="1903" height="1047" alt="Codec's library" src="https://github.com/user-attachments/assets/4f19a25d-71aa-401a-801e-21d0fb7a71eb" />
+<img width="1280" alt="Codec's library" src="https://github.com/user-attachments/assets/da843a60-9dcb-4580-9912-2abcb4c09724" />
 
 ### Features
 

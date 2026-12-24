@@ -8,7 +8,7 @@ Codec is a Windows desktop game library. It finds the games on a PC wherever the
 
 The problem it solves: a PC collection is split across launchers and folders, each with its own UI. Codec gathers it into one fast, searchable shelf and shows only what the player needs: the game, the facts worth knowing, and how to start it.
 
-Codec was first built on WinUI and is being moved to Avalonia (decision of 2026-08-11). The C# core stays; the UI is replaced. This PRD fixes the feature set the Avalonia build has to carry.
+Codec was first built on WinUI and then moved to Avalonia (decision of 2026-08-11). Since 2026-12-24 a native app in Rust carries the same feature set; the C# core stays. The status marks below are those of the Avalonia build. In the native app every story is built, and what was checked there is listed in its pull request.
 
 ## 2. Goals
 
