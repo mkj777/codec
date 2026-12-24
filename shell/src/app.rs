@@ -91,6 +91,11 @@ impl Messenger {
         self.0.send_event(BlitzShellEvent::embedder_event(Message(json)));
     }
 
+    /// Ends the app as if the player had chosen Quit.
+    pub fn quit(&self) {
+        self.wish(Wish::Quit);
+    }
+
     pub(crate) fn wish(&self, wish: Wish) {
         self.0.send_event(BlitzShellEvent::embedder_event(wish));
     }
@@ -294,6 +299,8 @@ impl App {
             } else if let Some(wish) = message.downcast_ref::<Wish>() {
                 match (wish, self.frame) {
                     (Wish::Show, Some(frame)) => {
+                        view.downcast_doc_mut::<Page>().script.emit("native", None, r#"{"on":"shown"}"#);
+                        view.redraw();
                         view.window.set_visible(true);
                         frame.come_forward();
                     }
@@ -353,9 +360,13 @@ impl ApplicationHandler for App {
             match (self.config.closing)() {
                 Closing::Quit => Messenger(self.blitz.proxy.clone()).wish(Wish::Quit),
                 Closing::Hide => {
-                    if let (Some(frame), Some(view)) = (self.frame, self.blitz.windows.get(&id)) {
-                        view.window.set_visible(false);
+                    if let (Some(frame), Some(view)) = (self.frame, self.blitz.windows.get_mut(&id)) {
                         frame.show_icon(self.config.title);
+                        view.window.set_visible(false);
+                        view.downcast_doc_mut::<Page>().script.emit("native", None, r#"{"on":"hidden"}"#);
+                        view.redraw();
+                        view.renderer.trim();
+                        view.downcast_doc_mut::<Page>().script.rest();
                     }
                 }
                 Closing::Stay => {}

@@ -143,7 +143,7 @@ internal sealed partial class Session
                 Start("covers", RefreshCoversAsync);
                 break;
             case "steam":
-                bool code = root.GetProperty("code").GetBoolean();
+                bool code = root.TryGetProperty("code", out JsonElement wanted) && wanted.GetBoolean();
                 Start("Steam", () => SyncSteamAsync(code, background: false));
                 break;
             case "steam-cancel":
@@ -154,6 +154,13 @@ internal sealed partial class Session
                 break;
             case "achievements":
                 Start("achievements", RefreshAchievementsAsync);
+                break;
+            case "update":
+                bool asked = root.TryGetProperty("asked", out JsonElement byPlayer) && byPlayer.GetBoolean();
+                Start("update", () => UpdateAsync(asked));
+                break;
+            case "restart":
+                Start("restart", RestartAsync);
                 break;
             case "patch":
                 Patch(root.GetProperty("id").GetGuid(), root.GetProperty("set"));
@@ -270,6 +277,7 @@ internal sealed partial class Session
         if (IsSteamConnected)
             await StepAsync("Steam sync", () => SyncSteamAsync(useCode: false, background: true));
         await StepAsync("artwork", RefreshStaleArtworkAsync);
+        await StepAsync("update", () => UpdateAsync(asked: false));
     }
 
     private async Task ScanAsync(bool background)

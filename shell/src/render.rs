@@ -1111,6 +1111,21 @@ impl D2dWindowRenderer {
     pub fn new(background: Color) -> Self {
         Self { active: None, resources: Resources::default(), background }
     }
+
+    /// Gives back what the graphics card and the driver hold for frames that nobody sees.
+    pub fn trim(&mut self) {
+        let Some(active) = &mut self.active else { return };
+        active.cache.images.clear();
+        active.cache.gradients.clear();
+        active.cache.shadows.clear();
+        active.cache.contexts.clear();
+        unsafe {
+            active.gpu.device.ClearResources(0);
+            if let Ok(dxgi) = active.gpu.d3d.cast::<IDXGIDevice3>() {
+                dxgi.Trim();
+            }
+        }
+    }
 }
 
 impl RenderContext for D2dWindowRenderer {

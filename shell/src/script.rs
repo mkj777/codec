@@ -10,6 +10,8 @@ use keyboard_types::Modifiers;
 use rquickjs::function::IntoArgs;
 use rquickjs::{CatchResultExt, Context, Ctx, Function, Object, Persistent, Runtime, Value};
 
+use windows::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
+
 use crate::picture::{Picture, Pictures};
 use crate::video::{Video, Videos};
 
@@ -315,6 +317,14 @@ impl Script {
     /// What the interface wants handed to its next version when a live reload replaces it.
     pub fn keep(&self) -> Option<String> {
         self.context.with(|ctx| ctx.globals().get::<_, Function>("keep").ok()?.call(()).ok())
+    }
+
+    /// Frees what the interface no longer uses and hands unused memory back to Windows.
+    pub fn rest(&self) {
+        self.runtime.run_gc();
+        unsafe {
+            let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+        }
     }
 
     pub fn listens(&self, kind: &str) -> bool {

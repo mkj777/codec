@@ -15,7 +15,8 @@ export type Start = {
   outcome: "loaded" | "missing" | "recovered" | "unreadable";
   administrator: boolean;
   steam: boolean;
-  version: string;
+  /** Missing in a development build. */
+  version: string | null;
   /** Set for measurements and tests: no background work starts by itself. */
   quiet: boolean;
 };
@@ -45,7 +46,8 @@ export type Message =
   | { on: "picked"; what: string; path: string | null; folder: string | null }
   | { on: "reset-failed"; error: string }
   | { on: "fault"; step: string; error: string }
-  | { on: "closing" | "idle" };
+  | { on: "update"; status: "Checking" | "Downloading" | "Ready" | "NoUpdateFound" | "Error" | "DevelopmentMode"; percent: number; asked: boolean }
+  | { on: "closing" | "idle" | "hidden" | "shown" | "quit" };
 
 type Answers = {
   start: Start;
@@ -64,7 +66,7 @@ export function ask<K extends keyof Answers>(name: K, value?: unknown): Answers[
   return answer === undefined ? undefined : JSON.parse(answer);
 }
 
-export const tell = (name: "patch" | "settings" | "core" | "pick" | "reset", value?: unknown) =>
+export const tell = (name: "patch" | "settings" | "core" | "pick" | "reset" | "quit", value?: unknown) =>
   void globalThis.native?.invoke(name, value);
 
 export const kept = globalThis.native?.invoke("kept");
@@ -76,7 +78,7 @@ export function listen(receive: (message: Message) => void) {
 export async function start(): Promise<Start> {
   if (globalThis.native) return ask("start")!;
   const games: GameRecord[] = (stored = await (await fetch("/library.json")).json());
-  return { games, settings: { OnboardingCompleted: true, Theme: "Classic" }, outcome: "loaded", administrator: false, steam: true, version: "", quiet: true };
+  return { games, settings: { OnboardingCompleted: true, Theme: "Classic" }, outcome: "loaded", administrator: false, steam: true, version: null, quiet: true };
 }
 
 export const windowAction = (action: "minimize" | "maximize" | "close") => void globalThis.native?.invoke("window", action);

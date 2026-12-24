@@ -48,7 +48,9 @@ type State = {
   ready: boolean;
   quiet: boolean;
   unreadable: boolean;
-  version: string;
+  version: string | null;
+  /** The window is closed to the tray: nothing is drawn, so nothing is kept. */
+  hidden: boolean;
   view: View;
   sources: string[];
   query: string;
@@ -75,7 +77,8 @@ export const useApp = create<State>()(() => ({
   ready: false,
   quiet: false,
   unreadable: false,
-  version: "",
+  version: null,
+  hidden: false,
   view: "installed",
   sources: [],
   query: "",
@@ -213,6 +216,16 @@ export function receive(message: Message) {
       if (message.what === "game") add(message.path);
       else chooseLaunch(message.what, message.path, message.folder);
       break;
+    case "update":
+      showUpdate(message);
+      break;
+    case "hidden":
+    case "shown":
+      set({ hidden: message.on === "hidden", overlay: null, menu: null, panel: null });
+      break;
+    case "quit":
+      tell("quit");
+      break;
     case "closing":
       set({ panel: "closing" });
       break;
@@ -257,6 +270,18 @@ function showImport(state: Extract<Message, { on: "import" }>) {
   }
   const detail = !state.added ? "No new games added" : state.added === 1 ? "1 game added" : `${state.added} games added`;
   notify({ id: "scan", kind: "done", text: "Scan complete", detail, hides: true });
+}
+
+function showUpdate({ status, percent: done, asked }: Extract<Message, { on: "update" }>) {
+  const id = "update";
+  if (status === "Downloading") notify({ id, kind: "download", text: percent("Downloading update", done), percent: done });
+  else if (status === "Ready") {
+    notify({ id, kind: "update", text: "Update ready", closes: true, action: { text: "Restart", run: () => tell("core", { do: "restart" }) } });
+  } else if (!asked) dismiss(id);
+  else if (status === "Checking") notify({ id, kind: "working", text: "Checking for updates" });
+  else if (status === "NoUpdateFound") notify({ id, kind: "done", text: "Codec is up to date", hides: true });
+  else if (status === "DevelopmentMode") notify({ id, kind: "info", text: "Dev mode", hides: true });
+  else notify({ id, kind: "error", text: "Update failed", detail: "Check your connection, then check again in Options.", closes: true });
 }
 
 function showSteam(state: Extract<Message, { on: "steam" }>) {

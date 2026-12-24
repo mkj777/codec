@@ -109,6 +109,10 @@ impl App {
                 self.pick(text("what").to_owned(), game(text("game")).and_then(|game| launch::folder(&game)));
                 None
             }
+            "quit" => {
+                self.messenger.quit();
+                None
+            }
             "reset" => {
                 self.reset();
                 None
@@ -135,14 +139,7 @@ impl App {
         self.core.stop();
         let (data, messenger) = (self.data.clone(), self.messenger.clone());
         std::thread::spawn(move || {
-            for name in DATA_FOLDERS {
-                let _ = std::fs::remove_dir_all(data.folder.join(name));
-            }
-            for file in std::fs::read_dir(&data.folder).into_iter().flatten().flatten() {
-                if DATA_FILES.iter().any(|name| file.file_name().to_string_lossy().starts_with(name)) {
-                    let _ = std::fs::remove_file(file.path());
-                }
-            }
+            erase(&data.folder);
             let program = std::env::current_exe().unwrap_or_default();
             let id = std::process::id().to_string();
             let next = std::process::Command::new(program).arg("--data-dir").arg(&data.folder).args(["--after", &id]).spawn();
@@ -165,8 +162,27 @@ fn place(settings: &Settings) -> Option<Place> {
     })
 }
 
+/// Deletes what Codec keeps in its data folder, and nothing else that may lie there.
+fn erase(folder: &Path) {
+    for name in DATA_FOLDERS {
+        let _ = std::fs::remove_dir_all(folder.join(name));
+    }
+    for file in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        if DATA_FILES.iter().any(|name| file.file_name().to_string_lossy().starts_with(name)) {
+            let _ = std::fs::remove_file(file.path());
+        }
+    }
+}
+
 fn main() {
     let arguments = Arguments::read();
+    // The installer runs the program once around every install, update and removal and waits for it to end.
+    if let Some(step) = std::env::args().find(|argument| argument.starts_with("--veloapp-")) {
+        if step == "--veloapp-uninstall" {
+            erase(&arguments.data);
+        }
+        return;
+    }
     if let Some(process) = arguments.after {
         shell::wait_for(process);
     }
@@ -188,7 +204,7 @@ fn main() {
         "outcome": outcome.name(),
         "administrator": unsafe { IsUserAnAdmin().as_bool() },
         "steam": token.exists(),
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": option_env!("CODEC_VERSION"),
         "quiet": std::env::var_os("CODEC_QUIET").is_some(),
     });
 

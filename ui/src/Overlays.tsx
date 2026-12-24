@@ -167,7 +167,7 @@ export function Options() {
           {tab === "app" && <AppTab />}
         </div>
         <footer class="flex justify-between px-6 pb-5 text-[12px] text-muted">
-          <span>{version && `Codec ${version}`}</span>
+          <span>{version ? `Codec ${version}` : "Development build"}</span>
           <button class="transition-colors duration-150 hover:text-ink" onClick={() => openLink("https://github.com/mkj777/codec")}>GitHub</button>
         </footer>
       </div>
@@ -262,6 +262,7 @@ function AppTab() {
           ))}
         </div>
       </Setting>
+      <Setting name="Check for updates" onClick={() => tell("core", { do: "update", asked: true })} />
       {sure ? (
         <div class="flex flex-col gap-1 px-6 py-[6px]">
           <span class="font-semibold">Reset Codec?</span>

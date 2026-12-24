@@ -14,6 +14,7 @@ export function App() {
   const theme = useApp((s) => s.settings.Theme);
   const rail = useApp((s) => !s.settings.IsSidebarCollapsed);
   const welcome = useApp((s) => s.welcome);
+  const hidden = useApp((s) => s.hidden);
   useEffect(() => {
     document.documentElement.dataset.design = theme === "Classic" ? "classic" : "codec";
   }, [theme]);
@@ -35,6 +36,7 @@ export function App() {
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
   }, []);
+  if (hidden) return null;
   return (
     <div class="relative flex h-full overflow-hidden">
       <Rail />
@@ -116,6 +118,8 @@ function CaptionButton(props: { part: string; label: string; close?: boolean; on
   );
 }
 
+let seen = !!kept;
+
 const LAUNCH_AT_LEAST = 2200;
 const LAUNCH_LEAVES = 300;
 
@@ -123,8 +127,8 @@ const LAUNCH_LEAVES = 300;
 function Launch() {
   const games = useApp((s) => s.games);
   const ready = useApp((s) => s.ready);
-  const [played, setPlayed] = useState(!!kept);
-  const [gone, setGone] = useState(!!kept);
+  const [played, setPlayed] = useState(seen);
+  const [gone, setGone] = useState(seen);
   const tiles = useMemo(() => games.filter((g) => g.installed && !g.hidden && g.cover).slice(0, 9), [ready]);
   useEffect(() => {
     if (!ready || played) return;
@@ -135,6 +139,7 @@ function Launch() {
     if (!played || gone) return;
     const timer = setTimeout(() => {
       setGone(true);
+      seen = true;
       maintain();
     }, LAUNCH_LEAVES);
     return () => clearTimeout(timer);
