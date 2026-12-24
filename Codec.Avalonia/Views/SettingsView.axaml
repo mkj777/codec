@@ -4,6 +4,7 @@
              xmlns:converters="using:Codec.Converters"
              x:Class="Codec.Views.SettingsView"
              x:CompileBindings="False"
+             KeyboardNavigation.TabNavigation="Cycle"
              ClipToBounds="False">
   <UserControl.Resources>
     <converters:PngBytesToBitmapConverter x:Key="PngConverter" />
@@ -11,6 +12,15 @@
   </UserControl.Resources>
 
   <UserControl.Styles>
+    <Style Selector="Button.hidden-games">
+      <Setter Property="Padding" Value="12,7" />
+      <Setter Property="MinHeight" Value="44" />
+      <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusMedium}" />
+    </Style>
+    <Style Selector="Button.hidden-games:pointerover">
+      <Setter Property="Background" Value="{DynamicResource CodecHoverWashBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
+    </Style>
     <!-- The disclosure draws no border, so keyboard focus needs its ring drawn here. -->
     <Style Selector="Button.hidden-games:focus-visible">
       <Setter Property="BorderThickness" Value="1" />
@@ -19,132 +29,167 @@
     </Style>
   </UserControl.Styles>
 
-  <!--
-    One surface, rows inside it. No cards within cards. The host gives this view a fixed
-    height and the surface hangs from its top, so a row that opens grows the surface downward
-    instead of re-centring it under the pointer. The view does not clip, so the surface's
-    shadow can spread past the fixed box.
-
-    The scroller reaches 10 px into the right padding and pads its content by 4, so the rows
-    keep the surface's 24 px inset and line up with the close button, and the bar runs in the
-    padding beside them.
-  -->
-  <Border Classes="overlay" Width="440" MinHeight="580" MaxHeight="680" Padding="24" VerticalAlignment="Top">
-    <Grid RowDefinitions="Auto,*,Auto">
-      <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,16">
-        <TextBlock Classes="title" VerticalAlignment="Center" Text="Settings" />
-        <Button Grid.Column="1" Classes="icon-quiet" VerticalAlignment="Center" Click="Close_Click" ToolTip.Tip="Close settings"><LucideIcon Kind="X" Size="16" StrokeWidth="1.75" /></Button>
+  <Border x:Name="Surface" Classes="overlay" Width="440" Padding="24" VerticalAlignment="Stretch">
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
+      <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+        <TextBlock Classes="title" VerticalAlignment="Center" Text="Options" />
+        <Button Grid.Column="1" Classes="icon-quiet" VerticalAlignment="Center" Click="Close_Click" ToolTip.Tip="Close options"><LucideIcon Kind="X" Size="16" StrokeWidth="1.75" /></Button>
       </Grid>
 
-      <ScrollViewer Grid.Row="1" Margin="0,0,-10,0" Padding="0,0,4,0">
-        <StackPanel Spacing="24">
-          <StackPanel Spacing="0">
-            <Border Classes="meta-row">
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
-                <StackPanel Spacing="2">
-                  <TextBlock Classes="meta-value" Text="Scan on startup" />
-                  <TextBlock Classes="caption" Text="Keep installed games up to date." />
-                </StackPanel>
-                <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" IsChecked="{Binding ScanOnStartup, Mode=TwoWay}" />
-              </Grid>
-            </Border>
-            <Border Classes="meta-row">
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
-                <StackPanel Spacing="2">
-                  <TextBlock Classes="meta-value" Text="Launch Steam quietly" />
-                  <TextBlock Classes="caption" Text="Start Steam without opening its window." />
-                </StackPanel>
-                <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" IsChecked="{Binding LaunchSteamSilent, Mode=TwoWay}" />
-              </Grid>
-            </Border>
-            <Border Classes="meta-row">
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
-                <StackPanel Spacing="2">
-                  <TextBlock Classes="meta-value" Text="Close to tray" />
-                  <TextBlock Classes="caption" Text="Keep Codec available in the background." />
-                </StackPanel>
-                <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" IsChecked="{Binding CloseToTray, Mode=TwoWay}" />
-              </Grid>
-            </Border>
-            <Border Classes="meta-row">
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
-                <StackPanel Spacing="2">
-                  <TextBlock Classes="meta-value" Text="Design" />
-                  <TextBlock Classes="caption" Text="Change the colours of Codec." />
-                </StackPanel>
-                <ToggleButton x:Name="ThemeToggle" Grid.Column="1" Classes="dropdown" VerticalAlignment="Center">
-                  <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="6">
-                    <TextBlock Text="{Binding SelectedThemeName}" VerticalAlignment="Center" />
-                    <LucideIcon Grid.Column="1" Kind="ChevronDown" Size="12" StrokeWidth="1.75" VerticalAlignment="Center" />
-                  </Grid>
-                </ToggleButton>
-                <Popup PlacementTarget="{Binding #ThemeToggle}"
-                       Placement="BottomEdgeAlignedRight"
-                       VerticalOffset="6"
-                       IsLightDismissEnabled="True"
-                       ShouldUseOverlayLayer="True"
-                       IsOpen="{Binding #ThemeToggle.IsChecked, Mode=TwoWay}">
-                  <Border Classes="dropdown-popup reveal-soft"
-                          MinWidth="120"
-                          IsVisible="False"
-                          controls:Reveal.IsOpen="{Binding #ThemeToggle.IsChecked}">
-                    <ListBox x:Name="ThemeList"
-                             Classes="dropdown-list"
-                             SelectedIndex="{Binding SelectedThemeIndex, Mode=TwoWay}"
-                             SelectionChanged="ThemeList_SelectionChanged">
-                      <ListBoxItem>Codec</ListBoxItem>
-                      <ListBoxItem>Classic</ListBoxItem>
-                    </ListBox>
-                  </Border>
-                </Popup>
-              </Grid>
-            </Border>
+      <Grid x:Name="SectionNav" Grid.Row="1" KeyDown="SectionNav_KeyDown" ColumnDefinitions="*,*,*" Margin="-12,0,-12,12">
+        <Border Grid.ColumnSpan="3" Margin="-12,0" VerticalAlignment="Bottom" Classes="rule" />
+        <Button Classes="options-tab"
+                Classes.on="{Binding IsLibrarySectionSelected}"
+                Command="{Binding SelectOptionsSectionCommand}"
+                CommandParameter="Library"
+                AutomationProperties.Name="Library">
+          <Grid>
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center">
+              <LucideIcon Kind="LibraryBig" Size="16" StrokeWidth="1.75" VerticalAlignment="Center" />
+              <TextBlock Text="Library" FontSize="13.5" FontWeight="600" VerticalAlignment="Center" />
+            </StackPanel>
+            <Border Classes="tab-underline" Margin="-4,0" />
+          </Grid>
+        </Button>
+        <Button Grid.Column="1"
+                Classes="options-tab"
+                Classes.on="{Binding IsSteamSectionSelected}"
+                Command="{Binding SelectOptionsSectionCommand}"
+                CommandParameter="Steam"
+                AutomationProperties.Name="Steam">
+          <Grid>
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center">
+              <Path Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center"
+                    Fill="{Binding $parent[Button].Foreground}"
+                    Data="M11.979 0C5.678 0 .511 4.86.022 11.037l6.432 2.658c.545-.371 1.203-.59 1.912-.59.063 0 .125.004.188.006l2.861-4.142V8.91c0-2.495 2.028-4.524 4.524-4.524 2.494 0 4.524 2.031 4.524 4.527s-2.03 4.525-4.524 4.525h-.105l-4.076 2.911c0 .052.004.105.004.159 0 1.875-1.515 3.396-3.39 3.396-1.635 0-3.016-1.173-3.331-2.727L.436 15.27C1.862 20.307 6.486 24 11.979 24c6.627 0 11.999-5.373 11.999-12S18.605 0 11.979 0zM7.54 18.21l-1.473-.61c.262.543.714.999 1.314 1.25 1.297.539 2.793-.076 3.332-1.375.263-.63.264-1.319.005-1.949s-.75-1.121-1.377-1.383c-.624-.26-1.29-.249-1.878-.03l1.523.63c.956.4 1.409 1.5 1.009 2.455-.397.957-1.497 1.41-2.454 1.012H7.54zm11.415-9.303c0-1.662-1.353-3.015-3.015-3.015-1.665 0-3.015 1.353-3.015 3.015 0 1.665 1.35 3.015 3.015 3.015 1.663 0 3.015-1.35 3.015-3.015zm-5.273-.005c0-1.252 1.013-2.266 2.265-2.266 1.249 0 2.266 1.014 2.266 2.266 0 1.251-1.017 2.265-2.266 2.265-1.253 0-2.265-1.014-2.265-2.265z" />
+              <TextBlock Text="Steam" FontSize="13.5" FontWeight="600" VerticalAlignment="Center" />
+            </StackPanel>
+            <Border Classes="tab-underline" Margin="-4,0" />
+          </Grid>
+        </Button>
+        <Button Grid.Column="2"
+                Classes="options-tab"
+                Classes.on="{Binding IsAppSectionSelected}"
+                Command="{Binding SelectOptionsSectionCommand}"
+                CommandParameter="App"
+                AutomationProperties.Name="App">
+          <Grid>
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center">
+              <LucideIcon Kind="SlidersHorizontal" Size="16" StrokeWidth="1.75" VerticalAlignment="Center" />
+              <TextBlock Text="App" FontSize="13.5" FontWeight="600" VerticalAlignment="Center" />
+            </StackPanel>
+            <Border Classes="tab-underline" Margin="-4,0" />
+          </Grid>
+        </Button>
+      </Grid>
+
+      <ScrollViewer x:Name="SectionScroller" Grid.Row="2" Margin="-12,0,-22,0" Padding="12,0,16,0">
+        <Panel>
+          <StackPanel Spacing="2" IsVisible="{Binding IsLibrarySectionSelected}">
+            <Button Classes="setting-action" Command="{Binding AddGameFromPickerCommand}" IsEnabled="{Binding IsUiEnabled}">
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock Classes="setting-label" Text="Add games" />
+                <TextBlock Classes="caption" Text="Pick a game's executable." />
+              </StackPanel>
+            </Button>
+            <Button Classes="setting-action" Command="{Binding ScanGamesCommand}" IsEnabled="{Binding CanStartScan}">
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock Classes="setting-label" Text="Scan for games" />
+                <TextBlock Classes="caption" Text="Search this PC for installed games." />
+              </StackPanel>
+            </Button>
+
+            <!--
+              The way back for hidden games. It only exists while something is hidden, and the
+              list opens in place under its row rather than as a page of its own.
+            -->
+            <StackPanel Classes="reveal"
+                        Spacing="0"
+                        IsVisible="False"
+                        controls:Reveal.IsOpen="{Binding HasHiddenGames}">
+              <Button Classes="setting-action disclosure hidden-games"
+                      Classes.open="{Binding IsHiddenGamesExpanded}"
+                      Command="{Binding ToggleHiddenGamesCommand}">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14">
+                  <TextBlock Classes="setting-label" VerticalAlignment="Center" Text="Hidden and ignored" />
+                  <TextBlock Grid.Column="1" Classes="caption" VerticalAlignment="Center" Text="{Binding HiddenGameCount}" />
+                  <LucideIcon Grid.Column="2" Kind="ChevronDown" Size="13" StrokeWidth="1.75" VerticalAlignment="Center" />
+                </Grid>
+              </Button>
+
+              <ItemsControl x:Name="HiddenGamesList"
+                            Classes="reveal"
+                            Margin="14,0,0,0"
+                            IsVisible="False"
+                            controls:Reveal.IsOpen="{Binding IsHiddenGamesExpanded}"
+                            ItemsSource="{Binding HiddenGames}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border Classes="setting-row">
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
+                        <TextBlock Classes="meta-value"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   Text="{Binding Name}" />
+                        <Button Grid.Column="1"
+                                Classes="text-btn"
+                                VerticalAlignment="Center"
+                                Content="Restore"
+                                Command="{Binding DataContext.RestoreHiddenGameCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding}" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
           </StackPanel>
 
-          <StackPanel Spacing="12">
-            <TextBlock Classes="meta-label" Text="Steam" />
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-              <StackPanel Spacing="2" VerticalAlignment="Center">
-                <TextBlock Classes="meta-value" Text="{Binding SteamAccountDisplay}" />
-                <TextBlock Classes="caption" Text="{Binding SteamStatusCaption}" IsVisible="{Binding HasSteamStatusCaption}" />
-              </StackPanel>
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <Button Classes="ghost ghost-primary" Command="{Binding ConnectSteamCommand}" IsVisible="{Binding IsSteamConnected, Converter={StaticResource NotConverter}}">
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <!-- Steam's mark, from Simple Icons (CC0). Lucide carries no brand marks. -->
-                    <Path Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center"
-                          Fill="{Binding $parent[Button].Foreground}"
-                          Data="M11.979 0C5.678 0 .511 4.86.022 11.037l6.432 2.658c.545-.371 1.203-.59 1.912-.59.063 0 .125.004.188.006l2.861-4.142V8.91c0-2.495 2.028-4.524 4.524-4.524 2.494 0 4.524 2.031 4.524 4.527s-2.03 4.525-4.524 4.525h-.105l-4.076 2.911c0 .052.004.105.004.159 0 1.875-1.515 3.396-3.39 3.396-1.635 0-3.016-1.173-3.331-2.727L.436 15.27C1.862 20.307 6.486 24 11.979 24c6.627 0 11.999-5.373 11.999-12S18.605 0 11.979 0zM7.54 18.21l-1.473-.61c.262.543.714.999 1.314 1.25 1.297.539 2.793-.076 3.332-1.375.263-.63.264-1.319.005-1.949s-.75-1.121-1.377-1.383c-.624-.26-1.29-.249-1.878-.03l1.523.63c.956.4 1.409 1.5 1.009 2.455-.397.957-1.497 1.41-2.454 1.012H7.54zm11.415-9.303c0-1.662-1.353-3.015-3.015-3.015-1.665 0-3.015 1.353-3.015 3.015 0 1.665 1.35 3.015 3.015 3.015 1.663 0 3.015-1.35 3.015-3.015zm-5.273-.005c0-1.252 1.013-2.266 2.265-2.266 1.249 0 2.266 1.014 2.266 2.266 0 1.251-1.017 2.265-2.266 2.265-1.253 0-2.265-1.014-2.265-2.265z" />
-                    <TextBlock Text="Connect" VerticalAlignment="Center" />
+          <StackPanel Spacing="2" IsVisible="{Binding IsSteamSectionSelected}">
+            <Border x:Name="SteamRow" Classes="setting-row">
+              <Grid>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Classes="setting-label" Text="Steam" />
+                    <TextBlock Classes="caption" Text="{Binding SteamAccountDisplay}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Classes="caption" Text="{Binding SteamStatusCaption}" IsVisible="{Binding HasSteamStatusCaption}" />
                   </StackPanel>
-                </Button>
-                <!-- The label changes while a sync runs; unseen copies of both hold the button at the longer one. -->
-                <Button Classes="ghost" Command="{Binding SyncSteamLibraryCommand}" IsEnabled="{Binding AreSteamActionsEnabled}" IsVisible="{Binding IsSteamConnected}">
-                  <Grid>
-                    <TextBlock Text="{Binding SteamSyncButtonText}" />
-                    <TextBlock Text="Sync now" Opacity="0" IsHitTestVisible="False" />
-                    <TextBlock Text="Syncing..." Opacity="0" IsHitTestVisible="False" />
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button Classes="ghost ghost-primary" Command="{Binding ConnectSteamCommand}" IsVisible="{Binding IsSteamConnected, Converter={StaticResource NotConverter}}">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <!-- Steam's mark, from Simple Icons (CC0). Lucide carries no brand marks. -->
+                        <Path Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center"
+                              Fill="{Binding $parent[Button].Foreground}"
+                              Data="M11.979 0C5.678 0 .511 4.86.022 11.037l6.432 2.658c.545-.371 1.203-.59 1.912-.59.063 0 .125.004.188.006l2.861-4.142V8.91c0-2.495 2.028-4.524 4.524-4.524 2.494 0 4.524 2.031 4.524 4.527s-2.03 4.525-4.524 4.525h-.105l-4.076 2.911c0 .052.004.105.004.159 0 1.875-1.515 3.396-3.39 3.396-1.635 0-3.016-1.173-3.331-2.727L.436 15.27C1.862 20.307 6.486 24 11.979 24c6.627 0 11.999-5.373 11.999-12S18.605 0 11.979 0zM7.54 18.21l-1.473-.61c.262.543.714.999 1.314 1.25 1.297.539 2.793-.076 3.332-1.375.263-.63.264-1.319.005-1.949s-.75-1.121-1.377-1.383c-.624-.26-1.29-.249-1.878-.03l1.523.63c.956.4 1.409 1.5 1.009 2.455-.397.957-1.497 1.41-2.454 1.012H7.54zm11.415-9.303c0-1.662-1.353-3.015-3.015-3.015-1.665 0-3.015 1.353-3.015 3.015 0 1.665 1.35 3.015 3.015 3.015 1.663 0 3.015-1.35 3.015-3.015zm-5.273-.005c0-1.252 1.013-2.266 2.265-2.266 1.249 0 2.266 1.014 2.266 2.266 0 1.251-1.017 2.265-2.266 2.265-1.253 0-2.265-1.014-2.265-2.265z" />
+                        <TextBlock Text="Connect" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                    <!-- The label changes while a sync runs; unseen copies of both hold the button at the longer one. -->
+                    <Button Classes="ghost" Command="{Binding SyncSteamLibraryCommand}" IsEnabled="{Binding AreSteamActionsEnabled}" IsVisible="{Binding IsSteamConnected}">
+                      <Grid>
+                        <TextBlock Text="{Binding SteamSyncButtonText}" />
+                        <TextBlock Text="Sync now" Opacity="0" IsHitTestVisible="False" />
+                        <TextBlock Text="Syncing..." Opacity="0" IsHitTestVisible="False" />
+                      </Grid>
+                    </Button>
+                    <Button x:Name="DisconnectButton" Classes="ghost" Content="Disconnect" Click="ShowDisconnect_Click" IsVisible="{Binding IsSteamConnected}" />
+                  </StackPanel>
+                </Grid>
 
-                  </Grid>
-                </Button>
-                <Button Classes="ghost" Content="Disconnect" Click="ShowDisconnect_Click" IsVisible="{Binding IsSteamConnected}" />
-              </StackPanel>
-
-              <!--
-                The sync line hangs in the gap under the row, where the stack's spacing would
-                have put it, without taking room: everything below would otherwise drop by a
-                line when a sync starts and climb back when it ends.
-              -->
-              <controls:Hairline Grid.ColumnSpan="2"
-                                 Classes="reveal-soft"
-                                 Margin="0,0,0,-13"
-                                 VerticalAlignment="Bottom"
-                                 IsVisible="False"
-                                 controls:Reveal.IsOpen="{Binding IsSteamSyncProgressVisible}"
-                                 IsIndeterminate="{Binding IsSteamSyncProgressIndeterminate}"
-                                 Value="{Binding SteamSyncProgressValue}"
-                                 Maximum="{Binding SteamSyncProgressMaximum}" />
-            </Grid>
+                <!--
+                  The sync line hangs on the row's lower edge without taking room, so nothing
+                  below drops by a line when a sync starts and climbs back when it ends.
+                -->
+                <controls:Hairline Classes="reveal-soft"
+                                   Margin="0,0,0,-10"
+                                   VerticalAlignment="Bottom"
+                                   IsVisible="False"
+                                   controls:Reveal.IsOpen="{Binding IsSteamSyncProgressVisible}"
+                                   IsIndeterminate="{Binding IsSteamSyncProgressIndeterminate}"
+                                   Value="{Binding SteamSyncProgressValue}"
+                                   Maximum="{Binding SteamSyncProgressMaximum}" />
+              </Grid>
+            </Border>
 
             <!--
               Opens on Connect rather than when Steam hands over the code, a few seconds later.
@@ -153,10 +198,10 @@
             <StackPanel Classes="reveal"
                         Width="260"
                         Spacing="12"
+                        Margin="0,4,0,16"
                         HorizontalAlignment="Left"
                         IsVisible="False"
                         controls:Reveal.IsOpen="{Binding IsSteamQrPanelOpen}">
-
               <Grid Width="220" Height="220">
                 <Panel Classes="reveal-soft"
                        IsVisible="False"
@@ -172,100 +217,152 @@
               <Button Classes="text-btn" HorizontalAlignment="Center" Content="Cancel" Command="{Binding CancelSteamSignInCommand}" />
             </StackPanel>
 
-            <StackPanel x:Name="DisconnectConfirmation" Classes="reveal" Spacing="12" IsVisible="False">
-              <Border Classes="rule" />
-              <TextBlock Classes="meta-value" Text="Disconnect Steam?" />
-              <TextBlock Classes="caption" Text="Steam-owned games will be hidden until you connect again." TextWrapping="Wrap" />
-              <StackPanel Orientation="Horizontal" Spacing="12">
-                <Button Classes="play" Click="ConfirmDisconnect_Click" Content="Disconnect" />
-                <Button Classes="text-btn" Click="HideDisconnect_Click" Content="Cancel" />
-              </StackPanel>
-            </StackPanel>
-          </StackPanel>
-
-          <StackPanel Spacing="12">
-            <TextBlock Classes="meta-label" Text="Maintenance" />
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Classes="ghost" Content="Check for updates" Command="{Binding CheckForUpdatesCommand}" IsEnabled="{Binding IsUiEnabled}" />
-              <Button Classes="ghost" Content="Reset Codec" Click="ShowReset_Click" IsEnabled="{Binding IsUiEnabled}" />
-            </StackPanel>
-            <StackPanel x:Name="ResetConfirmation" Classes="reveal" Spacing="12" IsVisible="False">
-
-              <Border Classes="rule" />
-              <TextBlock Classes="meta-value" Text="Reset Codec?" />
-              <TextBlock Classes="caption" Text="Library, artwork, settings, logs, and Steam sign-in will be removed." TextWrapping="Wrap" />
-              <StackPanel Orientation="Horizontal" Spacing="12">
-                <Button Classes="play" Content="Reset" Command="{Binding ResetApplicationCommand}" IsEnabled="{Binding IsUiEnabled}" />
-                <Button Classes="text-btn" Click="HideReset_Click" Content="Cancel" />
-              </StackPanel>
-            </StackPanel>
-          </StackPanel>
-
-          <!--
-            The way back for hidden games. It only exists while something is hidden, and the
-            list opens in place under its row rather than as a page of its own.
-          -->
-          <StackPanel Classes="reveal"
-                      Spacing="0"
+            <Popup x:Name="DisconnectFlyout"
+                   PlacementTarget="{Binding #SteamRow}"
+                   Placement="AnchorAndGravity"
+                   PlacementAnchor="Right"
+                   PlacementGravity="Right"
+                   IsLightDismissEnabled="True"
+                   ShouldUseOverlayLayer="True"
+                   IsOpen="{Binding IsDisconnectConfirmVisible, Mode=TwoWay}"
+                   Opened="Flyout_Opened"
+                   Closed="Flyout_Closed">
+              <Border Classes="dropdown-popup flyout-card reveal-soft"
                       IsVisible="False"
-                      controls:Reveal.IsOpen="{Binding HasHiddenGames}">
-            <Border Classes="meta-row" Padding="0">
-              <Button Classes="disclosure hidden-games"
-                      Classes.open="{Binding IsHiddenGamesExpanded}"
-                      HorizontalAlignment="Stretch"
-                      HorizontalContentAlignment="Stretch"
-                      Padding="0,12"
-                      Command="{Binding ToggleHiddenGamesCommand}">
-                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-                  <TextBlock Classes="meta-value" VerticalAlignment="Center" Text="Hidden and ignored" />
-                  <TextBlock Grid.Column="1" Classes="caption" VerticalAlignment="Center" Text="{Binding HiddenGameCount}" />
-                  <LucideIcon Grid.Column="2" Kind="ChevronDown" Size="13" StrokeWidth="1.75" VerticalAlignment="Center" />
-                </Grid>
-              </Button>
+                      controls:Reveal.IsOpen="{Binding IsDisconnectConfirmVisible}">
+                <StackPanel Spacing="12">
+                  <TextBlock Classes="setting-label" Text="Disconnect Steam?" />
+                  <TextBlock Classes="caption" Text="Steam-owned games will be hidden until you connect again." TextWrapping="Wrap" />
+                  <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Button Classes="play" Click="ConfirmDisconnect_Click" Content="Disconnect" />
+                    <Button x:Name="DisconnectCancel" Classes="text-btn" Click="HideDisconnect_Click" Content="Cancel" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </Popup>
+
+            <Border Classes="setting-row clickable" Tapped="SettingRow_Tapped">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                <StackPanel Spacing="2" VerticalAlignment="Center">
+                  <TextBlock Classes="setting-label" Text="Launch Steam quietly" />
+                  <TextBlock Classes="caption" Text="Start Steam without its window." />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="1" Classes="setting-switch" IsChecked="{Binding LaunchSteamSilent, Mode=TwoWay}" />
+              </Grid>
             </Border>
+          </StackPanel>
 
-            <ItemsControl x:Name="HiddenGamesList"
-                          Classes="reveal"
-                          Margin="14,0,0,0"
+          <StackPanel Spacing="2" IsVisible="{Binding IsAppSectionSelected}">
+            <Border Classes="setting-row clickable" Tapped="SettingRow_Tapped">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                <StackPanel Spacing="2" VerticalAlignment="Center">
+                  <TextBlock Classes="setting-label" Text="Scan on startup" />
+                  <TextBlock Classes="caption" Text="Look for new games when Codec opens." />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="1" Classes="setting-switch" IsChecked="{Binding ScanOnStartup, Mode=TwoWay}" />
+              </Grid>
+            </Border>
+            <Border Classes="setting-row clickable" Tapped="SettingRow_Tapped">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                <StackPanel Spacing="2" VerticalAlignment="Center">
+                  <TextBlock Classes="setting-label" Text="Close to tray" />
+                  <TextBlock Classes="caption" Text="Keep running when the window closes." />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="1" Classes="setting-switch" IsChecked="{Binding CloseToTray, Mode=TwoWay}" />
+              </Grid>
+            </Border>
+            <Border Classes="setting-row clickable" Tapped="SettingRow_Tapped">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                <TextBlock Classes="setting-label" VerticalAlignment="Center" Text="Design" />
+                <ToggleButton x:Name="ThemeToggle" Grid.Column="1" Classes="dropdown" MinWidth="92" VerticalAlignment="Center">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <TextBlock Text="{Binding SelectedThemeName}" VerticalAlignment="Center" />
+                    <LucideIcon Grid.Column="1" Kind="ChevronDown" Size="12" StrokeWidth="1.75" VerticalAlignment="Center" />
+                  </Grid>
+                </ToggleButton>
+                <Popup PlacementTarget="{Binding #ThemeToggle}"
+                       Placement="BottomEdgeAlignedRight"
+                       VerticalOffset="6"
+                       IsLightDismissEnabled="True"
+                       ShouldUseOverlayLayer="True"
+                       IsOpen="{Binding #ThemeToggle.IsChecked, Mode=TwoWay}">
+                  <Border Classes="dropdown-popup reveal-soft"
+                          Width="{Binding #ThemeToggle.Bounds.Width}"
                           IsVisible="False"
-                          controls:Reveal.IsOpen="{Binding IsHiddenGamesExpanded}"
-                          ItemsSource="{Binding HiddenGames}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                  <Border Classes="meta-row" Padding="0,8">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
-                      <TextBlock Classes="meta-value"
-                                 VerticalAlignment="Center"
-                                 TextTrimming="CharacterEllipsis"
-                                 Text="{Binding Name}" />
-                      <Button Grid.Column="1"
-                              Classes="text-btn"
-                              VerticalAlignment="Center"
-                              Content="Restore"
-                              Command="{Binding DataContext.RestoreHiddenGameCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                              CommandParameter="{Binding}" />
-                    </Grid>
+                          controls:Reveal.IsOpen="{Binding #ThemeToggle.IsChecked}">
+                    <ListBox x:Name="ThemeList"
+                             Classes="dropdown-list"
+                             SelectedIndex="{Binding SelectedThemeIndex, Mode=TwoWay}"
+                             SelectionChanged="ThemeList_SelectionChanged">
+                      <ListBoxItem>Codec</ListBoxItem>
+                      <ListBoxItem>Classic</ListBoxItem>
+                    </ListBox>
                   </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </StackPanel>
+                </Popup>
+              </Grid>
+            </Border>
+            <Border Classes="rule" Margin="0,8" />
+            <Button Classes="setting-action" Command="{Binding CheckForUpdatesCommand}" IsEnabled="{Binding IsUiEnabled}">
+              <Grid>
+                <TextBlock Classes="setting-label" Text="Check for updates" />
+              </Grid>
+            </Button>
 
-          <!-- The developer corner. Nothing here is for a player, so it only exists in a debug build. -->
-          <StackPanel Spacing="12" IsVisible="{Binding IsDebugMode}">
-            <TextBlock Classes="meta-label" Text="Debug" />
-            <WrapPanel Orientation="Horizontal">
-              <Button Classes="ghost" Margin="0,0,8,8" Content="Debug data" Command="{Binding DebugDumpDataCommand}" IsEnabled="{Binding IsUiEnabled}" />
-              <Button Classes="ghost" Margin="0,0,8,8" Content="Refresh covers" Command="{Binding RefreshCoversCommand}" IsEnabled="{Binding IsUiEnabled}" />
-              <Button Classes="ghost" Margin="0,0,8,8" Content="Check IDs" Command="{Binding DebugCheckIdsCommand}" IsEnabled="{Binding IsUiEnabled}" />
-              <Button Classes="ghost" Margin="0,0,8,8" Content="Start Steam silent" Command="{Binding DebugLaunchSteamSilentCommand}" IsEnabled="{Binding IsUiEnabled}" />
-            </WrapPanel>
+            <Button x:Name="ResetButton" Classes="setting-action" Click="ShowReset_Click" IsEnabled="{Binding IsUiEnabled}">
+              <Grid>
+                <TextBlock Classes="setting-label" Text="Reset Codec" />
+              </Grid>
+            </Button>
+            <Popup x:Name="ResetFlyout"
+                   PlacementTarget="{Binding #ResetButton}"
+                   Placement="AnchorAndGravity"
+                   PlacementAnchor="Right"
+                   PlacementGravity="Right"
+                   IsLightDismissEnabled="True"
+                   ShouldUseOverlayLayer="True"
+                   IsOpen="{Binding IsResetConfirmVisible, Mode=TwoWay}"
+                   Opened="Flyout_Opened"
+                   Closed="Flyout_Closed">
+              <Border Classes="dropdown-popup flyout-card reveal-soft"
+                      IsVisible="False"
+                      controls:Reveal.IsOpen="{Binding IsResetConfirmVisible}">
+                <StackPanel Spacing="12">
+                  <TextBlock Classes="setting-label" Text="Reset Codec?" />
+                  <TextBlock Classes="caption" Text="Library, artwork, settings, logs, and Steam sign-in will be removed." TextWrapping="Wrap" />
+                  <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Button Classes="play" Content="Reset" Command="{Binding ResetApplicationCommand}" IsEnabled="{Binding IsUiEnabled}" />
+                    <Button x:Name="ResetCancel" Classes="text-btn" Click="HideReset_Click" Content="Cancel" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </Popup>
           </StackPanel>
-        </StackPanel>
+        </Panel>
       </ScrollViewer>
 
+      <!-- The developer corner. Nothing here is for a player, so it only exists in a debug build, and it hangs beside the surface so it moves nothing. -->
+      <Popup x:Name="DebugFlyout"
+             PlacementTarget="{Binding #Surface}"
+             Placement="AnchorAndGravity"
+             PlacementAnchor="TopLeft"
+             PlacementGravity="BottomLeft"
+             HorizontalOffset="-12"
+             VerticalOffset="-10"
+             IsLightDismissEnabled="False"
+             ShouldUseOverlayLayer="True">
+        <Border Classes="dropdown-popup flyout-card debug-card" Width="200">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="meta-label" Text="Debug" />
+            <Button Classes="ghost" HorizontalAlignment="Stretch" Content="Debug data" Command="{Binding DebugDumpDataCommand}" IsEnabled="{Binding IsUiEnabled}" />
+            <Button Classes="ghost" HorizontalAlignment="Stretch" Content="Refresh covers" Command="{Binding RefreshCoversCommand}" IsEnabled="{Binding IsUiEnabled}" />
+            <Button Classes="ghost" HorizontalAlignment="Stretch" Content="Check IDs" Command="{Binding DebugCheckIdsCommand}" IsEnabled="{Binding IsUiEnabled}" />
+            <Button Classes="ghost" HorizontalAlignment="Stretch" Content="Start Steam silent" Command="{Binding DebugLaunchSteamSilentCommand}" IsEnabled="{Binding IsUiEnabled}" />
+          </StackPanel>
+        </Border>
+      </Popup>
+
       <!-- Version on the left, the project's GitHub on the right, on one line at the foot. -->
-      <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,20,0,0">
+      <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="0,16,0,0">
         <TextBlock Classes="caption" VerticalAlignment="Center" Text="{Binding AppVersion}" />
         <Button Grid.Column="1"
                 Classes="icon-quiet"

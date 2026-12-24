@@ -344,7 +344,7 @@ internal sealed partial class Session
     {
         foreach (Game existing in _games)
         {
-            if ((scanned.SteamID is int appId && existing.SteamID == appId) || MovedInstall.Matches(existing, scanned))
+            if ((scanned.SteamID is int appId && existing.SteamID == appId) || existing.IsMovedInstallOf(scanned))
                 return existing;
             if (IsPendingSteamRecord(existing) &&
                 !string.IsNullOrWhiteSpace(scanned.Executable) &&
@@ -366,10 +366,10 @@ internal sealed partial class Session
             if (FindSameGame(game) is { } existing)
             {
                 bool wasSteamOwned = existing.IsSteamOwned;
-                bool moved = MovedInstall.Matches(existing, game);
+                bool moved = existing.IsMovedInstallOf(game);
                 existing.MergeFetchedMetadataFrom(game);
                 if (moved)
-                    MovedInstall.Apply(existing, game);
+                    existing.MoveInstallTo(game);
                 existing.IsSteamOwned |= wasSteamOwned;
                 return [existing, .. DropRiotDuplicates()];
             }

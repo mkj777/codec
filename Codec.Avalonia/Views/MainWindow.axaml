@@ -8,6 +8,7 @@
         xmlns:views="using:Codec.Views"
         x:Class="Codec.Views.MainWindow"
         x:CompileBindings="False"
+        XYFocus.NavigationModes="Keyboard"
         Title="Codec"
         Width="1280"
         Height="760"
@@ -51,7 +52,7 @@
             BorderThickness="0,0,1,0"
             ClipToBounds="True"
             PointerPressed="Sidebar_PointerPressed">
-      <Grid RowDefinitions="Auto,Auto,*,Auto,Auto,Auto">
+      <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
         <!--
           Exactly the height of the caption strip. The collapse toggle here and the expand
           toggle over there then share a centre line, so the control does not appear to jump
@@ -270,31 +271,7 @@
                IsVisible="{Binding HasGames}"
                Source="/Assets/shrimpSleep.png" />
 
-        <Grid Grid.Row="4"
-              ColumnDefinitions="*,*"
-              ColumnSpacing="8"
-              Margin="12,8,12,8">
-          <Button Grid.Column="0"
-                  Classes="ghost ghost-primary"
-                  IsEnabled="{Binding IsUiEnabled}"
-                  Command="{Binding AddGameFromPickerCommand}">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <LucideIcon Kind="Plus" Size="12" StrokeWidth="1.75" />
-              <TextBlock Text="Add" FontSize="12.5" FontWeight="600" />
-            </StackPanel>
-          </Button>
-          <Button Grid.Column="1"
-                  Classes="ghost"
-                  Command="{Binding ScanGamesCommand}"
-                  IsEnabled="{Binding CanStartScan}">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <LucideIcon Kind="Search" Size="12" StrokeWidth="1.75" />
-              <TextBlock Text="Scan" FontSize="12.5" FontWeight="600" />
-            </StackPanel>
-          </Button>
-        </Grid>
-
-        <Border Grid.Row="5"
+        <Border Grid.Row="4"
                 BorderBrush="{DynamicResource CodecLine2Brush}"
                 BorderThickness="0,1,0,0">
           <Button Classes="rail-settings"
@@ -303,7 +280,7 @@
                   Click="SettingsButton_Click">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <LucideIcon Kind="Settings" Size="14" StrokeWidth="1.75" />
-              <TextBlock Text="Settings" FontSize="12.5" />
+              <TextBlock Text="Options" FontSize="12.5" />
             </StackPanel>
           </Button>
         </Border>
@@ -451,16 +428,13 @@
           IsVisible="False"
           controls:Reveal.IsOpen="{Binding IsSettingsVisible}">
       <Border Background="{DynamicResource CodecScrimBrush}" PointerPressed="SettingsScrim_PointerPressed" />
-      <!--
-        A fixed box at the surface's own maximum, centred once. The surface hangs from its top,
-        so a row opening inside it grows downward instead of moving both edges.
-      -->
       <views:SettingsView Classes="reveal"
                           IsVisible="False"
                           controls:Reveal.IsOpen="{Binding IsSettingsVisible}"
-                          Height="680"
+                          MaxHeight="480"
+                          Margin="0,32"
                           HorizontalAlignment="Center"
-                          VerticalAlignment="Center" />
+                          VerticalAlignment="Stretch" />
 
     </Grid>
 

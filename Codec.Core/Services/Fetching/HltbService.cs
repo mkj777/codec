@@ -161,7 +161,7 @@ namespace Codec.Services.Fetching
         private string Normalize(string value)
         {
             string lower = value.ToLowerInvariant();
-            lower = Regex.Replace(lower, "[^a-z0-9\\s]", " ");
+            lower = Regex.Replace(lower, "[^\\p{L}\\p{N}\\s]", " ");
             lower = Regex.Replace(lower, "\\s+", " ").Trim();
             return lower;
         }
@@ -173,7 +173,7 @@ namespace Codec.Services.Fetching
                 return string.Empty;
             }
 
-            string cleaned = Regex.Replace(value, "[^a-zA-Z0-9 ]", " ");
+            string cleaned = Regex.Replace(value, "[^\\p{L}\\p{N} ]", " ");
             cleaned = Regex.Replace(cleaned, "\\s+", " ").Trim();
             return cleaned;
         }

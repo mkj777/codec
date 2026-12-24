@@ -628,8 +628,10 @@ namespace Codec.Services.Importing
                 (!string.IsNullOrWhiteSpace(candidate.EpicAppId) &&
                  string.Equals(existing.EpicAppId, candidate.EpicAppId, StringComparison.OrdinalIgnoreCase)) ||
                 RiotGameDuplicateHelper.IsDuplicateGame(candidate.ImportedFrom, candidate.FolderLocation, candidate.LaunchScript, new[] { existing }) ||
-                (!allowSharedMetadataIdentity && candidate.IgdbId.HasValue && existing.IgdbId == candidate.IgdbId) ||
-                (!allowSharedMetadataIdentity && candidate.RawgID.HasValue && existing.RawgID == candidate.RawgID));
+                (!allowSharedMetadataIdentity && !existing.IsMovedInstallOf(candidate) &&
+                 candidate.IgdbId.HasValue && existing.IgdbId == candidate.IgdbId) ||
+                (!allowSharedMetadataIdentity && !existing.IsMovedInstallOf(candidate) &&
+                 candidate.RawgID.HasValue && existing.RawgID == candidate.RawgID));
         }
 
         private static string GetReservationKey(GameImportRequest request)

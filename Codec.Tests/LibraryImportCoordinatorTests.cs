@@ -45,6 +45,50 @@ namespace Codec.Tests
         }
 
         [Fact]
+        [Trait("QA", "SCN-010")]
+        public async Task EnqueueManualExecutableAsync_CommitsAGameThatMovedFromAnUninstalledEntry()
+        {
+            string exePath = CreateTempExe();
+            string[] assetPaths = Array.Empty<string>();
+            var committed = new TaskCompletionSource<Game>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            try
+            {
+                var old = new Game
+                {
+                    Name = "Moved",
+                    Executable = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "game.exe"),
+                    IgdbId = 77,
+                    IsInstalled = false
+                };
+                var pipeline = new FakePipeline(request =>
+                {
+                    var game = CreateReadyImportedGame(request, out assetPaths);
+                    game.IgdbId = 77;
+                    return GameImportResult.Added(game, "added");
+                });
+                using var coordinator = CreateCoordinator(
+                    pipeline,
+                    () => Task.FromResult<IReadOnlyCollection<Game>>(new[] { old }),
+                    commitImportedGameAsync: game =>
+                    {
+                        committed.TrySetResult(game);
+                        return Task.CompletedTask;
+                    });
+
+                await coordinator.EnqueueManualExecutableAsync(exePath);
+                Game imported = await committed.Task.WaitAsync(TimeSpan.FromSeconds(3));
+
+                Assert.Equal(exePath, imported.Executable);
+            }
+            finally
+            {
+                DeleteIfExists(exePath);
+                DeleteIfExists(assetPaths);
+            }
+        }
+
+        [Fact]
         public async Task EnqueueManualExecutableAsync_ReturnsAccepted_ForNewExecutable()
         {
             string exePath = CreateTempExe();

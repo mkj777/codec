@@ -732,6 +732,12 @@ namespace Codec.Models
             }
         }
 
+        /// <summary>A file to start is set but is not there: Play stays pressable so it can say so.</summary>
+        [JsonIgnore]
+        public bool HasBrokenLaunchTarget =>
+            !CanLaunch && !CanInstall &&
+            (!string.IsNullOrWhiteSpace(Executable) || !string.IsNullOrWhiteSpace(LaunchScript));
+
         [JsonIgnore]
         public string LaunchOptionsDisplay
         {
@@ -782,6 +788,32 @@ namespace Codec.Models
 
         [JsonIgnore]
         public bool IsNotInstalled => !IsInstalled;
+
+        /// <summary>
+        /// True when a scanned standalone game is this uninstalled entry installed somewhere else:
+        /// same metadata identity, a different executable, and no launcher id that would say so.
+        /// </summary>
+        public bool IsMovedInstallOf(Game scanned)
+        {
+            if (IsInstalled || SteamID.HasValue || !string.IsNullOrWhiteSpace(EpicAppId) ||
+                scanned.SteamID.HasValue || !string.IsNullOrWhiteSpace(scanned.EpicAppId))
+                return false;
+
+            if (string.IsNullOrWhiteSpace(scanned.Executable) ||
+                string.Equals(Executable, scanned.Executable, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            return (IgdbId.HasValue && IgdbId == scanned.IgdbId) ||
+                   (RawgID.HasValue && RawgID == scanned.RawgID);
+        }
+
+        public void MoveInstallTo(Game scanned)
+        {
+            Executable = scanned.Executable;
+            FolderLocation = scanned.FolderLocation;
+            LaunchScript = scanned.LaunchScript;
+            IsInstalled = true;
+        }
 
         [JsonIgnore]
         public bool IsHeuristicScan => string.Equals(

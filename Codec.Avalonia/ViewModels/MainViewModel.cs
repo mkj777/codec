@@ -169,7 +169,49 @@ namespace Codec.ViewModels
         public string FranchiseExtendedLabel => $"Extended ({FranchiseExtendedCount})";
         public string FranchiseAllLabel => $"All ({FranchiseAllCount})";
         [ObservableProperty] private bool _isSettingsVisible;
+
+        public const string LibrarySection = "Library";
+        public const string SteamSection = "Steam";
+        public const string AppSection = "App";
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(IsLibrarySectionSelected))]
+        [NotifyPropertyChangedFor(nameof(IsSteamSectionSelected))]
+        [NotifyPropertyChangedFor(nameof(IsAppSectionSelected))]
+        private string _selectedOptionsSection = LibrarySection;
+
+        public bool IsLibrarySectionSelected => SelectedOptionsSection == LibrarySection;
+        public bool IsSteamSectionSelected => SelectedOptionsSection == SteamSection;
+        public bool IsAppSectionSelected => SelectedOptionsSection == AppSection;
+
+        [RelayCommand]
+        private void SelectOptionsSection(string? section)
+        {
+            if (section is LibrarySection or SteamSection or AppSection)
+                SelectedOptionsSection = section;
+        }
+
+        partial void OnSelectedOptionsSectionChanged(string value)
+        {
+            IsResetConfirmVisible = false;
+            IsDisconnectConfirmVisible = false;
+        }
+
+        partial void OnIsSettingsVisibleChanged(bool value)
+        {
+            if (value)
+            {
+                SelectedOptionsSection = LibrarySection;
+            }
+            else
+            {
+                IsResetConfirmVisible = false;
+                IsDisconnectConfirmVisible = false;
+            }
+        }
+
         [ObservableProperty] private bool _isResetConfirmVisible;
+        [ObservableProperty] private bool _isDisconnectConfirmVisible;
         [ObservableProperty] private bool _isCloseChoiceVisible;
         [ObservableProperty]
         private bool _isSidebarCollapsed;
@@ -433,6 +475,7 @@ namespace Codec.ViewModels
 
             IsResetting = true;
             IsUiEnabled = false;
+            IsResetConfirmVisible = false;
             IsSettingsVisible = false;
             IsResetErrorVisible = false;
 
@@ -643,7 +686,7 @@ namespace Codec.ViewModels
             }
             catch (Exception ex)
             {
-                return $"Failed to launch Steam: {ex.Message}";
+                return "Steam did not start. Check the path in Options, or start Steam yourself.";
             }
         }
 
@@ -774,7 +817,7 @@ namespace Codec.ViewModels
             catch (Exception exception)
             {
                 Debug.WriteLine($"[Add] import failed: {exception}");
-                ShowActionResult("Could not add that game", exception.Message, failed: true);
+                ShowActionResult("Could not add that game", "Check that the file still exists and try again.", failed: true);
             }
         });
 

@@ -81,7 +81,7 @@ namespace Codec.Services.Scanning.Scanners
                 {
                     try
                     {
-                        ManifestParseResult parsed = await ParseAppManifestsAsync(folder.Path, folder.AppIds).ConfigureAwait(false);
+                        ManifestParseResult parsed = await ParseAppManifestsAsync(folder.Path).ConfigureAwait(false);
                         unreadableIds.AddRange(parsed.UnreadableAppIds);
                         hasUnreadable = parsed.HasUnreadableUnknownId;
                         foreach (SteamGameInfo game in parsed.Games)
@@ -149,7 +149,7 @@ namespace Codec.Services.Scanning.Scanners
             foreach (var folder in libraryFolders)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var parsed = await ParseAppManifestsAsync(folder.Path, folder.AppIds);
+                var parsed = await ParseAppManifestsAsync(folder.Path);
                 installedGames.AddRange(parsed.Games);
             }
 
@@ -489,7 +489,7 @@ namespace Codec.Services.Scanning.Scanners
             }
         }
 
-        private async Task<ManifestParseResult> ParseAppManifestsAsync(string libraryPath, List<int> expectedAppIds)
+        private async Task<ManifestParseResult> ParseAppManifestsAsync(string libraryPath)
         {
             var games = new List<SteamGameInfo>();
             var unreadableAppIds = new List<int>();
@@ -525,7 +525,8 @@ namespace Codec.Services.Scanning.Scanners
                                 installDir = property.Value?.ToString();
                         }
 
-                        if (appId.HasValue && !string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(installDir) && expectedAppIds.Contains(appId.Value))
+                        if (appId.HasValue && !string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(installDir) &&
+                            IsInside(System.IO.Path.Combine(steamAppsPath, "common"), installDir))
                             games.Add(new SteamGameInfo(appId.Value, name, installDir, libraryPath));
                     }
                 }
@@ -541,6 +542,13 @@ namespace Codec.Services.Scanning.Scanners
             }
 
             return new ManifestParseResult(games, unreadableAppIds, hasUnreadableUnknownId);
+        }
+
+        private static bool IsInside(string folder, string relativePath)
+        {
+            string root = System.IO.Path.GetFullPath(folder) + System.IO.Path.DirectorySeparatorChar;
+            string target = System.IO.Path.GetFullPath(System.IO.Path.Combine(root, relativePath));
+            return target.Length > root.Length && target.StartsWith(root, StringComparison.OrdinalIgnoreCase);
         }
     }
 }

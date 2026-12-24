@@ -26,12 +26,14 @@ namespace Codec.Tests.Prd
 
         [Fact]
         [Trait("Story", "US-021")]
-        public void Rail_HoldsBrandSearchListMascotActionsAndSettings_InThatOrder()
+        public void Rail_HoldsBrandSearchListMascotAndOptions_InThatOrder_WithoutAddOrScan()
         {
             string xaml = Repo.Read("Codec.Avalonia/Views/MainWindow.axaml");
 
-            Assert.Contains("RowDefinitions=\"Auto,Auto,*,Auto,Auto,Auto\"", xaml);
-            Assert.Matches("(?s)Text=\"Codec\".*?Grid.Row=\"1\".*?x:Name=\"SearchBox\".*?Grid.Row=\"2\".*?x:Name=\"RailList\".*?<Image Grid.Row=\"3\".*?Grid.Row=\"4\".*?Text=\"Add\".*?Text=\"Scan\".*?Grid.Row=\"5\".*?Text=\"Settings\"", xaml);
+            Assert.Contains("RowDefinitions=\"Auto,Auto,*,Auto,Auto\"", xaml);
+            Assert.Matches("(?s)Text=\"Codec\".*?Grid.Row=\"1\".*?x:Name=\"SearchBox\".*?Grid.Row=\"2\".*?x:Name=\"RailList\".*?<Image Grid.Row=\"3\".*?Grid.Row=\"4\".*?Text=\"Options\"", xaml);
+            Assert.DoesNotContain("Text=\"Add\"", xaml);
+            Assert.DoesNotContain("Text=\"Scan\"", xaml);
         }
 
         [Fact]

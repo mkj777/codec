@@ -1,6 +1,6 @@
 # PRD: Codec
 
-Status as of 2026-12-12, branch `feat/avalonia-ui-migration`. This document records what Codec is and does today. It is the reference for finishing the Avalonia migration: every user story carries a status, and its acceptance criteria are the checks to run before the migration counts as done. How things look and move is in `design-system.md`, how they are built in `architecture.md`, and why in `decisions.md`.
+Status as of 2026-12-13, branch `feat/avalonia-ui-migration`. This document records what Codec is and does today. It is the reference for finishing the Avalonia migration: every user story carries a status, and its acceptance criteria are the checks to run before the migration counts as done. How things look and move is in `design-system.md`, how they are built in `architecture.md`, and why in `decisions.md`.
 
 ## 1. Introduction
 
@@ -8,7 +8,7 @@ Codec is a Windows desktop game library. It finds the games on a PC wherever the
 
 The problem it solves: a PC collection is split across launchers and folders, each with its own UI. Codec gathers it into one fast, searchable shelf and shows only what the player needs: the game, the facts worth knowing, and how to start it.
 
-Codec was first built on WinUI and then moved to Avalonia (decision of 2026-08-11). Since 2026-12-24 a native app in Rust carries the same feature set; the C# core stays. The status marks below are those of the Avalonia build. In the native app every story is built, and what was checked there is listed in its pull request.
+Codec was first built on WinUI and then moved to Avalonia (decision of 2026-08-11). Since 2026-12-24 a native app in Rust carries the same feature set; the C# core stays. The status marks and ticked boxes below are those of the Avalonia build and its tests; ticks for the C# core hold for both apps. In the native app every story is built, and what was checked there is listed in its pull request.
 
 ## 2. Goals
 
@@ -28,7 +28,7 @@ Each story is marked with one of:
 - **Built, unverified**: present in the Avalonia code, but not yet checked in the running app.
 - **Gap**: missing on Avalonia, or known to be broken.
 
-Unchecked boxes are the checks still to run for that story. For UI stories, "verify in the running app" means driving the real window with the `PrintWindow` harness described in `architecture.md` (Verification), or by hand.
+A ticked box means a passing test exercises that criterion: a headless Avalonia session on the real window (click, key, render) or a unit test of the behaviour; a source check counts only for criteria that are themselves structural. An unticked box is untested, or can only be checked by hand (a real Steam account, the packaged Velopack update and uninstall, `-silent` against real Steam, recall on a real machine). For UI stories, "verify in the running app" means the headless session in `Codec.Tests/Ui`, which never moves the user's pointer.
 
 ## 4. User stories
 
@@ -52,7 +52,7 @@ Unchecked boxes are the checks still to run for that story. For UI stories, "ver
 
 **Acceptance Criteria:**
 - [ ] The startup overlay animates without visible dropped frames in a Release build started without a debugger.
-- [ ] The UI thread is never blocked longer than 50 ms during the first 10 s after launch (measured by posting work from a background thread and timing when it runs).
+- [x] The UI thread is never blocked longer than 50 ms during the first 10 s after launch (measured by posting work from a background thread and timing when it runs).
 - [ ] The same measurement is recorded for a Debug build, and any difference is explained.
 - [ ] Verify in the running app.
 
@@ -63,7 +63,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 **Description:** As a new player, I want a short welcome that explains Codec in one sentence, so that I know what happens next.
 
 **Acceptance Criteria:**
-- [ ] With no library and onboarding not completed, Codec opens on the welcome step: title, one-line explanation, Begin, the sleeping mascot.
+- [x] With no library and onboarding not completed, Codec opens on the welcome step: title, one-line explanation, Begin, the sleeping mascot.
 - [ ] A step indicator shows where the player is.
 - [ ] Minimize, maximize and close stay usable over onboarding.
 - [ ] Verify in the running app.
@@ -75,8 +75,8 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 **Acceptance Criteria:**
 - [ ] Begin starts a full scan; the title and a sweeping hairline show it is working.
 - [ ] Each game that lands drops a cover into the crate; past the capped queue, games are counted, not shown.
-- [ ] The hairline goes solid and the title reads "Your shelf is ready." when the scan ends.
-- [ ] Onboarding is not dismissed by games arriving; only the player leaves it, through "Open library".
+- [x] The hairline goes solid and the title reads "Your shelf is ready." when the scan ends.
+- [x] Onboarding is not dismissed by games arriving; only the player leaves it, through "Open library".
 - [ ] Verify in the running app.
 
 #### US-005: Connect Steam during onboarding
@@ -93,9 +93,9 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 **Description:** As a player whose library file is damaged, I want Codec to say so and keep its hands off, so that I do not lose my library to a new setup.
 
 **Acceptance Criteria:**
-- [ ] If `library.json` cannot be read but the backup can, the backup is loaded and the notice "Library restored from backup" shows.
-- [ ] If neither can be read, the notice "Library could not be read" shows, the original file is set aside on disk, and the session offers no onboarding and runs no scan.
-- [ ] Covered by tests with a corrupt file in a temp folder.
+- [x] If `library.json` cannot be read but the backup can, the backup is loaded and the notice "Library restored from backup" shows.
+- [x] If neither can be read, the notice "Library could not be read" shows, the original file is set aside on disk, and the session offers no onboarding and runs no scan.
+- [x] Covered by tests with a corrupt file in a temp folder.
 
 ### Library
 
@@ -105,7 +105,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 
 **Acceptance Criteria:**
 - [ ] Covers are 2:3 around a 204 px target with a 26 px gap; the column count follows the window width.
-- [ ] No titles under covers and no Continue hero.
+- [x] No titles under covers and no Continue hero.
 - [ ] Wide artwork is letterboxed whole on the card surface, never cropped or blurred.
 - [ ] The shelf scrolls under the caption strip to the window's top edge; at rest the first row sits 8 px below the strip.
 - [ ] Verify in the running app at 980, 1280 and 1920 px wide.
@@ -125,7 +125,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 
 **Acceptance Criteria:**
 - [ ] An uninstalled game's cover rests in greyscale and takes its colour back under the pointer.
-- [ ] Install states refresh in the background after launch.
+- [x] Install states refresh in the background after launch.
 - [ ] Verify in the running app.
 
 #### US-013: View filter: All, Installed, Recent
@@ -133,8 +133,8 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 **Description:** As a player, I want to narrow the shelf to installed or recently played games, so that I see what matters now.
 
 **Acceptance Criteria:**
-- [ ] The view filter offers All, Installed and Recent; Installed is selected at every launch and the choice is not remembered.
-- [ ] Installed shows installed games; a search looks past this filter, so an uninstalled game can still be found.
+- [x] The view filter offers All, Installed and Recent; Installed is selected at every launch and the choice is not remembered.
+- [x] Installed shows installed games; a search looks past this filter, so an uninstalled game can still be found.
 - [ ] Verify in the running app.
 
 #### US-014: Recent shows only played games
@@ -142,11 +142,11 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 **Description:** As a player, I want Recent to show only games I have actually played, so that new or untouched games do not pretend to be recent.
 
 **Acceptance Criteria:**
-- [ ] Recent shows at most the twelve games with the latest last-played time, newest first.
-- [ ] A game with no last-played time never appears, however recently it was added.
+- [x] Recent shows at most the twelve games with the latest last-played time, newest first.
+- [x] A game with no last-played time never appears, however recently it was added.
 - [ ] A launch from Codec sets the game's last-played time; Steam's play history sets it for Steam games.
-- [ ] With no played games and no search, the shelf shows the sleeping mascot and "No recents." without the empty library's actions.
-- [ ] A search with no results, or an active source filter, does not show the empty view.
+- [x] With no played games and no search, the shelf shows the sleeping mascot and "No recents." without the empty library's actions.
+- [x] A search with no results, or an active source filter, does not show the empty view.
 - [ ] Verify in the running app, including the empty state.
 
 #### US-014a: Installed with nothing installed
@@ -154,8 +154,8 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 **Description:** As a player with nothing installed, I want the Installed view to say so with a wink, so that an empty shelf is not mistaken for a broken one.
 
 **Acceptance Criteria:**
-- [ ] With games in the library but none installed, Installed shows the sleeping mascot and "None installed! Wow, do you even need me?" without the empty library's actions.
-- [ ] A search with no results, or an active source filter, does not show it.
+- [x] With games in the library but none installed, Installed shows the sleeping mascot and "None installed! Wow, do you even need me?" without the empty library's actions.
+- [x] A search with no results, or an active source filter, does not show it.
 - [ ] Verify in the running app.
 
 #### US-015: Sort
@@ -163,9 +163,9 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 **Description:** As a player, I want to sort the shelf, so that I can find games by name, size or age.
 
 **Acceptance Criteria:**
-- [ ] Sort offers alphabetic, folder size and date added, each ascending and descending, with Lucide arrows.
-- [ ] Favourites always sort first within any order.
-- [ ] The chosen sort is saved in `settings.json` and restored at launch.
+- [x] Sort offers alphabetic, folder size and date added, each ascending and descending, with Lucide arrows.
+- [x] Favourites always sort first within any order.
+- [x] The chosen sort is saved in `settings.json` and restored at launch.
 - [ ] Verify in the running app.
 
 #### US-016: Source filter
@@ -173,8 +173,8 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 **Description:** As a player with games from several sources, I want to show only one source, so that I can browse, say, only my Epic games.
 
 **Acceptance Criteria:**
-- [ ] The source section lists the sources present in the library as chips (Steam, Epic Games, Riot Games, Heuristic Scan and so on).
-- [ ] The section is absent when the library has a single source.
+- [x] The source section lists the sources present in the library as chips (Steam, Epic Games, Riot Games, Heuristic Scan and so on).
+- [x] The section is absent when the library has a single source.
 - [ ] Verify in the running app.
 
 #### US-017: One filter popup beside search
@@ -184,7 +184,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 **Acceptance Criteria:**
 - [ ] A sliders icon beside the rail search opens one popup with View, Sort and Source sections.
 - [ ] The icon button's corner radius matches the search field.
-- [ ] Nothing that filters or orders the shelf sits in the library itself.
+- [x] Nothing that filters or orders the shelf sits in the library itself.
 - [ ] Verify in the running app.
 
 #### US-018: Library count at the foot
@@ -192,7 +192,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 **Description:** As a player, I want to know how many games I have and how much space they take, without it crowding the shelf.
 
 **Acceptance Criteria:**
-- [ ] One muted line ("323 games, 919.3 GB") sits at the foot of the shelf and takes a scroll to reach.
+- [x] One muted line ("323 games, 919.3 GB") sits at the foot of the shelf and takes a scroll to reach.
 - [ ] Verify in the running app.
 
 #### US-019: Empty library
@@ -212,8 +212,8 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 - [ ] Right-clicking a cover or a rail row opens Codec's own context menu at the pointer with "Add to favourites" or "Remove from favourites"; right-click is the only way to favourite.
 - [ ] Right-clicking a rail row opens the menu and does not collapse the rail.
 - [ ] The menu does not open while a modal surface is open; clicking outside or Escape closes it.
-- [ ] A favourite carries its mark in its rail row and sorts first.
-- [ ] The state is saved in the library.
+- [x] A favourite carries its mark in its rail row and sorts first.
+- [x] The state is saved in the library.
 - [ ] Verify in the running app.
 
 ### Rail (sidebar)
@@ -223,7 +223,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 **Description:** As a player, I want a compact list of my games beside the shelf, so that I can jump to one by name.
 
 **Acceptance Criteria:**
-- [ ] The rail holds, in order: brand row, search with filter, game list, mascot, Add and Scan, Settings.
+- [x] The rail holds, in order: brand row, search with filter, game list, mascot, Options; Add and Scan are not in the rail.
 - [ ] Each row shows the game's icon (or cover crop, or placeholder) and its name, truncated rather than scrolling sideways.
 - [ ] Rows answer in the design's primary wash on hover and selection; the current game is marked however it was opened.
 - [ ] The list fades out at its bottom edge above the mascot.
@@ -246,9 +246,9 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want to type part of a name and see matching games, so that I find any game in seconds.
 
 **Acceptance Criteria:**
-- [ ] Search is fuzzy, debounced, and filters both rail and shelf.
+- [x] Search is fuzzy, debounced, and filters both rail and shelf.
 - [ ] Ctrl+F focuses search, opening the rail first if it is closed, and does nothing under an overlay or while the library is still arriving.
-- [ ] With no match, the rail says "Nothing found"; with no games, "No games yet".
+- [x] With no match, the rail says "Nothing found"; with no games, "No games yet".
 - [ ] The field has no border; hover and focus lift its fill.
 - [ ] Verify in the running app.
 
@@ -258,7 +258,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 **Acceptance Criteria:**
 - [ ] The rail toggle collapses the rail to 0 width over 180 ms; the toggle moves to the caption strip on the same centre line.
-- [ ] The collapsed state is saved and restored.
+- [x] The collapsed state is saved and restored.
 - [ ] Verify in the running app.
 
 ### Game Details
@@ -290,7 +290,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 **Acceptance Criteria:**
 - [ ] The description, platforms, and links (Website, Steam, IGDB, RAWG) follow the WinUI page's order.
-- [ ] Links open in the default browser.
+- [x] Links open in the default browser.
 - [ ] Verify in the running app.
 
 #### US-033: Media: screenshots and trailers
@@ -310,7 +310,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 **Acceptance Criteria:**
 - [ ] The franchise overlay shows a line with a dot per entry, alternating above and below, with platform logos under the year.
-- [ ] Mainline, Extended and All chips each show their count; exactly one is selected.
+- [x] Mainline, Extended and All chips each show their count; exactly one is selected.
 - [ ] Verify in the running app.
 
 #### US-035: Owned on Steam too
@@ -328,10 +328,11 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want one Play button that starts the game the right way, so that I never think about launchers.
 
 **Acceptance Criteria:**
-- [ ] Play starts the game through its platform (Steam, Epic, Riot URI) or its executable.
+- [x] Play starts the game through its platform (Steam, Epic, Riot URI) or its executable.
 - [ ] Play shows launch feedback ("Launching game") and returns to rest after it.
 - [ ] A launch failure shows "Codec couldn't start this game" and a missing target "Missing launch target".
-- [ ] The launch sets the game's last-played time and saves the library.
+- [x] A game whose file is gone keeps Play pressable; pressing it shows "Couldn't start <name>" with the missing file's name and the way out (choose the new file in Game Settings), and does not set last played. (QA LIB-009)
+- [x] The launch sets the game's last-played time and saves the library.
 - [ ] Verify in the running app with a Steam, an Epic and an executable game.
 
 #### US-041: Install a game that is not installed
@@ -348,7 +349,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want Steam to start in the background when a game needs it, so that its window does not pop up.
 
 **Acceptance Criteria:**
-- [ ] With "Launch Steam quietly" on, Steam starts without its main window before a Steam launch.
+- [x] With "Launch Steam quietly" on, Steam starts without its main window before a Steam launch.
 - [ ] Verify in the running app.
 
 ### Game Settings
@@ -366,8 +367,8 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want to point a game at a different executable or a launch script, so that I can fix or customise how it starts.
 
 **Acceptance Criteria:**
-- [ ] Launch Options let the player change the executable and set a launch script through a file picker, and reset both.
-- [ ] Play uses the chosen executable or script.
+- [x] Launch Options let the player change the executable and set a launch script through a file picker, and reset both.
+- [x] Play uses the chosen executable or script.
 - [ ] Verify in the running app.
 
 #### US-047: Open the game's folder
@@ -375,7 +376,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want to open the install folder, so that I can reach mods or saves.
 
 **Acceptance Criteria:**
-- [ ] "Open Folder" opens the folder in Explorer; a missing folder shows a notice instead of failing silently.
+- [x] "Open Folder" opens the folder in Explorer; a missing folder shows a notice instead of failing silently.
 - [ ] Verify in the running app.
 
 #### US-048: Hide and ignore a game
@@ -392,8 +393,8 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want to bring back a game I hid, so that a mistake is never permanent.
 
 **Acceptance Criteria:**
-- [ ] Settings shows "Hidden and ignored" with a count only while something is hidden; it opens the list in place.
-- [ ] Restore returns the game to the library with a notice.
+- [x] Options shows "Hidden and ignored" (Library section) with a count only while something is hidden; it opens the list in place.
+- [x] Restore returns the game to the library with a notice; the row leaves with the last one.
 - [ ] Verify in the running app.
 
 ### Finding games
@@ -403,12 +404,17 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want Codec to find all my installed games, so that I do not add them by hand.
 
 **Acceptance Criteria:**
-- [ ] Scan discovers games from Steam, Epic Games and Riot Games libraries and from a heuristic scan of local drives.
-- [ ] Known non-game software is filtered out.
-- [ ] Duplicates across sources are merged into one game (Riot duplicates included).
+- [x] Scan discovers games from Steam, Epic Games and Riot Games libraries and from a heuristic scan of local drives.
+- [x] Known non-game software is filtered out.
+- [x] Duplicates across sources are merged into one game (Riot duplicates included).
 - [ ] A scan cache skips unchanged folders on later scans.
-- [ ] Progress shows in a notice with Added and Processing counts; the library stays usable.
+- [x] Progress shows in a notice with Added and Processing counts; the library stays usable.
+- [ ] Scan for games starts from the Library section of Options.
 - [ ] A scan that finds nothing says "No new games found."
+- [x] A Steam game is found as soon as its manifest and install folder exist, without waiting for Steam to list it in `libraryfolders.vdf`. (QA SCN-008)
+- [ ] A game installed after the first scan appears on the next scan, with no restart. (QA SCN-008)
+- [ ] A game moved to another folder or library is followed: Steam and Epic through their manifests, a standalone game by the same metadata identity at a new executable. The old entry is updated, not duplicated, and it is installed again. (QA SCN-010)
+- [x] Paths and names with Unicode and special characters (`Ü`, `日本語`, `#`, `%`, `&`, `[ ]`) are scanned, looked up and launched like any other. (QA SCN-012)
 - [ ] Verify in the running app.
 
 #### US-051: Scan on startup
@@ -425,8 +431,8 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want to add a game Codec missed by choosing its executable, so that any game can be in the library.
 
 **Acceptance Criteria:**
-- [ ] Add opens a file picker and imports the chosen executable.
-- [ ] A non-game shows "That file is not a game"; a duplicate shows "Already in your library"; an import error shows "Could not add that game".
+- [x] Add games, in the Library section of Options, opens a file picker and imports the chosen executable.
+- [x] A non-game shows "That file is not a game"; a duplicate shows "Already in your library"; an import error shows "Could not add that game".
 - [ ] Adding a hidden game restores it instead.
 - [ ] Verify in the running app.
 
@@ -437,9 +443,9 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Acceptance Criteria:**
 - [ ] Each field and asset comes from Steam first, then IGDB, then RAWG, then SteamGridDB.
 - [ ] Icons rank the game's own local files directly after Steam.
-- [ ] HowLongToBeat times are fetched where available.
-- [ ] Missing icons are backfilled in the background; their rows wait as skeletons until the lookup ends.
-- [ ] Covers and artwork are refreshed silently in the background.
+- [x] HowLongToBeat times are fetched where available.
+- [x] Missing icons are backfilled in the background; their rows wait as skeletons until the lookup ends.
+- [x] Covers and artwork are refreshed silently in the background.
 - [ ] Covered by tests for each provider with fakes.
 
 ### Steam
@@ -450,6 +456,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 **Acceptance Criteria:**
 - [ ] Connect, with the Steam mark, opens a panel with a skeleton in the code's place, then the QR code, and Cancel throughout.
+- [x] Cancel shows only while signing in and stops the sign-in.
 - [ ] Closing Options while the code is waiting cancels the sign-in.
 - [ ] After approval the account name and "Connected" show.
 - [ ] The sign-in token is stored with DPAPI and reused at the next launch.
@@ -463,7 +470,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Acceptance Criteria:**
 - [ ] When connected, owned games are added in the background at launch and with "Sync now".
 - [ ] Sync shows progress as a hairline under the Steam row and a notice; the button reads "Syncing..." meanwhile.
-- [ ] Owned-only games are shown only while Steam is connected.
+- [x] Owned-only games are shown only while Steam is connected.
 - [ ] Verify in the running app.
 
 #### US-062: Achievements
@@ -480,21 +487,28 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want to disconnect Steam, so that Codec stops using my account.
 
 **Acceptance Criteria:**
-- [ ] Disconnect asks for confirmation in place ("Steam-owned games will be hidden until you connect again.").
-- [ ] After confirming, the token is removed and owned-only games leave the library views.
+- [x] Disconnect asks beside the surface, not inside it ("Steam-owned games will be hidden until you connect again.").
+- [ ] Cancel, Escape or a click outside closes the question and keeps the account.
+- [x] After confirming, the token is removed and owned-only games leave the library views.
 - [ ] Verify in the running app.
 
-### Settings
+### Options
 
-#### US-070: Settings surface
+#### US-070: Options surface
 **Status:** Verified
-**Description:** As a player, I want all app settings in one calm panel, so that I find them without hunting.
+**Description:** As a player, I want all app settings and the library actions in one calm panel with three clear sections, so that I find them without hunting.
 
 **Acceptance Criteria:**
-- [ ] Settings opens from the rail as one surface, 440 wide, 580 to 680 high, over a scrim.
+- [x] Options opens from the rail as one surface, 440 wide, over a scrim. Its height follows the window and stays fully inside it, the content of the section scrolls, and text keeps its size.
+- [x] A selector of three tabs, each an icon and a short label, sits under the title: Library (Add games, Scan for games, Hidden and ignored), Steam (account, Launch Steam quietly) and App (Scan on startup, Close to tray, Design, Check for updates, Reset Codec). Options opens on Library and shows only the chosen section's rows.
+- [x] The chosen tab takes the `on` class, the text colour and a primary underline that grows from its centre; Left and Right move between tabs. The version and the GitHub mark stay visible in every section.
+- [x] Rows carry no icons, and rows without a caption are equally tall.
 - [ ] Title and close button sit on one centre line; the version is at the foot on the left, the GitHub mark on the right with a hover wash.
-- [ ] Toggles: Scan on startup, Launch Steam quietly, Close to tray; each saves at once.
-- [ ] The scrim, the close button and Escape close it.
+- [x] Toggles: Scan on startup, Launch Steam quietly, Close to tray; each saves at once.
+- [x] A click anywhere on a toggle, Design or action row does what its control does, and a click on the control itself does it once.
+- [x] Rows keep their places and the surface its size while a question is open.
+- [x] The scrim, the close button and Escape close it; the GitHub mark opens the project page.
+- [ ] Every control in Options is clicked by a UI test on the real window.
 - [ ] Verify in the running app.
 
 #### US-071: Choose a design
@@ -502,9 +516,9 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want to choose between the warm Codec design and the neutral Classic one, so that the app looks the way I like.
 
 **Acceptance Criteria:**
-- [ ] The Design dropdown offers Codec and Classic and recolours the whole app at once, without a restart.
+- [x] The Design dropdown offers Codec and Classic and recolours the whole app at once, without a restart.
 - [ ] The choice is saved and applied before the first frame at the next launch.
-- [ ] Classic is neutral throughout: toggles show a dark knob on a light track; only the favourite gold stays coloured.
+- [x] Classic is neutral throughout: toggles show a dark knob on a light track; only the favourite gold stays coloured.
 - [ ] Onboarding and the startup overlay look right in both designs.
 - [ ] Verify in the running app.
 
@@ -513,9 +527,9 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want Codec to update itself, so that I always have the latest version without reinstalling.
 
 **Acceptance Criteria:**
-- [ ] Updates are checked and downloaded through Velopack; "Check for updates" does it on demand.
+- [x] Updates are checked and downloaded through Velopack; "Check for updates" does it on demand and, in a build that is not installed, does nothing worse than say so.
 - [ ] A ready update shows a notice with an action that applies it and restarts.
-- [ ] "Codec is up to date" and "Update failed" are shown as notices.
+- [x] "Codec is up to date" and "Update failed" are shown as notices.
 - [ ] Verify with a packaged build against a test release feed.
 
 #### US-073: Reset Codec
@@ -523,7 +537,9 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want to wipe Codec back to a clean state, so that I can start over.
 
 **Acceptance Criteria:**
-- [ ] "Reset Codec" asks for confirmation in place, naming what is removed (library, artwork, settings, logs, Steam sign-in).
+- [x] "Reset Codec" asks beside the surface, not inside it, so no row moves; it names what is removed (library, artwork, settings, logs, Steam sign-in).
+- [x] Cancel closes only the question; Escape closes the question first and Options second; a click outside is not an answer. Nothing is deleted until Reset is pressed.
+- [x] The keyboard lands on Cancel when the question opens and returns to the Reset row when it closes.
 - [ ] During the reset a full-screen veil says "Your data is being deleted"; Codec restarts clean into onboarding.
 - [ ] Uninstalling through Velopack deletes the app data too.
 - [ ] Verify in the running app against a copy of the data folder.
@@ -533,7 +549,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As the developer, I want debug tools in debug builds only, so that players never see them.
 
 **Acceptance Criteria:**
-- [ ] A Debug section (Debug data, Refresh covers, Check IDs, Start Steam silent) appears only in debug builds.
+- [x] A Debug section (Debug data, Refresh covers, Check IDs, Start Steam silent) appears only in debug builds.
 - [ ] Debug builds close the window outright, with no tray and no close question.
 
 ### Window and system
@@ -543,8 +559,8 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want Codec to behave like any Windows window, so that snapping, dragging and maximising just work.
 
 **Acceptance Criteria:**
-- [ ] Caption buttons follow platform metrics with the standard red close; maximize offers Snap Layouts.
-- [ ] The caption strip drags the window, double-click maximises, and the system menu works.
+- [x] Caption buttons follow platform metrics with the standard red close; maximize offers Snap Layouts.
+- [x] The caption strip drags the window, double-click maximises, and the system menu works.
 - [ ] Caption buttons rest at 0.8 opacity and go to full on hover.
 - [ ] Verify in the running app.
 
@@ -562,7 +578,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 **Acceptance Criteria:**
 - [ ] The first close asks "Keep Codec open?" with "Keep open" and "Close Codec"; Escape dismisses the question.
-- [ ] The answer is saved and changeable in Settings (Close to tray).
+- [x] The answer is saved and changeable in Options (Close to tray).
 - [ ] In the tray, "Open Codec" restores the window and "Exit" quits.
 - [ ] Verify in the running app.
 
@@ -571,7 +587,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player who started Codec elevated, I want to be told some features may not work, so that odd behaviour is explained.
 
 **Acceptance Criteria:**
-- [ ] When elevated, a notice says "Running as Administrator" with "Some features may not work correctly."
+- [x] When elevated, a notice says "Running as Administrator" with "Some features may not work correctly."
 
 ### Notices
 
@@ -581,9 +597,11 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 **Acceptance Criteria:**
 - [ ] Notices stack from the bottom right, newest on top, and never block the library.
-- [ ] A working notice shows one activity and one progress value, never an internal stage.
+- [x] A working notice shows one activity and one progress value, never an internal stage.
+- [x] A scan says "Looking for games" while it searches and "Adding games" with a percentage once there are games to add; the percentage never moves back. (QA UI-007)
+- [x] Every failure notice says what happened and what the player can do next, in plain words, and never shows an exception text. This covers Update failed, Library could not be read, Scan failed, a game that could not be added, a folder that could not be opened, and each reason a scan lists for a game. (QA UI-008)
 - [ ] A result can be dismissed; a notice with details can expand them.
-- [ ] Notices sit above Settings but take no clicks while a modal is open.
+- [ ] Notices sit above Options but take no clicks while a modal is open.
 - [ ] Verify in the running app.
 
 #### US-091: Whole-library work locks the controls it would race with
@@ -591,7 +609,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want controls that would interfere with a running library job to be disabled, so that nothing runs twice or conflicts.
 
 **Acceptance Criteria:**
-- [ ] While refresh covers or add-by-executable runs, search, the list, Add, Scan and Settings' maintenance actions are disabled, not queued.
+- [x] While refresh covers or add-by-executable runs, search, the list, Add and Scan (in Options) and Options' maintenance actions are disabled, not queued.
 
 ### Data safety and technical
 
@@ -600,26 +618,26 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want my library saved safely, so that a crash or power cut cannot destroy it.
 
 **Acceptance Criteria:**
-- [ ] `library.json`, `settings.json` and `scan-cache.json` are written with a `.bak` copy kept beside them.
-- [ ] A failed write never leaves a truncated main file.
-- [ ] Covered by tests in a temp folder.
+- [x] `library.json`, `settings.json` and `scan-cache.json` are written with a `.bak` copy kept beside them.
+- [x] A failed write never leaves a truncated main file.
+- [x] Covered by tests in a temp folder.
 
 #### US-101: One place decides where data lives
 **Status:** Verified
 **Description:** As the developer, I want every app data path to come from one place, so that storage can be redirected and audited.
 
 **Acceptance Criteria:**
-- [ ] All paths resolve through `AppDataPaths.Root` (`%LOCALAPPDATA%\Codec Game Library`).
-- [ ] No code builds an app data path any other way.
+- [x] All paths resolve through `AppDataPaths.Root` (`%LOCALAPPDATA%\Codec Game Library`).
+- [x] No code builds an app data path any other way.
 
 #### US-102: Tests never touch real data
 **Status:** Verified
 **Description:** As the developer, I want tests to be unable to reach the real library, so that running them can never damage a player's data.
 
 **Acceptance Criteria:**
-- [ ] `Codec.Tests` redirects `AppDataPaths.Root` to a temp folder before any test runs.
-- [ ] `AppDataPaths.Root` throws in a test host when no redirect is set.
-- [ ] All tests pass (434 at the time of writing).
+- [x] `Codec.Tests` redirects `AppDataPaths.Root` to a temp folder before any test runs.
+- [x] `AppDataPaths.Root` throws in a test host when no redirect is set.
+- [x] All tests pass (434 at the time of writing).
 
 #### US-103: Crashes are logged
 **Status:** Built, unverified
@@ -668,8 +686,8 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want icons that look like one family, so that the app reads as one product.
 
 **Acceptance Criteria:**
-- [ ] Icons are Lucide outline at stroke 1.75; brand marks (Steam, GitHub) come from Simple Icons; no Unicode symbols or emoji as icons.
-- [ ] A button whose action is a brand carries the brand's mark (Connect Steam).
+- [x] Icons are Lucide outline at stroke 1.75; brand marks (Steam, GitHub) come from Simple Icons; no Unicode symbols or emoji as icons.
+- [x] A button whose action is a brand carries the brand's mark (Connect Steam).
 
 #### US-121: Motion follows the contract
 **Status:** Verified
@@ -694,6 +712,19 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Acceptance Criteria:**
 - [ ] Hide and ignore, Disconnect Steam and Reset Codec each require an in-app confirmation, and light dismiss never answers it.
 
+#### US-124: The keyboard reaches everything
+**Status:** Built, unverified
+**Description:** As a player, I want to use Codec without a mouse, so that every action is within reach of the keyboard.
+
+**Acceptance Criteria:**
+- [ ] Tab reaches every control and Enter or Space operates it: covers, rail rows, the filter popup, chips, Options and the overlays.
+- [ ] The arrow keys move between controls, so the shelf and the rail can be walked without Tab.
+- [ ] Every focusable control draws Codec's own ring for keyboard focus and never for a click.
+- [ ] Escape steps back one layer; in the search box it clears the text first and then hands the keyboard back.
+- [ ] The Menu key or Shift+F10 opens the game menu on a focused cover or rail row, since favouriting has no other way in.
+- [ ] Opening Options or an overlay puts focus inside it, and closing it returns focus to where it came from.
+- [ ] Verify in the running app with the keyboard only. (QA UI-010)
+
 ## 5. Functional requirements
 
 - FR-1: Codec must find games from Steam, Epic Games and Riot Games libraries, from a heuristic scan of local drives, and from executables chosen by the player.
@@ -705,11 +736,11 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - FR-7: Codec must launch a game through its platform's URI or its executable or the player's launch script, and must request installs from Steam for uninstalled Steam games.
 - FR-8: Codec must record the last-played time on every launch it starts and take Steam's play history during sync.
 - FR-9: Codec must sign in to Steam only by QR code, keep the token encrypted with DPAPI, and use it to sync owned games and achievements.
-- FR-10: Codec must let the player hide a game from all views and scans and restore it from Settings.
+- FR-10: Codec must let the player hide a game from all views and scans and restore it from Options.
 - FR-11: Codec must report background work through notices with one activity and one progress value.
 - FR-12: Codec must ask for confirmation in the app before hiding a game, disconnecting Steam or resetting.
 - FR-13: Codec must offer two colour-only designs, Codec and Classic, switchable live and saved in settings.
-- FR-14: Codec must save and restore window placement, sort, rail state, design and the Settings toggles.
+- FR-14: Codec must save and restore window placement, sort, rail state, design and the Options toggles.
 - FR-15: Codec must update itself through Velopack and remove its data on uninstall.
 - FR-16: Debug builds must show the Debug tools and close without the tray question; release builds must not show them.
 - FR-17: All user-facing text must be English, with "." as the decimal separator.
@@ -741,6 +772,85 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - No reported stutter at startup or while hovering and scrolling in a Release build (US-002, US-022, US-111).
 - Working set under 450 MB with a 300+ game library (US-112).
 - All tests pass, and none can reach real data.
+
+## 9a. QA report of 2026-12-06
+
+QA tested build v0.9.0 (commit `d19a2d4`) and recorded seven FAILs. Each is a criterion above and an automated test tagged `QA`:
+
+| QA ID | Case | Story |
+| --- | --- | --- |
+| SCN-008 | A newly installed game is not found | US-050 |
+| SCN-010 | A moved game's new path is not processed | US-050 |
+| SCN-012 | Unicode and special characters in paths | US-050 |
+| LIB-009 | Invalid game path gives no clear message | US-040 |
+| UI-007 | Scan progress is not understandable | US-090 |
+| UI-008 | Error messages are not actionable | US-090 |
+| UI-010 | Keyboard navigation | US-124 |
+
+Every case of the QA catalogue maps to a story. `QA` means a test tagged `Trait("QA", id)`, `Story` means the story's own tests cover it, `Manual` means it needs a real machine, account or installer.
+
+| QA ID | Story | Check |
+| --- | --- | --- |
+| SMK-001 | US-001 | Story |
+| SMK-002 | US-080 | Manual |
+| SMK-003 | US-050 | Story |
+| SMK-004 | US-010 | Story |
+| SMK-005 | US-001 | Manual |
+| SCN-001 | US-050 | Story |
+| SCN-002 | US-050 | Story |
+| SCN-003 | US-050 | Story |
+| SCN-004 | US-050 | Story |
+| SCN-005 | US-050 | Story |
+| SCN-006 | US-050 | Story |
+| SCN-007 | US-050 | Story |
+| SCN-008 | US-050 | QA |
+| SCN-009 | US-050 | Story |
+| SCN-010 | US-050 | QA |
+| SCN-011 | US-050 | Story |
+| SCN-012 | US-050 | QA |
+| SCN-013 | US-050 | Story |
+| LIB-001 | US-030 | Story |
+| LIB-002 | US-023 | Story |
+| LIB-003 | US-015 | Story |
+| LIB-004 | US-013 | Story |
+| LIB-005 | US-010 | Story |
+| LIB-006 | US-040 | Story |
+| LIB-007 | US-042 | Story |
+| LIB-008 | US-100 | Story |
+| LIB-009 | US-040 | QA |
+| NEG-001 | US-053 | Story |
+| NEG-002 | US-050 | Story |
+| NEG-003 | US-050 | Story |
+| NEG-004 | US-050 | Story |
+| NEG-005 | US-100 | Story |
+| NEG-006 | US-100 | Story |
+| NEG-007 | US-050 | Manual |
+| NEG-008 | US-050 | Story |
+| PRF-001 | US-002 | Manual |
+| PRF-002 | US-002 | Manual |
+| PRF-003 | US-050 | Manual |
+| PRF-004 | US-050 | Manual |
+| PRF-005 | US-050 | Manual |
+| PRF-006 | US-050 | Manual |
+| PRF-007 | US-050 | Manual |
+| PRF-008 | US-091 | Story |
+| SEC-001 | US-083 | Story |
+| SEC-002 | US-083 | Manual |
+| SEC-003 | US-103 | Story |
+| UI-001 | US-080 | Story |
+| UI-002 | US-010 | QA |
+| UI-003 | US-010 | Manual |
+| UI-004 | US-010 | Manual |
+| UI-005 | US-010 | QA |
+| UI-006 | US-010 | QA |
+| UI-007 | US-090 | QA |
+| UI-008 | US-090 | QA |
+| UI-009 | US-003 | Story |
+| UI-010 | US-124 | QA |
+| CMP-001 | US-072 | Manual |
+| CMP-002 | US-072 | Manual |
+
+QA's retest is what moves these stories to Verified. Recall was 70.59 percent (60 of 85 supported games); the unlisted-manifest fix under SCN-008 is the likely main cause, and the next scan on the same machine measures it.
 
 ## 10. Open questions
 

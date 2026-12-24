@@ -62,11 +62,11 @@ namespace Codec.Services.Importing
         /// <summary>One plain line per reason, for someone who does not care how Codec works.</summary>
         public static string Describe(ImportIssueReason reason) => reason switch
         {
-            ImportIssueReason.ArtworkMissing => "Artwork could not be downloaded",
-            ImportIssueReason.FilesMissing => "Something needed for this game is missing",
-            ImportIssueReason.CouldNotCheckOnline => "Could not be checked online",
-            ImportIssueReason.Unreadable => "This game could not be read",
-            _ => "Something went wrong while adding it",
+            ImportIssueReason.ArtworkMissing => "Artwork could not be downloaded. Check your connection and scan again",
+            ImportIssueReason.FilesMissing => "A file this game needs is missing. Check its folder and scan again",
+            ImportIssueReason.CouldNotCheckOnline => "Could not be checked online. Check your connection and scan again",
+            ImportIssueReason.Unreadable => "This game could not be read. Check its folder and scan again",
+            _ => "Something went wrong while adding it. Try scanning again",
         };
     }
 

@@ -53,7 +53,7 @@ namespace Codec.Tests.Prd
         [Trait("Story", "US-050")]
         public void TheLibraryStaysUsableWhileAScanRuns()
         {
-            string xaml = Repo.Read("Codec.Avalonia/Views/MainWindow.axaml");
+            string xaml = Repo.Read("Codec.Avalonia/Views/SettingsView.axaml");
             MainViewModel viewModel = Shelf.CreateViewModel();
 
             Assert.True(viewModel.IsUiEnabled);

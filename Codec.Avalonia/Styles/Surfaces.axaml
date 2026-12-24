@@ -88,6 +88,109 @@
     <Setter Property="BorderBrush" Value="{DynamicResource CodecLine2Brush}" />
     <Setter Property="BorderThickness" Value="0,1,0,0" />
   </Style>
+  <!-- An Options row: a label, with a hint only where the choice is not obvious, and the control on the right. -->
+  <Style Selector="TextBlock.setting-label">
+    <Setter Property="FontSize" Value="13.5" />
+    <Setter Property="FontWeight" Value="600" />
+    <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
+  </Style>
+  <Style Selector="ToggleSwitch.setting-switch">
+    <Setter Property="OnContent" Value="" />
+    <Setter Property="OffContent" Value="" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Margin" Value="0,0,-8,0" />
+  </Style>
+
+  <!--
+    An Options row is a rounded plate that reaches 12 px past the content on each side, so the
+    labels keep the list's left edge while the wash has room to breathe. Rows that answer a
+    click (a switch, a menu, an action) take the wash and the hand; the rest stay still. A row
+    and a whole-row action share one padding and minimum height, so rows without a caption
+    are equally tall.
+  -->
+  <Style Selector="Border.setting-row">
+    <Setter Property="Margin" Value="-12,0" />
+    <Setter Property="Padding" Value="12,7" />
+    <Setter Property="MinHeight" Value="44" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusMedium}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="0:0:0.14" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Border.setting-row.clickable">
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Border.setting-row.clickable:pointerover">
+    <Setter Property="Background" Value="{DynamicResource CodecHoverWashBrush}" />
+  </Style>
+
+  <Style Selector="Button.setting-action">
+    <Setter Property="Margin" Value="-12,0" />
+    <Setter Property="Padding" Value="12,7" />
+    <Setter Property="MinHeight" Value="44" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusMedium}" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.setting-action:focus-visible">
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+
+  <!--
+    The section selector of Options: icon and label side by side, muted at rest. The chosen
+    section takes the text colour and an underline in the primary colour that grows from its
+    centre; orange stays out of the fill, which belongs to Play.
+  -->
+  <Style Selector="Button.options-tab">
+    <Setter Property="Height" Value="44" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="6,6,0,0" />
+    <Setter Property="FontSize" Value="13.5" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.options-tab.on">
+    <Setter Property="Foreground" Value="{DynamicResource CodecTextBrush}" />
+  </Style>
+  <Style Selector="Button.options-tab:focus-visible">
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Button.options-tab Border.tab-underline">
+    <Setter Property="Height" Value="2" />
+    <Setter Property="VerticalAlignment" Value="Bottom" />
+    <Setter Property="CornerRadius" Value="1" />
+    <Setter Property="Background" Value="{DynamicResource CodecPrimaryBrush}" />
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="RenderTransform" Value="scaleX(0)" />
+    <Setter Property="RenderTransformOrigin" Value="50%,50%" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.15">
+          <DoubleTransition.Easing>
+            <SplineEasing X1="0.2" Y1="0.7" X2="0.2" Y2="1" />
+          </DoubleTransition.Easing>
+        </DoubleTransition>
+        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.15">
+          <TransformOperationsTransition.Easing>
+            <SplineEasing X1="0.2" Y1="0.7" X2="0.2" Y2="1" />
+          </TransformOperationsTransition.Easing>
+        </TransformOperationsTransition>
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Button.options-tab.on Border.tab-underline">
+    <Setter Property="Opacity" Value="1" />
+    <Setter Property="RenderTransform" Value="none" />
+  </Style>
+
   <Style Selector="Border.meta-row.on-art">
     <Setter Property="BorderBrush" Value="{DynamicResource CodecOnArtLineBrush}" />
   </Style>

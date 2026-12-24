@@ -66,6 +66,9 @@
     itself, on the button and the marker inside the row, so the container has to stay clear in
     every state or two highlights stack.
   -->
+  <Style Selector="ListBox.rail-list ListBoxItem:focus-visible">
+    <Setter Property="Background" Value="{DynamicResource CodecPrimaryWashBrush}" />
+  </Style>
   <Style Selector="ListBox.rail-list ListBoxItem:selected">
     <Setter Property="Background" Value="Transparent" />
   </Style>

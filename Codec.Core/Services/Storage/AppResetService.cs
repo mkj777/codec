@@ -5,7 +5,7 @@ using System.Text;
 
 namespace Codec.Services.Storage;
 
-public sealed class AppResetService
+public class AppResetService
 {
     public static void DeleteAppData()
     {
@@ -14,7 +14,7 @@ public sealed class AppResetService
             Directory.Delete(targetDirectory, recursive: true);
     }
 
-    public void StartFullResetAndRestart()
+    public virtual void StartFullResetAndRestart()
     {
         string targetDirectory = GetValidatedAppDataDirectory();
         string executablePath = Environment.ProcessPath

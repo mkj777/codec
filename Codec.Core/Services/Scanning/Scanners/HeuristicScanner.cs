@@ -780,7 +780,7 @@ namespace Codec.Services.Scanning.Scanners
 
             normalized = System.Text.RegularExpressions.Regex.Replace(normalized, @"(?<=[a-z])(?=[A-Z])", " ");
             normalized = System.Text.RegularExpressions.Regex.Replace(normalized, @"\b(tm|r)\b", " ", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            normalized = System.Text.RegularExpressions.Regex.Replace(normalized, @"[^A-Za-z0-9]+", " ");
+            normalized = System.Text.RegularExpressions.Regex.Replace(normalized, @"[^\p{L}\p{N}]+", " ");
             return normalized.ToLowerInvariant().Trim();
         }
 
