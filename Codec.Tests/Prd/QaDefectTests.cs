@@ -89,6 +89,20 @@ namespace Codec.Tests.Prd
 
         [Theory]
         [Trait("Story", "US-050")]
+        [InlineData("../../../Elsewhere")]
+        [InlineData("..")]
+        public async Task SteamScan_IgnoresAManifestThatPointsOutsideItsLibrary(string installDir)
+        {
+            string library = Library("SteamLibrary");
+            string list = Path.Combine(library, "steamapps", "libraryfolders.vdf");
+            InstallSteamApp(library, 30, "Stray", installDir);
+            WriteLibraryList(list, library, 30);
+
+            Assert.Empty(await new SteamScanner(list).ScanAsync(null, TestContext.Current.CancellationToken));
+        }
+
+        [Theory]
+        [Trait("Story", "US-050")]
         [Trait("QA", "SCN-012")]
         [InlineData("Spiel Ü – #1 ™ & Co")]
         [InlineData("日本語のゲーム")]
