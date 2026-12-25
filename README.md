@@ -21,12 +21,12 @@ It took a year to get there.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/brand/search-dark.svg">
-  <img src="docs/brand/search-light.svg" width="100%" alt="Time of a first search. 0.3.3 from December 2025: 16 minutes. 0.7.70 from May 2026: 2 minutes. 0.8.0 from July 2026: 17 seconds. Now: 1.2 seconds.">
+  <img src="docs/brand/search-light.svg" width="100%" alt="Time of a first search. 0.3.3 from December 2025: 16 minutes. 0.7.70 from May 2026: 2 minutes. 0.8.0 from July 2026: 17 seconds. 0.10.0, now: 1.2 seconds.">
 </picture>
 
 <sub>A first search, drawn to scale. The last bar is there, it is one pixel wide.</sub>
 
-| | Now | 0.8.0<br>Jul 2026 | 0.7.70<br>May 2026 | 0.3.3<br>Dec 2025 |
+| | 0.10.0<br>now | 0.8.0<br>Jul 2026 | 0.7.70<br>May 2026 | 0.3.3<br>Dec 2025 |
 |---|---:|---:|---:|---:|
 | First search, every game on the shelf | **1.2 s** | 17 s | 2 min | 16 min |
 | First search, every detail loaded | **4.8 s** | 17 s | 2 min | 16 min |
@@ -38,7 +38,7 @@ It took a year to get there.
 | Download | **19 MB** | 82 MB | 78 MB | 36 MB |
 | Unpacked | **30 MB** | 180 MB | 176 MB | 143 MB |
 
-Until July, Codec got faster and heavier with every version. The third build is the first one that got faster and lighter.
+Until July, Codec got faster and heavier with every version. 0.10.0 is the first one that got faster and lighter.
 
 <sub>Measured on 24 and 25 December 2026 on one PC (16 threads, 240 Hz). There were 40 games to find: 0.3.3 found 34 of them, 0.7.70 found 37, and 0.8.0 found 35 to 37, in 13 to 21 seconds. The 1.2 seconds are for games that Codec's server has met before; if yours are the first of their kind, it takes up to 2.4. Window and memory were measured in five starts each, the processor with all four running side by side, always with the same 325 games. 0.3.3 also needs .NET 9 on the PC.</sub>
 
@@ -69,7 +69,7 @@ Codec has been built three times in less than fifteen months: with WinUI, with A
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/brand/trace-dark.svg">
-  <img src="docs/brand/trace-light.svg" width="100%" alt="Commits per day from October 2025 to December 2026. First commit on 4 October 2025, first roadmap on 22 December, version 0.7.2 in April, 0.8.0 in July, WinUI replaced by Avalonia in August, the third build on 24 December 2026. February and October 2026 are empty.">
+  <img src="docs/brand/trace-light.svg" width="100%" alt="Commits per day from October 2025 to December 2026. First commit on 4 October 2025, first roadmap on 22 December, version 0.7.2 in April, 0.8.0 in July, WinUI replaced by Avalonia in August for 0.9.0, which was never released, the third build, 0.10.0, on 24 December 2026. February and October 2026 are empty.">
 </picture>
 
 <sub>Every spike is a day with commits, every dot a release. About 440 commits happened on 64 of 447 days. The naps are real: not one commit in February, not one in October.</sub>
@@ -140,13 +140,15 @@ It becomes the busiest month so far. A search used to show nothing until it was 
 
 Scan a QR code, and every game you own on Steam is there. There are filters, favourites, a new look and a line in the release notes that sounds relieved: "30+ Issues closed :)". It is the best Codec so far, and the last one built with WinUI.
 
-### August 2026: goodbye, WinUI
+### August 2026: 0.9.0, the version nobody got
 
-On 11 August at 15:50, everything that is not interface moves out into a part of its own. At 16:39 WinUI is gone and Avalonia draws the window. The swap takes 49 minutes, the polish four months. The motion is rebuilt, the library learns to survive a crash, and the whole product is written down as 69 stories, each with its tests.
+The wish is from 28 June, an [issue](https://github.com/mkj777/codec/issues/188) of four words: "switch to avalonia UI". On 11 August at 15:50, everything that is not interface moves out into a part of its own. At 16:39 WinUI is gone and Avalonia draws the window. The swap takes 49 minutes, the polish more than four months. The motion is rebuilt, the library learns to survive a crash, and the whole product is written down as 68 stories, each with its tests. No version before it took as much work: 30,000 new lines, nearly twice as many as any other, and four times the tests.
 
-It looked right. But a first search now took 42 seconds, an open window kept 240 MB of memory and up to 7 % of a processor core, and building the interface never became fun. It was never released.
+It looked right. But a first search now took 42 seconds, an open window kept 240 MB of memory and up to 7&nbsp;% of a processor core, and building the interface never became fun. So 0.9.0 was never released.
 
-### December 2026: the third build
+That was half a year, from the wish to the last commit, and little of it is lost. The window stayed behind, but the look, the stories, more than 400 of the tests and 86&nbsp;% of the code behind the window moved on into 0.10.0.
+
+### December 2026: 0.10.0, the third build
 
 The brief fits in one line: the most efficient desktop app there has ever been.
 
@@ -159,7 +161,7 @@ Then the search. Looking through the PC was never the problem, that takes 0.15 s
 | March 2026 | April 2026, 0.7.2 |
 |---|---|
 | <img src="https://github.com/user-attachments/assets/3c9519f1-42f4-43c6-b7be-0829cf5c970d" alt="The page of the game Hades in March 2026: artwork on top, a screenshot and small facts below."> | <img src="https://github.com/user-attachments/assets/2f8d4ff8-4b06-4b8b-8592-f43897c917c2" alt="The same page in April 2026, now with the list of games and Shrimp on the left and a large orange Play button."> |
-| **July 2026, 0.8.0** | **Today** |
+| **July 2026, 0.8.0** | **Today, 0.10.0** |
 | <img src="https://github.com/user-attachments/assets/469b33cf-7ccc-4b02-ad76-4f3c8f1d9979" alt="The same page in July 2026, with rounded buttons and a new font."> | <img src="https://github.com/user-attachments/assets/5d99c937-4940-4178-b434-eb2aa267513c" alt="The same page today, with icons in the list, achievements, controller support and more room."> |
 
 ### What went wrong on the way
@@ -188,7 +190,7 @@ Since August, decisions get one dated line each in [docs/decisions.md](docs/deci
 |---|---|
 | draws its window itself, in Rust. | WinUI and Avalonia both took 240 MB and more to show a shelf of covers. |
 | has an interface made of TypeScript, HTML and CSS, without a browser. | That is the most pleasant way to build one, and a browser would have cost all the memory again. |
-| keeps C# for Steam and for the search. | SteamKit2 has no equal in Rust, and 800 tests already knew that this part works. |
+| keeps C# for Steam and for the search. | SteamKit2 has no equal in Rust, and more than 400 tests already knew that this part works. |
 | lets that part end when there is nothing left to do. | What does not run costs nothing. |
 | did not rewrite the search in Rust. | It was fast already. The waiting was rebuilt instead. |
 | asks the game databases through a small server of its own, in Rust. | They want a key, and an app that is open to everybody cannot keep one. The server gets by with 10 MB of memory. |
@@ -235,12 +237,12 @@ How the parts fit together is in [docs/architecture.md](docs/architecture.md), h
 ### Build
 
 ```powershell
-.\scripts\package.ps1 -Version 0.9.0
+.\scripts\package.ps1 -Version 0.10.0
 ```
 
 The app goes to `target\package`, the installer and the update package to `target\releases`.
 
-A release is a tag on `master`: `v0.9.0` builds that version, tries it out and publishes it. Nothing else does.
+A release is a tag on `master`: `v0.10.0` builds that version, tries it out and publishes it. Nothing else does.
 
 ## Thanks
 
