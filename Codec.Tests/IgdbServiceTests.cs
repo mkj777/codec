@@ -1056,6 +1056,32 @@ namespace Codec.Tests
             Assert.Equal(123, result.IgdbId);
         }
 
+        [Theory]
+        [InlineData("""{ "game": 1905, "image_id": "tall", "width": 1200, "height": 1600, "artwork_type": 2 }, { "game": 1905, "image_id": "old", "width": 1920, "height": 1080, "artwork_type": 15 }, { "game": 1905, "image_id": "clean", "width": 3840, "height": 2160, "artwork_type": 2 }""", "clean")]
+        [InlineData("""{ "game": 1905, "image_id": "named", "width": 1920, "height": 1080, "artwork_type": 3 }, { "game": 1905, "image_id": "plain", "width": 1920, "height": 1080, "artwork_type": 1 }""", "plain")]
+        [InlineData("""{ "game": 1905, "image_id": "tall", "width": 1200, "height": 1600, "artwork_type": 1 }""", "tall")]
+        [InlineData("", null)]
+        public async Task TheBackground_IsTheBestPictureInLandscape_AndNeverALogo(string artworks, string? expected)
+        {
+            string? question = null;
+            var service = CreateService((url, body) =>
+            {
+                if (url.EndsWith("/artworks", StringComparison.Ordinal))
+                {
+                    question = body;
+                    return JsonResponse($"[{artworks}]");
+                }
+
+                return JsonResponse(url.EndsWith("/games", StringComparison.Ordinal) ? """[{ "id": 1905, "name": "Fortnite" }]""" : "[]");
+            });
+            var game = new Game { Name = "Fortnite", IgdbId = 1905 };
+
+            await service.PopulateFromIgdbAsync(game);
+
+            Assert.Contains("artwork_type = (2, 1, 3, 15, 4)", question);
+            Assert.Equal(expected, Path.GetFileNameWithoutExtension(game.LibraryHeroUrl));
+        }
+
         [Fact]
         public async Task LookupIgdbIdBySteamIdAsync_ReportsNotFound()
         {

@@ -44,8 +44,15 @@ namespace Codec.Services.Fetching
         private static readonly IgdbKeyQuestion ParentByName = new("games", "name, first_release_date", "name", 50) { IsText = true };
         private static readonly IgdbKeyQuestion CollectionGames = new("games", CollectionFields, "collections", 6) { IsList = true, Sort = "first_release_date asc" };
         private static readonly IgdbKeyQuestion TimeToBeat = new("game_time_to_beats", "completely, count, game_id, hastily, normally", "game_id", 200);
-        private static readonly IgdbKeyQuestion Artwork = new("artworks", "image_id, game", "game", 8);
-        private static readonly IgdbKeyQuestion Icon = new("artworks", "image_id, game", "game", 100) { Filter = "image_type = 13" };
+        private static readonly IgdbKeyQuestion Icon = new("artworks", "image_id, game", "game", 100) { Filter = "artwork_type = 12" };
+
+        // IGDB counts logos, covers and icons as artworks too. These kinds make a background, the best one first:
+        // key art without a logo, artwork, key art with a logo, historical artwork, concept art.
+        private static readonly int[] BackgroundKinds = [2, 1, 3, 15, 4];
+        private static readonly IgdbKeyQuestion Background = new("artworks", "image_id, game, width, height, artwork_type", "game", 8)
+        {
+            Filter = $"artwork_type = ({string.Join(", ", BackgroundKinds)})"
+        };
 
         private static readonly Regex TrademarkRegex = new(@"\(TM\)|\(R\)|™|®|©", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
@@ -56,7 +63,7 @@ namespace Codec.Services.Fetching
         private sealed record SteamApp(int Id, string? Name);
 
         public IgdbService()
-            : this(new HttpClient(), null)
+            : this(Connections.Open(), null)
         {
         }
 
@@ -477,7 +484,7 @@ namespace Codec.Services.Fetching
             // Artworks: only if Steam didn't provide a hero (non-Steam path)
             if (!game.SteamID.HasValue && (string.IsNullOrWhiteSpace(game.LibraryHeroUrl) || IsPlaceholder(game.LibraryHeroUrl)))
             {
-                string? artworkUrl = await FetchFirstArtworkAsync(igdbId).ConfigureAwait(false);
+                string? artworkUrl = await FindBackgroundAsync(igdbId).ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(artworkUrl))
                 {
                     game.LibraryHeroUrl = artworkUrl;
@@ -511,30 +518,39 @@ namespace Codec.Services.Fetching
 
         private Task<JsonElement?> FetchGameAsync(int igdbId) => FetchFirstAsync(GameDetails, igdbId);
 
-        /// <summary>The first row about the id, or null when there is none or IGDB could not be asked.</summary>
-        private async Task<JsonElement?> FetchFirstAsync(IgdbQuestion question, int id)
+        /// <summary>The rows about the id, none when IGDB could not be asked.</summary>
+        private async Task<IReadOnlyList<JsonElement>> FetchAsync(IgdbQuestion question, int id)
         {
             try
             {
-                var rows = await _igdb.AskAsync(question, id).ConfigureAwait(false);
-                return rows.Count > 0 ? rows[0] : null;
+                return await _igdb.AskAsync(question, id).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 Debug.WriteLine($"[IGDB] {question.Endpoint} for id={id} could not be fetched: {ex.Message}");
-                return null;
+                return [];
             }
         }
 
-        private async Task<string?> FetchFirstArtworkAsync(int igdbId)
+        private async Task<JsonElement?> FetchFirstAsync(IgdbQuestion question, int id)
         {
-            JsonElement? artwork = await FetchFirstAsync(Artwork, igdbId).ConfigureAwait(false);
-            string? imageId = artwork is JsonElement row ? GetString(row, "image_id") : null;
-            return string.IsNullOrWhiteSpace(imageId) ? null : BuildImageUrl(imageId, "t_1080p");
+            var rows = await FetchAsync(question, id).ConfigureAwait(false);
+            return rows.Count > 0 ? rows[0] : null;
+        }
+
+        private async Task<string?> FindBackgroundAsync(int igdbId)
+        {
+            var artworks = await FetchAsync(Background, igdbId).ConfigureAwait(false);
+            string? imageId = artworks
+                .OrderByDescending(row => TryGetInt(row, "width") > TryGetInt(row, "height"))
+                .ThenBy(row => Array.IndexOf(BackgroundKinds, TryGetInt(row, "artwork_type") ?? 0))
+                .Select(row => GetString(row, "image_id"))
+                .FirstOrDefault(id => !string.IsNullOrWhiteSpace(id));
+            return imageId == null ? null : BuildImageUrl(imageId, "t_1080p");
         }
 
         /// <summary>
-        /// The game's icon, which IGDB keeps as an artwork of image type 13. Few games have one.
+        /// The game's icon, which IGDB keeps as an artwork of its own kind. Few games have one.
         /// The URL asks for png so a transparent icon stays transparent; t_thumb_2x is 180 px.
         /// </summary>
         public async Task<IgdbIconLookup> FindIconUrlAsync(int igdbId)
