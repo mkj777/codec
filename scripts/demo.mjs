@@ -46,8 +46,8 @@ const consoles = {
 };
 
 const riot = [
-  ["LeagueOfLegends", "league", "League of Legends", 3, 24.6, "2009-10-27T00:00:00Z", ["Action", "Strategy"]],
-  ["Valorant", "valorant", "VALORANT", 13, 41.2, "2020-06-02T00:00:00Z", ["Action"]],
+  ["League of Legends", 3, 24.6, "2009-10-27T00:00:00Z", ["Action", "Strategy"]],
+  ["VALORANT", 13, 41.2, "2020-06-02T00:00:00Z", ["Action"]],
 ];
 
 /** Names and artwork of many games at once, from the interface behind Steam's own store. */
@@ -61,10 +61,12 @@ async function stores(ids) {
   address.searchParams.set("input_json", JSON.stringify(ask));
   const items = (await (await fetch(address)).json()).response.store_items;
   return Object.fromEntries(items.filter((item) => item.assets).map(({ appid, name, assets }) => {
-    const url = (file) =>
-      file && `https://shared.akamai.steamstatic.com/store_item_assets/${assets.asset_url_format.replace("${FILENAME}", file)}`;
+    const host = "https://shared.akamai.steamstatic.com/store_item_assets";
+    const url = (file) => file && `${host}/${assets.asset_url_format.replace("${FILENAME}", file)}`;
+    // The interface does not name logos, but nearly every game has one at this address.
+    const logo = `${host}/steam/apps/${appid}/logo.png`;
     const icon = assets.community_icon && `https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/${appid}/${assets.community_icon}.jpg`;
-    return [appid, { name, cover: url(assets.library_capsule_2x), hero: url(assets.library_hero_2x), logo: url(assets.logo_2x ?? assets.logo), icon }];
+    return [appid, { name, cover: url(assets.library_capsule_2x), hero: url(assets.library_hero_2x ?? assets.library_hero), logo, icon }];
   }));
 }
 
@@ -144,17 +146,26 @@ await Promise.all(
   }),
 );
 
-// Riot's games are not on Steam; their art ships with the app.
 const assets = path.join(root, "Codec.Avalonia/Assets");
-await cp(path.join(root, "Codec.Core/Assets/Riot"), path.join(demo, "riot"), { recursive: true });
 await cp(path.join(assets, "Platforms"), path.join(demo, "Platforms"), { recursive: true });
 await cp(path.join(assets, "shrimpSleep.png"), path.join(demo, "shrimpSleep.png"));
-for (const [i, [folder, prefix, name, last, size, released, genres]] of riot.entries()) {
-  const file = (kind) =>
-    ["jpg", "png", "ico"].map((end) => `riot/${folder}/${prefix}${kind}.${end}`).find((f) => existsSync(path.join(demo, f))) ?? null;
+
+// Riot's games are not on Steam; their art comes from Codec's server.
+const server = process.env.CODEC_API ?? "https://api.codeclibrary.dev";
+const official = await fetch(new URL("/api/art", server))
+  .then(async (answer) => (await answer.json()).games)
+  .catch(() => []);
+await mkdir(path.join(demo, "riot"), { recursive: true });
+for (const [i, [name, last, size, released, genres]] of riot.entries()) {
+  const art = official.find((game) => game.names.includes(name)) ?? {};
+  const file = async (kind) => {
+    if (!art[kind]) return null;
+    const place = `riot/${name} ${path.basename(art[kind])}`;
+    return (await save(new URL(art[kind], server), path.join(demo, place))) ? place : null;
+  };
   library.push({
     Id: guid(i + 1), Name: name, ImportedFrom: "Riot Games", IsInstalled: true, IsFullyImported: true, IsFavorite: false,
-    LibCapsuleCache: file("Capsule"), LibHeroCache: file("Hero"), LibLogoCache: file("Logo"), LibIconCache: file("Icon"),
+    LibCapsuleCache: await file("cover"), LibHeroCache: await file("hero"), LibLogoCache: await file("logo"), LibIconCache: await file("icon"),
     Publisher: "Riot Games", Developer: "Riot Games", Genres: genres, ReleaseDate: released, Price: "Free",
     Platforms: ["windows", "mac"], LastPlayedUtc: ago(last), FolderSize: Math.round(size * 1024 ** 3), DateAdded: ago(500),
   });
