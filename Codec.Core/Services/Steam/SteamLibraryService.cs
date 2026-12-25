@@ -1,5 +1,6 @@
 using Codec.Helpers;
 using Codec.Models;
+using Codec.Services.Fetching;
 using Codec.Services.Scanning.Scanners;
 using Codec.Services.Scanning;
 using System;
@@ -616,7 +617,7 @@ public sealed class SteamLibraryService
 
     private static HttpClient CreateAchievementHttpClient()
     {
-        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        HttpClient client = Connections.Open();
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Codec/1.0");
         client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en-US");
         return client;

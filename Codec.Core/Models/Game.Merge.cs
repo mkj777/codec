@@ -133,6 +133,7 @@ namespace Codec.Models
 
             // A finished import never becomes unfinished because a later one fell short.
             IsFullyImported = IsFullyImported || source.IsFullyImported;
+            LacksDetails = source.IsFullyImported ? source.LacksDetails : LacksDetails;
         }
 
         private static bool IsMergeValuePresent(string? value) => !string.IsNullOrWhiteSpace(value);

@@ -124,7 +124,7 @@ namespace Codec.Services.Fetching
     /// </summary>
     internal sealed class IgdbClient
     {
-        private const string ProxyBase = "https://codec-api-proxy.vercel.app/api/igdb/";
+        private static readonly string ProxyBase = CodecServer.Url("/api/igdb/");
         private const int MostQuestionsPerRequest = 10;
         private const int MostRequestsInFlight = 4;
         private const int MostStartsPerSecond = 4;

@@ -80,7 +80,7 @@ namespace Codec.Services.Fetching
         public SteamStoreService(ScanResourceLimiter? resourceLimiter = null, HttpClient? http = null)
         {
             _resourceLimiter = resourceLimiter;
-            _http = http ?? new HttpClient();
+            _http = http ?? Connections.Open();
         }
 
         /// <summary>Null both when the store has no such app and when it could not be asked.</summary>

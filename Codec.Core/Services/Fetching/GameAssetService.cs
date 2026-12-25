@@ -44,8 +44,7 @@ namespace Codec.Services.Fetching
         {
             _steamKit = steamKit;
             _resourceLimiter = resourceLimiter;
-            _http = httpHandler is null ? new HttpClient() : new HttpClient(httpHandler);
-            _http.Timeout = TimeSpan.FromSeconds(30);
+            _http = Connections.Open(httpHandler);
             _assetsRoot = assetsRootDirectory ?? Path.Combine(AppDataPaths.Root, "Assets");
         }
 
@@ -362,7 +361,7 @@ namespace Codec.Services.Fetching
             {
                 try
                 {
-                    string gridsUrl = $"https://codec-api-proxy.vercel.app/api/griddb/grids?id={gridDbId}";
+                    string gridsUrl = CodecServer.Url($"/api/griddb/grids?id={gridDbId}");
                 var response = await GetStringAsync(gridsUrl, cancellationToken).ConfigureAwait(false);
                 using var doc = JsonDocument.Parse(response);
 

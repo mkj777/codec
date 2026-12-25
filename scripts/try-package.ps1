@@ -88,7 +88,7 @@ Stop-Codec
 Invoke-Program "$folder\Update.exe" 'apply', '--silent', '--norestart', '--package', "$releases\Codec-$Version-full.nupkg"
 Assert-That "$before became $Version" (Wait-Until { (Get-InstalledVersion) -eq $Version })
 Assert-That 'codec.exe carries the version' ((Get-Item "$current\codec.exe").VersionInfo.ProductVersion -eq $Version)
-foreach ($part in 'codec-core.exe', 'ui\app.js', 'Assets\Riot', 'Assets\Epic') { Assert-That "$part is there" (Test-Path "$current\$part") }
+foreach ($part in 'codec-core.exe', 'ui\app.js') { Assert-That "$part is there" (Test-Path "$current\$part") }
 
 Write-Host '== It runs'
 New-Item -ItemType Directory -Force "$env:TEMP\first-start" | Out-Null

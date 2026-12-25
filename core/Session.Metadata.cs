@@ -159,9 +159,9 @@ internal sealed partial class Session
         {
             string? cover;
             int? gridDbId = null;
-            if (DisplayedAssetService.ResolveBundledRiotAssets(copy) is { CapsuleCachePath: { } bundled })
+            if (await _services.OfficialArt.FindCoverAsync(copy) is { } official)
             {
-                cover = bundled;
+                cover = official;
             }
             else if (copy.SteamID is int appId)
             {

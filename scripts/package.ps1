@@ -25,7 +25,7 @@ try {
     Copy-Item -Recurse ui\dist $package\ui
 
     dotnet publish core\core.csproj -c Release -o target\core -p:Version=$Version
-    Copy-Item -Recurse target\core\codec-core.exe, target\core\Assets $package
+    Copy-Item target\core\codec-core.exe $package
 
     cargo build --locked --release -p codec
     Copy-Item target\release\codec.exe $package

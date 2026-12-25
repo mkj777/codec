@@ -56,7 +56,7 @@ namespace Codec.Services.Fetching
         private readonly IgdbService? _igdb;
         private readonly GridDbService? _gridDb;
         private readonly Func<string?> _steamRoot;
-        private readonly string _appDirectory;
+        private readonly OfficialArtService? _officialArt;
         private readonly string? _epicManifestsPath;
 
         public GameIconService(
@@ -64,14 +64,15 @@ namespace Codec.Services.Fetching
             SteamKitService? steamKit,
             IgdbService? igdb,
             GridDbService? gridDb,
-            Func<string?>? steamRootProvider = null)
+            Func<string?>? steamRootProvider = null,
+            OfficialArtService? officialArt = null)
             : this(
                 assets,
                 steamKit,
                 igdb,
                 gridDb,
                 steamRootProvider,
-                appDirectory: null,
+                officialArt,
                 epicManifestsPath: null)
         {
         }
@@ -82,7 +83,7 @@ namespace Codec.Services.Fetching
             IgdbService? igdb,
             GridDbService? gridDb,
             Func<string?>? steamRootProvider,
-            string? appDirectory,
+            OfficialArtService? officialArt,
             string? epicManifestsPath)
         {
             _assets = assets;
@@ -90,7 +91,7 @@ namespace Codec.Services.Fetching
             _igdb = igdb;
             _gridDb = gridDb;
             _steamRoot = steamRootProvider ?? (() => null);
-            _appDirectory = appDirectory ?? AppContext.BaseDirectory;
+            _officialArt = officialArt;
             _epicManifestsPath = epicManifestsPath;
         }
 
@@ -100,7 +101,8 @@ namespace Codec.Services.Fetching
         private IReadOnlyList<IconSource> Chain => new IconSource[]
         {
             FromSteamAsync,
-            FromLocalFilesAsync,
+            FromOfficialArtAsync,
+            FromExecutableAsync,
             FromIgdbAsync,
             // RAWG would sit here; it publishes no icons, so the rung is intentionally empty.
             FromSteamGridDbAsync,
@@ -339,15 +341,21 @@ namespace Codec.Services.Fetching
             return IconResult.NotAvailable;
         }
 
-        // 2. Official files on this machine: the icon Codec ships for Riot games, else the exe's own.
-        private async Task<IconResult> FromLocalFilesAsync(Game game, CancellationToken cancellationToken)
+        // 2. The icon Codec's server has for a few games.
+        private async Task<IconResult> FromOfficialArtAsync(Game game, CancellationToken cancellationToken)
         {
-            string? bundled = DisplayedAssetService.ResolveBundledRiotIcon(game, _appDirectory);
-            if (bundled != null)
+            var found = _officialArt is null ? null : await _officialArt.FindIconAsync(game, cancellationToken).ConfigureAwait(false);
+            return found switch
             {
-                return IconResult.Found(bundled);
-            }
+                { Path: { } path } => IconResult.Found(path),
+                { Outcome: GameAssetService.AssetFetchOutcome.Failed } => IconResult.Failed,
+                _ => IconResult.NotAvailable
+            };
+        }
 
+        // 3. The icon of the game's own exe.
+        private async Task<IconResult> FromExecutableAsync(Game game, CancellationToken cancellationToken)
+        {
             string? executable = HasFile(game.Executable) ? game.Executable : null;
             if (executable == null && !string.IsNullOrWhiteSpace(game.EpicAppId))
             {
@@ -370,7 +378,7 @@ namespace Codec.Services.Fetching
             return stored != null ? IconResult.Found(stored) : IconResult.Failed;
         }
 
-        // 3. IGDB, which keeps icons as artworks of their own type. Few games have one.
+        // 4. IGDB, which keeps icons as artworks of their own type. Few games have one.
         private async Task<IconResult> FromIgdbAsync(Game game, CancellationToken cancellationToken)
         {
             if (!game.IgdbId.HasValue || _igdb == null)
@@ -390,7 +398,7 @@ namespace Codec.Services.Fetching
                 : await DownloadAsync($"igdb_{game.IgdbId.Value}_icon", lookup.Url, cancellationToken).ConfigureAwait(false);
         }
 
-        // 5. SteamGridDB, preferring an icon marked official.
+        // 6. SteamGridDB, preferring an icon marked official.
         private async Task<IconResult> FromSteamGridDbAsync(Game game, CancellationToken cancellationToken)
         {
             if (_gridDb == null)

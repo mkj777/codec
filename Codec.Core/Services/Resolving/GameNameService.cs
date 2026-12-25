@@ -78,7 +78,7 @@ namespace Codec.Services.Resolving
         {
             _gameDetails = gameDetails;
             _store = store;
-            _httpClient = httpHandler is null ? new HttpClient() : new HttpClient(httpHandler);
+            _httpClient = Connections.Open(httpHandler);
             int concurrency = Math.Max(1, maxConcurrentApiRequests);
             SteamApiSemaphore = new SemaphoreSlim(concurrency, concurrency);
 

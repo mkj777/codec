@@ -34,6 +34,21 @@ public sealed class GameMergeTests
     }
 
     [Fact]
+    public void MergeFetchedMetadataFrom_OnlyLoadedDetailsTellWhetherSomeAreMissing()
+    {
+        var game = new Game { IsFullyImported = true, LacksDetails = true };
+
+        game.MergeFetchedMetadataFrom(new Game());
+        Assert.True(game.LacksDetails);
+
+        game.MergeFetchedMetadataFrom(new Game { IsFullyImported = true });
+        Assert.False(game.LacksDetails);
+
+        game.MergeFetchedMetadataFrom(new Game { IsFullyImported = true, LacksDetails = true });
+        Assert.True(game.LacksDetails);
+    }
+
+    [Fact]
     public void MergeFetchedMetadataFrom_EmptyEnrichmentChangesNothing()
     {
         Game existing = CreateEnrichedGame();

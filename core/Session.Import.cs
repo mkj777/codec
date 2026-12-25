@@ -1,5 +1,6 @@
 using Codec.Helpers;
 using Codec.Models;
+using Codec.Services.Fetching;
 using Codec.Services.Importing;
 
 namespace Codec.Host;
@@ -32,12 +33,13 @@ internal sealed partial class Session
         return Task.WhenAny(_scanBegan.Task, Task.Delay(TimeSpan.FromMinutes(5)));
     }
 
-    /// <summary>Opens the connections to IGDB and Steam before the first game needs them.</summary>
+    /// <summary>Opens the connections before the first game needs them.</summary>
     private void WarmUp()
     {
         if (Interlocked.Exchange(ref _isWarm, true))
             return;
         _ = _services.Igdb.WarmUpAsync();
+        _ = _services.OfficialArt.WarmUpAsync();
         _ = _services.SteamKit.EnsureConnectedAsync();
     }
 
@@ -48,10 +50,15 @@ internal sealed partial class Session
         _scanBegan.TrySetResult();
         if (Read(() => _games.Count == 0))
             WarmUp();
+        if (!background)
+            CodecServer.AskAgain();
+        List<Guid> unfinished = Unfinished();
         await _imports.StartScanAsync();
         await _imports.WaitForIdleAsync();
         await RefreshInstallStatesAsync();
         await Task.WhenAll(Read(() => _completions.ToArray()));
+        if (!background)
+            await CompleteAsync(unfinished);
         await CompleteMetadataAsync(CancellationToken.None);
     }
 
@@ -201,16 +208,16 @@ internal sealed partial class Session
         writer.WriteBoolean("loading", loading);
     });
 
-    /// <summary>Games whose details an earlier run did not get to load, because the app was closed or offline.</summary>
-    private async Task CompleteUnfinishedAsync()
+    /// <summary>Games whose details could not be loaded so far, because the app was closed or a server did not answer.</summary>
+    private List<Guid> Unfinished() => Read(() => _games
+        .Where(game => (!game.IsFullyImported || game.LacksDetails) && !game.IsHidden && !IsPendingSteamRecord(game))
+        .Select(game => game.Id)
+        .ToList());
+
+    private async Task CompleteAsync(List<Guid> games)
     {
-        foreach (Guid id in Read(() => _games
-            .Where(game => !game.IsFullyImported && !game.IsHidden && !IsPendingSteamRecord(game))
-            .Select(game => game.Id)
-            .ToList()))
-        {
+        foreach (Guid id in games)
             Complete(id, isAwaited: false);
-        }
         await Task.WhenAll(Read(() => _completions.ToArray()));
     }
 

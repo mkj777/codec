@@ -27,8 +27,10 @@ namespace Codec.Services.Importing
         private readonly DisplayedAssetService _displayedAssets;
         private readonly ScanResourceLimiter? _resourceLimiter;
         private readonly GameIconService? _icons;
+        private readonly Func<long, bool>? _wasServerSilentSince;
         private readonly MetadataLadder _ladder;
 
+        /// <param name="wasServerSilentSince">Tells whether Codec's server left a question unanswered since that moment.</param>
         public GameImportPipeline(
             GameNameService gameName,
             GameDetailsService gameDetails,
@@ -38,7 +40,8 @@ namespace Codec.Services.Importing
             HltbService hltb,
             DisplayedAssetService displayedAssets,
             ScanResourceLimiter? resourceLimiter = null,
-            GameIconService? icons = null)
+            GameIconService? icons = null,
+            Func<long, bool>? wasServerSilentSince = null)
         {
             _gameName = gameName;
             _gameDetails = gameDetails;
@@ -49,6 +52,7 @@ namespace Codec.Services.Importing
             _displayedAssets = displayedAssets;
             _resourceLimiter = resourceLimiter;
             _icons = icons;
+            _wasServerSilentSince = wasServerSilentSince;
             _ladder = new MetadataLadder(
                 _steamDetails.PopulateFromSteamAsync,
                 _hltb.PopulateAsync,
@@ -74,6 +78,7 @@ namespace Codec.Services.Importing
 
         private async Task<GameImportResult> IdentifyAsync(GameImportRequest request, IReadOnlyCollection<Game> librarySnapshot, bool withCover, CancellationToken cancellationToken)
         {
+            long begun = Environment.TickCount64;
             string normalizedImportSource = PlatformSourceNames.NormalizeImportSource(request.ImportSource);
             var batch = request.LogBatch ?? new ScanLogBatch(request.NameHint, normalizedImportSource);
 
@@ -384,6 +389,7 @@ namespace Codec.Services.Importing
                     RawgID = rawgId,
                     IgdbId = igdbId,
                     MetadataLookupName = usesAlternateMetadataLookupName ? metadataLookupName : null,
+                    LacksDetails = WasServerSilentSince(begun),
                     LaunchScript = hasLaunchScript
                         ? request.LaunchScriptPath
                         : null
@@ -421,6 +427,7 @@ namespace Codec.Services.Importing
         public async Task<GameImportResult> CompleteAsync(Game game, CancellationToken cancellationToken = default)
         {
             var batch = new ScanLogBatch(game.Name, game.ImportedFrom);
+            long begun = Environment.TickCount64;
             try
             {
                 Task<long>? folderSizeTask = Directory.Exists(game.FolderLocation)
@@ -438,6 +445,10 @@ namespace Codec.Services.Importing
                     {
                         batch.Log($"COMPLETE IGDB lookup failed: {ex.Message}");
                     }
+                }
+                else if (game is { SteamID: null, IgdbId: null, RawgID: null, LacksDetails: true })
+                {
+                    await IdentifyLaterAsync(game, cancellationToken).ConfigureAwait(false);
                 }
 
                 await _ladder.PopulateAsync(game, cancellationToken).ConfigureAwait(false);
@@ -474,6 +485,7 @@ namespace Codec.Services.Importing
                 await ResolveIconAsync(game, batch, cancellationToken).ConfigureAwait(false);
 
                 game.IsFullyImported = true;
+                game.LacksDetails = WasServerSilentSince(begun);
                 batch.Flush("✓ COMPLETE", $"steam={game.SteamID} epic={game.EpicAppId} igdb={game.IgdbId} rawg={game.RawgID}");
                 return GameImportResult.Added(game, $"{game.Name} was added to your library.");
             }
@@ -488,6 +500,19 @@ namespace Codec.Services.Importing
                 batch.Flush("✗ INCOMPLETE", $"exception: {ex.GetType().Name}: {ex.Message}");
                 return GameImportResult.Failed("Codec could not finish importing this game.", ClassifyFailure(ex));
             }
+        }
+
+        private bool WasServerSilentSince(long moment) => _wasServerSilentSince?.Invoke(moment) == true;
+
+        /// <summary>Finds out which game it is that a launcher vouched for while nobody could be asked.</summary>
+        private async Task IdentifyLaterAsync(Game game, CancellationToken cancellationToken)
+        {
+            var request = new GameImportRequest(
+                game.Executable, game.FolderLocation, game.Name, game.ImportedFrom,
+                LaunchScriptPath: game.LaunchScript, EpicAppId: game.EpicAppId, MetadataLookupName: game.MetadataLookupName);
+            GameImportResult found = await IdentifyAsync(request, [], withCover: false, cancellationToken).ConfigureAwait(false);
+            if (found.Game is { } known)
+                (game.SteamID, game.IgdbId, game.RawgID) = (known.SteamID, known.IgdbId, known.RawgID);
         }
 
         private static GameImportResult MissingArtwork(Game game) =>

@@ -1,6 +1,5 @@
 using Codec.Models;
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -52,19 +51,22 @@ namespace Codec.Services.Fetching
         private readonly RawgDetailsService _rawgDetails;
         private readonly SteamStoreService? _store;
         private readonly Func<string?>? _steamRoot;
+        private readonly OfficialArtService? _officialArt;
 
         public DisplayedAssetService(
             GameAssetService gameAssets,
             GridDbService gridDb,
             RawgDetailsService rawgDetails,
             SteamStoreService? store = null,
-            Func<string?>? steamRoot = null)
+            Func<string?>? steamRoot = null,
+            OfficialArtService? officialArt = null)
         {
             _gameAssets = gameAssets;
             _gridDb = gridDb;
             _rawgDetails = rawgDetails;
             _store = store;
             _steamRoot = steamRoot;
+            _officialArt = officialArt;
         }
 
         /// <summary>
@@ -73,9 +75,9 @@ namespace Codec.Services.Fetching
         /// </summary>
         public async Task<bool> EnsureCoverAsync(Game game, CancellationToken cancellationToken = default)
         {
-            if (ResolveBundledRiotAssets(game) is { } bundled)
+            if (_officialArt != null && await _officialArt.FindCoverAsync(game, cancellationToken).ConfigureAwait(false) is { } official)
             {
-                game.LibraryCapsuleCache = bundled.CapsuleCachePath;
+                game.LibraryCapsuleCache = official;
             }
             else if (game.SteamID is int appId)
             {
@@ -104,14 +106,21 @@ namespace Codec.Services.Fetching
                 return new DisplayedAssetHydrationResult(null, null, false, null, null, false, null, null);
             }
 
-            var bundled = ResolveBundledRiotAssets(game);
-            if (bundled != null)
+            string?[] official = _officialArt is null ? new string?[3] : await Task.WhenAll(
+                _officialArt.FindCoverAsync(game, cancellationToken),
+                _officialArt.FindHeroAsync(game, cancellationToken),
+                _officialArt.FindLogoAsync(game, cancellationToken)).ConfigureAwait(false);
+            if (official is [{ } officialCover, { } officialHero, { } officialLogo])
             {
-                // The app ships this art, so a copy downloaded earlier is only clutter.
-                _gameAssets.DeleteCachedAsset(game.LibraryCapsuleCache);
-                _gameAssets.DeleteCachedAsset(game.LibraryHeroCache);
-                _gameAssets.DeleteCachedAsset(game.LibraryLogoCache);
-                return bundled;
+                foreach (var (earlier, current) in new[] { (game.LibraryCapsuleCache, officialCover), (game.LibraryHeroCache, officialHero), (game.LibraryLogoCache, officialLogo) })
+                {
+                    if (!string.Equals(earlier, current, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _gameAssets.DeleteCachedAsset(earlier);
+                    }
+                }
+
+                return new DisplayedAssetHydrationResult(null, officialCover, true, null, officialHero, true, null, officialLogo);
             }
 
             string? capsuleCachePath = game.LibraryCapsuleCache;
@@ -225,22 +234,15 @@ namespace Codec.Services.Fetching
                 }
             }
 
-            string? epicLogo = TryResolveBundledEpicLogo(game);
-            if (epicLogo != null)
-            {
-                hasLogoSource = true;
-                logoCachePath = epicLogo;
-            }
-
             return new DisplayedAssetHydrationResult(
                 gridDbId,
-                capsuleCachePath,
-                hasHeroSource,
+                official[0] ?? capsuleCachePath,
+                hasHeroSource || official[1] != null,
                 game.LibraryHeroUrl,
-                heroCachePath,
-                hasLogoSource,
+                official[1] ?? heroCachePath,
+                hasLogoSource || official[2] != null,
                 game.LibraryLogoUrl,
-                logoCachePath);
+                official[2] ?? logoCachePath);
         }
 
         public DisplayedAssetHydrationResult Evaluate(Game game)
@@ -273,78 +275,6 @@ namespace Codec.Services.Fetching
             {
                 return false;
             }
-        }
-
-        private static readonly Dictionary<string, string> EpicBundledLogos = new(StringComparer.OrdinalIgnoreCase)
-        {
-            ["Fortnite"] = "fortniteLogo.png",
-        };
-
-        private static string? TryResolveBundledEpicLogo(Game game)
-        {
-            if (string.IsNullOrWhiteSpace(game.Name))
-                return null;
-
-            if (!EpicBundledLogos.TryGetValue(game.Name.Trim(), out var file))
-                return null;
-
-            string path = Path.Combine(AppContext.BaseDirectory, "Assets", "Epic", file);
-            return File.Exists(path) ? path : null;
-        }
-
-        // Teamfight Tactics ships only its icon; it is not imported on its own yet.
-        private sealed record BundledRiotAsset(string Folder, string? Capsule, string? Hero, string? Logo, string? Icon);
-
-        private static readonly Dictionary<string, BundledRiotAsset> RiotBundledAssets = new(StringComparer.OrdinalIgnoreCase)
-        {
-            ["2XKO"] = new("2XKO", "2xkoCapsule.jpg", "2xkoHero.png", "2xkoLogo.png", "2xkoIcon.ico"),
-            ["League of Legends"] = new("LeagueOfLegends", "leagueCapsule.png", "leagueHero.jpg", "leagueLogo.png", "leagueIcon.ico"),
-            ["Legends of Runeterra"] = new("LegendsOfRuneterra", "lorCapsule.png", "lorHero.jpg", "lorLogo.png", "lorIcon.ico"),
-            ["LoR"] = new("LegendsOfRuneterra", "lorCapsule.png", "lorHero.jpg", "lorLogo.png", "lorIcon.ico"),
-            ["VALORANT"] = new("Valorant", "valorantCapsule.png", "valorantHero.jpg", "valorantLogo.png", "valorantIcon.ico"),
-            ["Valorant"] = new("Valorant", "valorantCapsule.png", "valorantHero.jpg", "valorantLogo.png", "valorantIcon.ico"),
-            ["Teamfight Tactics"] = new("TeamfightTactics", null, null, null, "tftIcon.ico"),
-        };
-
-        /// <summary>The official icon Codec ships for a Riot game, or null when there is none on disk.</summary>
-        public static string? ResolveBundledRiotIcon(Game game, string? appDirectory = null)
-        {
-            if (string.IsNullOrWhiteSpace(game.Name) ||
-                !RiotBundledAssets.TryGetValue(game.Name.Trim(), out var asset) ||
-                asset.Icon == null)
-                return null;
-
-            string icon = Path.Combine(appDirectory ?? AppContext.BaseDirectory, "Assets", "Riot", asset.Folder, asset.Icon);
-            return File.Exists(icon) ? icon : null;
-        }
-
-        /// <summary>The art Codec ships for a Riot game, or null when it has none or the files are missing.</summary>
-        public static DisplayedAssetHydrationResult? ResolveBundledRiotAssets(Game game)
-        {
-            if (string.IsNullOrWhiteSpace(game.Name))
-                return null;
-
-            if (!RiotBundledAssets.TryGetValue(game.Name.Trim(), out var asset) ||
-                asset.Capsule == null || asset.Hero == null || asset.Logo == null)
-                return null;
-
-            string baseDir = Path.Combine(AppContext.BaseDirectory, "Assets", "Riot", asset.Folder);
-            string capsule = Path.Combine(baseDir, asset.Capsule);
-            string hero = Path.Combine(baseDir, asset.Hero);
-            string logo = Path.Combine(baseDir, asset.Logo);
-
-            if (!File.Exists(capsule) || !File.Exists(hero) || !File.Exists(logo))
-                return null;
-
-            return new DisplayedAssetHydrationResult(
-                GridDbId: null,
-                CapsuleCachePath: capsule,
-                HasHeroSource: true,
-                HeroUrl: null,
-                HeroCachePath: hero,
-                HasLogoSource: true,
-                LogoUrl: null,
-                LogoCachePath: logo);
         }
 
         private static string BuildAssetKey(Game game, string suffix)

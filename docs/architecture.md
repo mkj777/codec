@@ -51,7 +51,7 @@ A scan is a chain in which no game waits for another:
 
 `ScanCache` remembers every check that came to an end: a game with what it was recognised by, and for a day also a folder no database knows. The next scan asks the network only about folders that changed since. A check whose lookup failed is not remembered.
 
-While the greeting of a first start is on screen, the interface sends `prepare`: the core opens its connections, so Begin starts with the search itself. `SteamServers` finds the nearest Steam server by knocking at one server of every data centre. Art for Riot's games and Fortnite ships in `Codec.Core/Assets` and has to lie next to `codec-core.exe`.
+While the greeting of a first start is on screen, the interface sends `prepare`: the core opens its connections, so Begin starts with the search itself. `SteamServers` finds the nearest Steam server by knocking at one server of every data centre.
 
 ## Starting with Windows
 
@@ -63,9 +63,15 @@ The entry lies in the registry (`autostart.rs`) and only there, since the Task M
 
 ## Data sources
 
-Every kind of metadata or asset follows one quality ladder: Steam first; if Steam does not have it, IGDB; then RAWG; then SteamGridDB. SteamGridDB comes last because its content is fan uploads rather than official art, but it is a legitimate last step. For icons, a game's own local official files (its executable's icon, bundled launcher assets such as Riot's) rank directly after Steam. A new field or asset takes its source from this ladder.
+Every kind of metadata or asset follows one quality ladder: Steam first; if Steam does not have it, IGDB; then RAWG; then SteamGridDB. SteamGridDB comes last because its content is fan uploads rather than official art, but it is a legitimate last step. For icons, official art from Codec's server and then the icon of the game's own executable rank directly after Steam. A new field or asset takes its source from this ladder.
 
 IGDB allows four requests within any second, and all players share them. `IgdbClient` therefore asks with as few as it can: the same question about many games goes out as one question, and up to ten different ones travel in one request. A search cannot be packed, so a game is looked up by its exact title first and only searched for when no game bears it.
+
+IGDB, RAWG and SteamGridDB want a key, and an app that everybody can open cannot keep one. So Codec asks them, and HowLongToBeat as well, through a server of its own (`CodecServer`): `https://api.codeclibrary.dev`, built from [codec-api-proxy](https://github.com/mkj777/codec-api-proxy). It remembers answers, so what another player asked lately costs nobody a request. It also keeps to the limits that all players share: four questions a second at IGDB, 60 a minute at HowLongToBeat. A play time that does not fit in answers 503, and the server asks for it later by itself. The variable `CODEC_API` names another server, a local one for example.
+
+It is a single server, so Codec has to get along without it. When nobody answers there, its questions fail at once for the next ten seconds (`SilentServer`), or a search would wait at every step. A player who starts a search ends that pause. Steam's games never ask it before they are on the shelf, for the others Steam's own search takes over. A game whose details were loaded while the server was silent or answered 503 is marked (`Game.LacksDetails`), and the next search or the next start loads them again. If nobody could say which game it is, that question is asked again first.
+
+It also has the official art that no database has right: Riot's games and Fortnite's logo. `OfficialArtService` reads the list of it once a day and downloads the pictures of the games that are here; their addresses change with the pictures. Only games without a Steam id look there.
 
 Prices and reviews come from Steam's store API (`SteamStoreService`), which answers for fifty games at a time. They are brought up to date once a day.
 

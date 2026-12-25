@@ -296,11 +296,12 @@ internal sealed partial class Session
 
     private async Task MaintainAsync(bool scan)
     {
+        List<Guid> unfinished = Unfinished();
         await StepAsync("icons", BackfillIconsAsync);
         await StepAsync("install states", RefreshInstallStatesAsync);
         if (scan)
             await StepAsync("startup scan", () => ScanAsync(background: true));
-        await StepAsync("details", CompleteUnfinishedAsync);
+        await StepAsync("details", () => CompleteAsync(unfinished));
         if (IsSteamConnected)
             await StepAsync("Steam sync", () => SyncSteamAsync(useCode: false, background: true));
         await StepAsync("prices and reviews", RefreshStoreFactsAsync);

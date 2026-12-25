@@ -141,7 +141,7 @@ namespace Codec.Tests
         }
 
         [Fact]
-        public async Task ARiotGame_StandsOnTheShelf_WithoutASingleRequest()
+        public async Task ARiotGame_StandsOnTheShelf_WithTheCoverOfCodecsServer()
         {
             var pipeline = CreatePipeline();
 
@@ -151,8 +151,44 @@ namespace Codec.Tests
             Assert.Equal(GameImportResultStatus.Added, result.Status);
             Assert.True(result.DetailsFollow);
             Assert.False(result.Game!.IsFullyImported);
-            Assert.True(File.Exists(result.Game.LibraryCapsuleCache));
-            Assert.Empty(_requests);
+            Assert.Equal("image", File.ReadAllText(result.Game.LibraryCapsuleCache!));
+            Assert.Equal([CodecServer.Url("/api/art"), CodecServer.Url("/api/art/valorant/cover-1.jpg")], _requests);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task AGameLoadedWithoutCodecsServer_CountsButLacksDetails(bool isServerSilent)
+        {
+            long before = Environment.TickCount64;
+            var pipeline = CreatePipeline(wasServerSilentSince: moment => isServerSilent && moment >= before);
+            var found = await pipeline.IdentifyAsync(
+                new GameImportRequest(string.Empty, Path.Combine(_root, "VALORANT"), "VALORANT", "Riot Games"), [], TestContext.Current.CancellationToken);
+
+            var result = await pipeline.CompleteAsync(found.Game!, TestContext.Current.CancellationToken);
+
+            Assert.Equal(GameImportResultStatus.Added, result.Status);
+            Assert.True(result.Game!.IsFullyImported);
+            Assert.Equal(isServerSilent, result.Game.LacksDetails);
+        }
+
+        [Fact]
+        public async Task AGameNobodyCouldName_IsIdentifiedOnceTheServerIsBack()
+        {
+            string folder = CreateGame("Haste", "Haste.exe");
+            var pipeline = CreatePipeline(wasServerSilentSince: _ => _isOffline);
+            _isOffline = true;
+            var found = await pipeline.IdentifyAsync(
+                new GameImportRequest(Path.Combine(folder, "Haste.exe"), folder, "Haste", "Epic Games", EpicAppId: "haste"), [], TestContext.Current.CancellationToken);
+            Assert.Null(found.Game!.IgdbId);
+            await pipeline.CompleteAsync(found.Game, TestContext.Current.CancellationToken);
+            Assert.True(found.Game.LacksDetails);
+
+            _isOffline = false;
+            await pipeline.CompleteAsync(found.Game, TestContext.Current.CancellationToken);
+
+            Assert.Equal(1, found.Game.IgdbId);
+            Assert.False(found.Game.LacksDetails);
         }
 
         [Theory]
@@ -205,10 +241,10 @@ namespace Codec.Tests
             return games;
         }
 
-        private GameImportPipeline CreatePipeline(string? steamRoot = null)
+        private GameImportPipeline CreatePipeline(string? steamRoot = null, Func<long, bool>? wasServerSilentSince = null)
         {
             var http = new StubHandler(Answer);
-            var cache = new MetadataCache();
+            var cache = new MetadataCache(null, Path.Combine(_root, "Cache"), http);
             var details = new GameDetailsService(cache);
             var store = new SteamStoreService(http: new HttpClient(http));
             var assets = new GameAssetService(httpHandler: http, assetsRootDirectory: Path.Combine(_root, "Assets"));
@@ -220,7 +256,10 @@ namespace Codec.Tests
                 rawg,
                 new IgdbService(new HttpClient(http)),
                 new HltbService(cache),
-                new DisplayedAssetService(assets, new GridDbService(assets, httpHandler: http), rawg, store, () => steamRoot));
+                new DisplayedAssetService(
+                    assets, new GridDbService(assets, httpHandler: http), rawg, store, () => steamRoot,
+                    new OfficialArtService(cache, assets)),
+                wasServerSilentSince: wasServerSilentSince);
         }
 
         private HttpResponseMessage Answer(HttpRequestMessage request)
@@ -229,6 +268,8 @@ namespace Codec.Tests
             _requests.Enqueue(url);
             if (_isOffline)
                 return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            if (url.EndsWith("/api/art", StringComparison.Ordinal))
+                return Json("""{"games":[{"names":["VALORANT"],"cover":"/api/art/valorant/cover-1.jpg"}]}""");
             if (url.Contains("rawg", StringComparison.OrdinalIgnoreCase))
                 return Json("""{"results":[]}""");
             if (url.Contains("GetItems", StringComparison.Ordinal))
