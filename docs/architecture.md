@@ -87,7 +87,7 @@ A surface that fades out (Details, Game Settings, an overlay, Options, a notice)
 
 ## Releases
 
-- A tag `v1.2.3` on `master` starts `.github/workflows/release.yml`. The version comes from the tag alone; the project files stay at 0.0.0.
+- A tag `v1.2.3` on `master` starts `.github/workflows/release.yml`. The version comes from the tag alone; the project files stay at 0.0.0. When Codec's server does not answer, the release stops right there.
 - `package.yml` builds the package with `scripts/package.ps1` and tries it out with `scripts/try-package.ps1` on a runner: the published version updates to it, it starts, it updates itself, it is installed from scratch, waits in the tray and is removed. A pull request that changes the packaging runs the same.
 - Then the release waits for the CI of that commit, publishes all files at once and checks that the latest release serves the new version. Every installed Codec and the download button of the website read from there, so the name `Codec-win-Setup.exe`, the package id `Codec` and the channel `win` must stay.
 - To take a release back, turn it into a draft on GitHub.

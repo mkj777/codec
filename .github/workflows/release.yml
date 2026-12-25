@@ -38,6 +38,10 @@ jobs:
           [ "$version" != "$latest" ] && [ "$(printf '%s\n' "$latest" "$version" | sort -V | tail -n 1)" = "$version" ] \
             || { echo "::error::$version is not newer than $latest"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Codec's server answers
+        run: |
+          curl -fsS --retry 5 --retry-all-errors --max-time 20 https://api.codeclibrary.dev/health > /dev/null \
+            || { echo "::error::api.codeclibrary.dev does not answer. Without it Codec knows little about games that are not from Steam."; exit 1; }
 
   package:
     needs: version
