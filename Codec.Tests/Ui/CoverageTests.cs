@@ -15,12 +15,19 @@ namespace Codec.Tests.Ui
                 .Select(attribute => attribute.Value)
                 .ToHashSet();
 
+        /// <summary>A Rust test carries its story in its name, like <c>us_084_it_does_this</c>.</summary>
+        private static IEnumerable<string> StoriesOfRustTests() =>
+            Repo.Files("app/src", "*.rs")
+                .SelectMany(file => Regex.Matches(File.ReadAllText(file), @"fn us_(\d+a?)_"))
+                .Select(match => $"US-{match.Groups[1].Value}");
+
         [Fact]
         public void EveryPrdStory_HasAtLeastOneTest()
         {
             string prd = Repo.Read("docs/prd.md");
             var stories = Regex.Matches(prd, @"^#### (US-\d+a?):", RegexOptions.Multiline).Select(m => m.Groups[1].Value).ToList();
             var tagged = Tagged("Story");
+            tagged.UnionWith(StoriesOfRustTests());
             var missing = stories.Where(story => !tagged.Contains(story)).ToList();
 
             Assert.True(missing.Count == 0, $"{missing.Count} of {stories.Count} stories have no test tagged Story: {string.Join(", ", missing)}");

@@ -1,0 +1,26 @@
+---
+name: verify
+description: Start the native Codec app with sample data, use it like a player and take a picture of the whole window. Use it before calling a visible change done.
+---
+
+# Try Codec
+
+Never point the app at the real library in `%LOCALAPPDATA%\Codec Game Library`. Always pass `--data-dir`.
+
+1. Build once: `scripts/check.sh`. While working, these are enough:
+   - interface: `cd ui && pnpm exec tsc --noEmit && pnpm exec vite build`. A running app reloads by itself.
+   - app: `cargo build --profile fast -p codec`, result in `target/fast/codec.exe`
+   - core: `dotnet publish core/core.csproj -c Release -o target/core`
+2. Create the sample library: `node scripts/demo.mjs`, then copy `demo/` to a folder that may be changed.
+3. Run a session and look at the pictures it saves:
+
+   ```
+   pwsh scripts/drive.ps1 -Data <copy of demo> -Out <folder> -Do 'wait 3500; shot shelf; click 100 246; wait 1200; shot details'
+   ```
+
+   Steps are `wait ms`, `move x y`, `click x y`, `rclick x y`, `wheel delta`, `type text`, `key code` and `shot name`. Positions count from the top left of a 1280 x 760 window. It works while the PC is locked, and Play only reports what it would start.
+4. For the first start, use an empty folder as `-Data`. A real scan needs the network; the games are there after about 2 seconds and their details after 5.
+
+5. To try the start with Windows, run `codec.exe --background --data-dir <copy>`: only the icon in the tray appears, and starting Codec again with the same folder opens the window.
+
+Background work (startup scan, Steam sync, artwork, updates) stays off so that pictures are repeatable. Add `-Background` to let it run. `cargo build --features devtools` opens the app to Chrome DevTools with F12.

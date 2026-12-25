@@ -8,6 +8,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Codec.Services.Scanning;
+using Codec.Services.Steam;
 
 namespace Codec.Services.Fetching
 {
@@ -18,10 +19,10 @@ namespace Codec.Services.Fetching
     public sealed class SteamKitService : IAsyncDisposable, ISteamAssetSource
     {
         private const string LogPrefix = "[SteamKit]";
-        private const string AssetCdnBase = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps";
+        internal const string AssetCdnBase = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps";
 
-        // Icons live on the community image host; the store asset host answers 404 for them.
-        private const string IconCdnBase = "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps";
+        // Icons live beside the artwork, under a root of their own.
+        private const string IconCdnBase = "https://shared.akamai.steamstatic.com/community_assets/images/apps";
 
         // How many apps one PICS request asks for when a whole library is looked up at once.
         private const int ProductInfoBatchSize = 100;
@@ -84,11 +85,12 @@ namespace Codec.Services.Fetching
                 _loggedOnTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
                 var sw = Stopwatch.StartNew();
-                Log("calling SteamClient.Connect()");
-                _client.Connect();
-
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 linked.CancelAfter(TimeSpan.FromSeconds(15));
+
+                var server = await SteamServers.FindNearestAsync(linked.Token).ConfigureAwait(false);
+                Log($"connecting to {server?.ToString() ?? "any server"} after {sw.ElapsedMilliseconds}ms");
+                _client.Connect(server);
 
                 var connectTask = _connectedTcs.Task;
                 var connected = await Task.WhenAny(connectTask, Task.Delay(Timeout.Infinite, linked.Token)).ConfigureAwait(false);
@@ -285,7 +287,7 @@ namespace Codec.Services.Fetching
             return await job.ToTask().WaitAsync(TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false);
         }
 
-        /// <summary>The community CDN address of an app icon, by the hash PICS lists for it.</summary>
+        /// <summary>The address of an app icon, by the hash PICS lists for it.</summary>
         public static string BuildIconUrl(uint appId, string hash, string extension)
             => $"{IconCdnBase}/{appId}/{hash}.{extension}";
 

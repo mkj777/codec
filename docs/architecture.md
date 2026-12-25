@@ -1,47 +1,100 @@
 # Architecture
 
-Codec is a C# application on .NET 9. The logic is C#, the UI is Avalonia, and Codec no longer uses WinUI. It is Windows-only, keeps its Windows integrations (Registry, DPAPI, launcher discovery, tray, file pickers), and Velopack handles install and updates. Why it is built this way is in `decisions.md`.
-
-## C# core
-
-The backend and logic are C#. Codec depends on SteamKit2 for its Steam features: it signs in with a stored token or a QR code, reads the account's owned library, and refreshes achievement progress (`Codec.Core/Services/Steam`).
-
-If a different UI is ever added, it would be a sidecar process on top of this C# core.
-
-## Avalonia UI
-
-The UI is Avalonia 12.1, rendered through Skia and HarfBuzz, the same rasteriser and text shaper behind Chromium-based apps. Avalonia's Simple theme is only a neutral foundation: Codec owns the visible control styling, so there is no Fluent material, ripple, reveal or glow effect to design around. Avalonia also has a render-thread compositor with its own animation API, available when UI-thread animation is not enough.
-
-## Data sources
-
-Every kind of metadata or asset follows one quality ladder: Steam first; if Steam does not have it, IGDB; then RAWG; then SteamGridDB. SteamGridDB comes last because its content is fan uploads rather than official art, but it is a legitimate last step. For icons, a game's own local official files (its executable's icon, bundled launcher assets such as Riot's) rank directly after Steam. A new field or asset takes its source from this ladder.
+Codec is a Windows app made of two programs. `codec.exe` is written in Rust: it owns the window, draws the interface on the graphics card and keeps the library. `codec-core.exe` is written in C# and compiled to native code: it finds games, fetches metadata and artwork and talks to Steam, and it only runs while there is such work. The interface is TypeScript, HTML and CSS. Why it is built this way is in `decisions.md`.
 
 ## Layout
 
-- `Codec.Core` is the C# logic and services: models, storage, scanning, launcher integrations, Steam, metadata and artwork, updates. It has no UI-framework types, and models and services stay independent of the UI framework.
-- `Codec.Avalonia` is the UI and the executable: views, styles, view models, tray and window handling.
-- `Codec.Tests` holds the tests.
+- `ui/` is the interface: Preact (imported as `react`), Tailwind 4, zustand, Lucide. Vite builds it to one script and one stylesheet.
+- `shell/` runs that interface in a native window without a browser. It knows nothing about games.
+- `app/` is the executable: library, settings, launching games, tray, and the link to the core program.
+- `core/` is the core program, a thin host around `Codec.Core`.
+- `Codec.Core/` is the C# logic: scanning, launcher integrations, Steam, metadata and artwork, updates. It has no UI-framework types.
+- `Codec.Tests/` holds the C# tests. It compiles the sources of `core/` too, all but `Program.cs`. The Rust tests stand below the code they test.
+- `vendor/` holds two Blitz packages with fixes that are not released yet, among them that a picture or video can be clicked like any other element, `:focus-visible`, Enter and Space on a focused button, and `inert`.
+- `Codec.Avalonia/` is the interface this one replaces. It leaves the repository when the native app is released.
+
+## The window
+
+- Blitz computes style and layout (Stylo from Firefox, Taffy, Parley). `shell/src/render.rs` draws the result with Direct2D and DirectWrite on a Direct3D 11 swap chain.
+- `shell/src/script.rs` runs the interface in QuickJS, and `dom.js` gives it the part of the browser's DOM that Preact needs.
+- A frame is only drawn when something changed. At rest the app uses no processor time.
+- Pictures are decoded on short-lived threads at the size they are shown and live only on the graphics card. A smaller copy goes to `Pictures/` in the data folder, so the next start does not decode the original again.
+- Videos are decoded by Windows on the graphics card and drawn like a picture.
+- Closing to the tray removes the interface and hands its memory back; opening builds it again from the kept state.
+- When the graphics driver is updated or crashes, the renderer opens a new device and the pictures are loaded again.
+- A control shows its `data-tip` when the pointer rests on it.
+- Long lists only contain the rows near the viewport (`useWindowed`).
+
+What the engine does not do: `backdrop-filter`, `mix-blend-mode`, conic gradients, `drop-shadow` filters, colour emoji. `user-select` has to be set on every element. An absolutely positioned child needs a positioned parent, or it lies above its siblings. An element with `position: fixed` takes the pointer from everything else, whatever its `z-index`.
+
+## The core program
+
+- Both sides speak JSON, one object per line, over standard input and output. Commands carry `do`, reports carry `on`. The list of both is in `core/Session.cs` and `ui/src/native.ts`.
+- Only `codec.exe` writes `library.json` and `settings.json`. The core reads them when it starts and reports what changed; what the player changes meanwhile is sent to it as `patch`. When it cannot read them, it does not begin.
+- The library stays on disk. `codec.exe` keeps the few fields the shelf needs and where in the file each game lies, and reads the full record when a game is opened. When another program has written the file since, it looks for the places again.
+- One data folder has one Codec: the first start takes a named mutex and keeps it until the process ends, a later one brings the first to the front (`shell::claim`).
+- `Pace` decides how much of the PC the core may take. Work somebody waits for runs at full speed, just below normal priority. Work nobody waits for (`maintain` and the details that follow a quiet scan) runs at idle priority, in Windows' efficiency mode and last in line for the disk. A click on Scan in the middle of it brings the core back to full speed at once.
+- The core ends two seconds after its last piece of work, or as soon as Codec closes. It says `rest`, the app saves and answers `saved`; a command that crossed that `rest` comes back as `again` and goes to the next process. When the core crashes or cannot start, the interface hears `idle` and stops showing its work as running, and the next command starts it again.
+- `Core::stop` is final: whatever the process still says after it is ignored, so whoever takes over the data folder is the only one to write it.
+- It is compiled ahead of time, so JSON goes through the generated contexts in `CodecJson` and COM through generated interfaces. Reflection-based serialization fails there.
+- Its heap is limited to 384 MB, which keeps artwork buffers from piling up during a scan.
+- Its thread pool starts with 64 threads. Much of the work waits for the disk, and that must not hold up what waits for the network.
+
+## Finding games
+
+A scan is a chain in which no game waits for another:
+
+1. All launchers are asked at once (`GameScanner`). Then `HeuristicScanner` walks the folders none of them answers for. `FolderListing` reads each folder from the disk once, whoever asks.
+2. Every candidate is checked on its own (`ValidateCandidateAsync`): IGDB is asked for the name while the start file is still being looked for.
+3. `GameImportPipeline.IdentifyAsync` finds out which game it is and gets its cover. That is all it takes to stand on the shelf.
+4. `CompleteAsync` loads everything else, for all new games together. `details` tells the interface for which games it is still running. A game whose details did not arrive, because the app was closed or offline, gets them at the next start.
+
+`ScanCache` remembers every check that came to an end: a game with what it was recognised by, and for a day also a folder no database knows. The next scan asks the network only about folders that changed since. A check whose lookup failed is not remembered.
+
+While the greeting of a first start is on screen, the interface sends `prepare`: the core opens its connections, so Begin starts with the search itself. `SteamServers` finds the nearest Steam server by knocking at one server of every data centre.
+
+## Starting with Windows
+
+`codec.exe --background` is what Windows runs when the player switched this on. It shows the icon in the tray and nothing else (`shell/src/tray.rs`): no window, no graphics device, no library, 2.5 MB of memory. Opening Codec goes on with the normal start in the same process.
+
+Meanwhile `calm.rs` waits until the processor had little to do for ten seconds and no game fills the screen. Then the core does once what it does after every start, at its quiet pace.
+
+The entry lies in the registry (`autostart.rs`) and only there, since the Task Manager can switch it off as well. The interface sees it as the setting `StartWithWindows`, which never reaches `settings.json`. A folder given with `--data-dir` gets an entry of its own. Reset and uninstalling remove it.
+
+## Data sources
+
+Every kind of metadata or asset follows one quality ladder: Steam first; if Steam does not have it, IGDB; then RAWG; then SteamGridDB. SteamGridDB comes last because its content is fan uploads rather than official art, but it is a legitimate last step. For icons, official art from Codec's server and then the icon of the game's own executable rank directly after Steam. A new field or asset takes its source from this ladder.
+
+IGDB allows four requests within any second, and all players share them. `IgdbClient` therefore asks with as few as it can: the same question about many games goes out as one question, and up to ten different ones travel in one request. A search cannot be packed, so a game is looked up by its exact title first and only searched for when no game bears it.
+
+IGDB, RAWG and SteamGridDB want a key, and an app that everybody can open cannot keep one. So Codec asks them, and HowLongToBeat as well, through a server of its own (`CodecServer`): `https://api.codeclibrary.dev`, built from [codec-api-proxy](https://github.com/mkj777/codec-api-proxy). It remembers answers, so what another player asked lately costs nobody a request. It also keeps to the limits that all players share: four questions a second at IGDB, 60 a minute at HowLongToBeat. A play time that does not fit in answers 503, and the server asks for it later by itself. The variable `CODEC_API` names another server, a local one for example.
+
+It is a single server, so Codec has to get along without it. When nobody answers there, its questions fail at once for the next ten seconds (`SilentServer`), or a search would wait at every step. A player who starts a search ends that pause. Steam's games never ask it before they are on the shelf, for the others Steam's own search takes over. A game whose details were loaded while the server was silent or answered 503 is marked (`Game.LacksDetails`), and the next search or the next start loads them again. If nobody could say which game it is, that question is asked again first.
+
+It also has the official art that no database has right: Riot's games and Fortnite's logo. `OfficialArtService` reads the list of it once a day and downloads the pictures of the games that are here; their addresses change with the pictures. Only games without a Steam id look there.
+
+Prices and reviews come from Steam's store API (`SteamStoreService`), which answers for fifty games at a time. They are brought up to date once a day.
 
 ## Rules
 
 ### Closing keeps the data
 
-Closing keeps the data. A surface that fades out (Details, Game Settings, an overlay, Settings, a notice, the hidden-games list) is still on screen for its exit, so closing flips only its open flag and never clears or swaps what it shows; the last shown data stays until the next open replaces it, and a view model sets the new data before it sets the open flag. Logic that asks whether a surface is open reads the flag, never whether its data is null, and anything the surface runs (commands, hotkeys, trailers) stops on close while the data stays as a plain reference.
+A surface that fades out (Details, Game Settings, an overlay, Options, a notice) is still on screen for its exit. `Reveal` keeps its children until it has left, and the surface keeps showing the last data until the next open replaces it.
 
 ### App data paths
 
-Every app data path resolves through `AppDataPaths.Root`, so there is one place that decides where Codec stores things.
+`--data-dir <folder>` decides where Codec stores things; without it that is `%LOCALAPPDATA%\Codec Game Library`. A file is written next to the old one and swapped in, with the previous version kept as `.bak`. A library that is damaged is set aside, never deleted; one that another program holds is waited for half a second and otherwise left alone. Problems and crashes of both programs are written to `crash.log`.
 
-### Performance and threading
+## Releases
 
-- Images decode to the width they are drawn at, times render scaling, times 1.06 headroom for hover growth, and re-decode once a resize has settled for 150 ms. Layout always runs on the artwork's own size, so a smaller decode moves nothing.
-- A recycled row or a new game drops the previous image at once (`ClearOnRebind`) rather than showing it until the next one decodes.
-- The art tint samples the cover at 24x36, averages pixels with saturation above 0.22 and luminance between 45 and 225, and lifts anything darker than 90. It is decoded off the UI thread, cached by source, and stays a view concern.
+- A tag `v1.2.3` on `master` starts `.github/workflows/release.yml`. The version comes from the tag alone; the project files stay at 0.0.0. When Codec's server does not answer, the release stops right there.
+- `package.yml` builds the package with `scripts/package.ps1` and tries it out with `scripts/try-package.ps1` on a runner: the published version updates to it, it starts, it updates itself, it is installed from scratch, waits in the tray and is removed. A pull request that changes the packaging runs the same.
+- Then the release waits for the CI of that commit, publishes all files at once and checks that the latest release serves the new version. Every installed Codec and the download button of the website read from there, so the name `Codec-win-Setup.exe`, the package id `Codec` and the channel `win` must stay.
+- To take a release back, turn it into a draft on GitHub.
+- `vpk` is pinned in `.config/dotnet-tools.json` to the version of the Velopack package in `Codec.Core`.
 
 ## Verification
 
-Tests never touch real app data: every path resolves through `AppDataPaths.Root`, which `Codec.Tests` redirects to a temp folder before any test runs, and which throws in a detected test host (xunit assemblies loaded) whenever no redirect is set, independent of the redirect being armed.
+`scripts/check.sh` builds and tests everything. CI (`ci.yml`) runs it for every pull request and for `master`, the interface and the app beside the core. Tests never touch real app data: every C# path resolves through `AppDataPaths.Root`, which `Codec.Tests` redirects to a temp folder and which throws in a test host without a redirect. Every story in `prd.md` needs a test: a C# test names it as `Trait("Story", "US-050")`, a Rust test in its own name, `us_084_…`.
 
-Runtime checks drive the real window without stealing focus. Capture with `PrintWindow` (`PW_RENDERFULLCONTENT`) from a per-monitor DPI-aware process, sizing the bitmap by `GetDpiForWindow`, or the right and bottom edges are silently lost. Measure pixels across frames taken at known offsets to prove motion. Posted clicks and keys work. A posted hover is cancelled by `WM_MOUSELEAVE` within a frame, and Ctrl must go through `SendInput` because Avalonia reads modifiers off the real keyboard. Hit-testing is checked by sending `WM_NCHITTEST`. Frame colour and corners need a real screen capture, because DWM composites them.
-
-Measured runs start the published Release build (ReadyToRun) with `--data-dir <folder>`, which redirects `AppDataPaths.Root`, and `--perf-log <file>`, which writes how long the UI thread was blocked and the working set twice a second. `PerformanceTests` in `Codec.Tests` does this on a seeded temp library and drives the window with posted messages; they are `Explicit` and run locally with `Codec.Tests.exe -explicit only -trait Category=Performance`.
+`scripts/drive.ps1` uses the running app like a player and saves pictures of the window; `.claude/skills/verify` explains it. It posts messages to the window, so it needs no focus and works while the PC is locked. With `CODEC_SYNTHETIC_INPUT` set, Play reports what it would start instead of starting it, and with `CODEC_QUIET` no background work starts by itself.

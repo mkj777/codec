@@ -242,7 +242,7 @@ namespace Codec.Tests.Ui
                 screen.Window.MouseUp(point, Avalonia.Input.MouseButton.Left);
                 bool open = screen.PumpUntil(() => screen.ViewModel.IsSettingsVisible && screen.Surface.Bounds.Width > 0, 2000);
                 Assert.True(open, "Options never appeared within 2 s");
-                Assert.True(watch.ElapsedMilliseconds <= 700, $"Options took {watch.ElapsedMilliseconds} ms to show; the reveal is 220 ms, the budget is 700 ms");
+                Assert.True(watch.ElapsedMilliseconds <= 700 * Screen.Patience, $"Options took {watch.ElapsedMilliseconds} ms to show; the reveal is 220 ms, the budget is 700 ms");
             }, games: 60);
 
         [Fact]
@@ -258,7 +258,7 @@ namespace Codec.Tests.Ui
                 screen.Window.MouseUp(point, Avalonia.Input.MouseButton.Left);
                 bool open = screen.PumpUntil(() => screen.ViewModel.IsDetailsVisible, 2000);
                 Assert.True(open, "Details never opened after clicking a cover");
-                Assert.True(watch.ElapsedMilliseconds <= 600, $"Details took {watch.ElapsedMilliseconds} ms to open, the budget is 600 ms");
+                Assert.True(watch.ElapsedMilliseconds <= 600 * Screen.Patience, $"Details took {watch.ElapsedMilliseconds} ms to open, the budget is 600 ms");
             }, games: 60);
     }
 }

@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using Codec.Services.Fetching;
 using Codec.Services.Storage;
 
 namespace Codec.Services.Resolving
@@ -19,7 +20,7 @@ namespace Codec.Services.Resolving
         private static readonly Regex TrademarkRegex = new(@"\(TM\)|\(R\)|™|®|©", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         private readonly MetadataCache _cache;
-        private const string RawgSearchUrl = "https://codec-api-proxy.vercel.app/api/rawg/search";
+        private static readonly string RawgSearchUrl = CodecServer.Url("/api/rawg/search");
         private const int DefaultPageSize = 5;
         private const double StrictScoreThreshold = 0.88;
         private const double MinimumScoreDelta = 0.08;

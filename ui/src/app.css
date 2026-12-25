@@ -1,0 +1,538 @@
+@import "tailwindcss" source(".");
+
+:root,
+[data-design="classic"] {
+  --canvas: #202020;
+  --surface: #272727;
+  --raised: #2c2c2c;
+  --rail: #191919;
+  --primary: #f0f0f0;
+  --on-primary: #1c1c1c;
+  --star: #d4a832;
+  --star-wash: #d4a83218;
+  --star-line: #d4a83255;
+  --danger: #e5766b;
+  --ink: #ffffff;
+  --ink-soft: #ffffffcc;
+  --ink-quiet: #ffffffb3;
+  --blurb: #ffffffe6;
+  --muted: #8a8a8a;
+  --note: #a0a0a0;
+  --faint: #585858;
+  --scrim: #101010b8;
+  --line: #ffffff17;
+  --line-soft: #ffffff0e;
+  --line-strong: #ffffff2e;
+  --line-art: #ffffff29;
+  --wash: #ffffff14;
+  --wash-press: #ffffff1f;
+  --wash-selected: #ffffff1c;
+  --row-hover: #ffffff12;
+  --row-selected: #ffffff24;
+  --primary-line: #ffffff52;
+  --play: #20202086;
+  --thumb: #ffffff26;
+  --skeleton: #ffffff17;
+}
+
+[data-design="codec"] {
+  --canvas: #1c1a17;
+  --surface: #24211e;
+  --raised: #292622;
+  --rail: #191714;
+  --primary: #e76c2b;
+  --on-primary: #221e19;
+  --ink: #f3edc9;
+  --ink-soft: #f3edc9cc;
+  --ink-quiet: #f3edc9b3;
+  --blurb: #f3edc9e6;
+  --muted: #9e8e78;
+  --note: #ab9b84;
+  --faint: #62584b;
+  --scrim: #141311b8;
+  --line: #f3edc917;
+  --line-soft: #f3edc90e;
+  --line-strong: #f3edc92e;
+  --line-art: #f3edc929;
+  --wash: #f3edc914;
+  --wash-press: #f3edc91f;
+  --wash-selected: #f3edc91c;
+  --row-hover: #e76c2b12;
+  --row-selected: #e76c2b2b;
+  --primary-line: #e76c2b52;
+  --play: #1c1a1786;
+  --thumb: #f3edc926;
+  --skeleton: #f3edc917;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-rail: var(--rail);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-star: var(--star);
+  --color-star-wash: var(--star-wash);
+  --color-star-line: var(--star-line);
+  --color-danger: var(--danger);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-quiet: var(--ink-quiet);
+  --color-blurb: var(--blurb);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-line-art: var(--line-art);
+  --color-wash: var(--wash);
+  --color-wash-press: var(--wash-press);
+  --color-wash-selected: var(--wash-selected);
+  --color-row-hover: var(--row-hover);
+  --color-row-selected: var(--row-selected);
+  --color-primary-line: var(--primary-line);
+  --color-scrim: var(--scrim);
+  --color-play: var(--play);
+  --font-sans: Nunito, sans-serif;
+  --ease-codec: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --radius-small: 6px;
+  --radius-medium: 10px;
+  --radius-large: 14px;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+  }
+  body {
+    background: var(--canvas);
+    color: var(--ink);
+    font: 500 13.5px / 21px var(--font-sans);
+  }
+  * {
+    user-select: none;
+    scrollbar-width: thin;
+    scrollbar-color: var(--thumb) transparent;
+  }
+  input {
+    user-select: auto;
+  }
+  button {
+    font: inherit;
+    text-align: inherit;
+  }
+}
+
+/* What opens over the app stands on one surface; a menu lies lower than a dialog. */
+@layer components {
+  .popup {
+    --muted: var(--note);
+    border: 1px solid var(--line);
+    background: var(--raised);
+    box-shadow: 0 24px 64px #0000008c;
+  }
+  .popup.menu {
+    box-shadow: 0 12px 32px #00000073;
+  }
+  .side {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: var(--radius-small);
+    transition:
+      background-color 0.15s var(--ease-codec),
+      color 0.15s var(--ease-codec);
+  }
+}
+.line:hover .verb {
+  background: var(--wash-press);
+}
+button.design:focus-visible {
+  border-radius: var(--radius-medium);
+  outline-offset: 6px;
+}
+.design > span {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  transition: outline-color 0.15s var(--ease-codec);
+}
+.design:hover > span {
+  outline-color: var(--line-strong);
+}
+.design.on > span {
+  outline-color: var(--primary);
+}
+
+/* Anything that comes and goes: a fade, with a small rise where it stands on its own. */
+.reveal {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.22s var(--ease-codec),
+    transform 0.22s var(--ease-codec),
+    visibility 0s 0.22s;
+  &.rise {
+    transform: translateY(10px);
+  }
+  &.drawer {
+    transform: translateX(26px);
+  }
+  &.shown {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition-delay: 0s;
+  }
+}
+
+.sweeping {
+  background: linear-gradient(to right, transparent, var(--primary), transparent);
+  animation: sweeping 1.4s ease-in-out infinite;
+}
+@keyframes sweeping {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+button.line:focus-visible,
+aside > div > button:focus-visible {
+  outline-offset: -2px;
+}
+
+.cover {
+  position: relative;
+  aspect-ratio: 2 / 3;
+  width: 100%;
+  border-radius: var(--radius-medium);
+  background: var(--surface);
+  box-shadow: 0 8px 22px 0 #0000005c;
+  transition:
+    transform 0.3s var(--ease-codec),
+    box-shadow 0.3s var(--ease-codec);
+  & img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    border-radius: inherit;
+    transition: filter 0.3s var(--ease-codec);
+  }
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    border: 2px solid var(--art, var(--primary));
+    opacity: 0;
+    transition: opacity 0.3s var(--ease-codec);
+  }
+  &.away img {
+    filter: grayscale(1);
+  }
+  &:hover {
+    transform: scale(1.055);
+    box-shadow: 0 16px 38px -6px #0000008c;
+    z-index: 1;
+    & img {
+      filter: none;
+    }
+    &::after {
+      opacity: 0.85;
+    }
+  }
+  &:active {
+    transform: scale(1.015);
+  }
+}
+
+.row-marker {
+  transform: scaleY(0);
+  opacity: 0;
+  transition:
+    transform 0.14s var(--ease-codec),
+    opacity 0.14s var(--ease-codec);
+  .on > & {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.spin {
+  animation: spin 1.1s linear infinite;
+}
+.tip {
+  animation: tip 120ms ease-out;
+}
+
+@keyframes tip {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Stands on the right edge of the art, below the caption strip, with the same gap above and below. */
+.game-settings {
+  --gap: clamp(12px, min(calc(var(--page) * 0.02 - 9px), calc(6vh - 30px)), 24px);
+  top: calc(36px + var(--gap));
+  width: clamp(300px, calc(var(--page) * 0.25), 420px);
+  height: calc(60% - 36px - 2 * var(--gap));
+}
+
+.hero-title {
+  --inset: clamp(20px, calc(var(--page) * 0.03), 64px);
+  --height: clamp(140px, calc(var(--page) * 0.14), 240px);
+  top: calc(20px + var(--inset));
+  left: calc(20px + var(--inset));
+  width: clamp(300px, calc(var(--height) * 2.2), 520px);
+  height: var(--height);
+}
+
+/* Facts, copy and links side by side; the links drop below when the page gets narrow or low. */
+.facts {
+  display: grid;
+  grid-template-columns: 268px minmax(0, 1fr) 150px;
+  gap: 0 32px;
+  overflow-y: auto;
+  align-content: start;
+  & .facts-side,
+  & .facts-main {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  & .facts-links {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    font-size: 14px;
+  }
+}
+
+/* What matters least leaves first when the window is low. */
+@media (max-height: 799px) {
+  .from-800 {
+    display: none;
+  }
+}
+@media (max-height: 919px) {
+  .from-920 {
+    display: none;
+  }
+}
+@media (max-height: 999px) {
+  .from-1000 {
+    display: none;
+  }
+}
+
+.seek {
+  animation: seek 1.4s ease-in-out infinite;
+}
+@keyframes seek {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+.flyer {
+  animation: drop 0.72s cubic-bezier(0.4, 0, 0.7, 1) both;
+}
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translate(var(--from), -10px) rotate(-8deg);
+  }
+  25% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+    transform: translate(0, 96px) scale(0.75);
+  }
+  to {
+    opacity: 0;
+    transform: translate(0, 122px) scale(0.6);
+  }
+}
+.settle {
+  animation: settle-crate 0.35s var(--ease-codec) 0.55s;
+}
+@keyframes settle-crate {
+  25% {
+    transform: translateY(3px);
+  }
+}
+
+.pulse-0 {
+  animation: pulse-0 0.27s var(--ease-codec);
+}
+.pulse-1 {
+  animation: pulse-1 0.27s var(--ease-codec);
+}
+/* The shelf changed its columns: it comes back up instead of snapping. */
+.dip-0 {
+  animation: dip-0 0.28s var(--ease-codec);
+}
+.dip-1 {
+  animation: dip-1 0.28s var(--ease-codec);
+}
+@keyframes dip-0 {
+  from {
+    opacity: 0.4;
+  }
+}
+@keyframes dip-1 {
+  from {
+    opacity: 0.4;
+  }
+}
+@keyframes pulse-0 {
+  33% {
+    transform: scale(1.04);
+  }
+}
+@keyframes pulse-1 {
+  33% {
+    transform: scale(1.04);
+  }
+}
+
+.play {
+  transition:
+    transform 0.18s var(--ease-codec),
+    background-color 0.18s var(--ease-codec),
+    border-color 0.18s var(--ease-codec);
+  &:hover {
+    transform: translateY(-1px) scale(1.02);
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--on-primary);
+  }
+  &:active {
+    transform: scale(0.985);
+  }
+}
+
+.switch {
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  padding: 3px;
+  background: var(--wash-press);
+  transition: background-color 0.15s var(--ease-codec);
+  & > span {
+    display: block;
+    width: 16px;
+    height: 16px;
+    border-radius: 999px;
+    background: var(--muted);
+    transition:
+      transform 0.15s var(--ease-codec),
+      background-color 0.15s var(--ease-codec);
+  }
+  &.on {
+    background: var(--primary);
+    & > span {
+      transform: translateX(16px);
+      background: var(--on-primary);
+    }
+  }
+}
+
+.launch {
+  &.leaving {
+    animation: leave 0.3s var(--ease-codec) both;
+  }
+  & .mosaic {
+    animation:
+      contract 0.5s var(--ease-codec) 1.35s both,
+      settle 0.4s var(--ease-codec) 1.45s both;
+  }
+  & .tile {
+    animation: rise 0.36s var(--ease-codec) both;
+  }
+  & .sweep {
+    animation: sweep 0.87s cubic-bezier(0.5, 0, 0.5, 1) 0.45s both;
+  }
+  & .mark {
+    animation: rise 0.4s var(--ease-codec) 1.48s both;
+  }
+}
+/* With Windows' animations off, everything is at rest from the start. */
+:root[data-still] * {
+  transition: none !important;
+  animation: none !important;
+}
+:root[data-still] .launch {
+  & .mosaic {
+    opacity: 0.28;
+    transform: scale(0.84);
+  }
+  & .sweep {
+    display: none;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes contract {
+  to {
+    transform: scale(0.84);
+  }
+}
+@keyframes settle {
+  to {
+    opacity: 0.28;
+  }
+}
+@keyframes sweep {
+  0% {
+    left: -4%;
+    opacity: 0;
+  }
+  12%,
+  88% {
+    opacity: 1;
+  }
+  100% {
+    left: 104%;
+    opacity: 0;
+  }
+}
+@keyframes leave {
+  to {
+    opacity: 0;
+    transform: scale(1.035);
+    visibility: hidden;
+  }
+}

@@ -1,149 +1,176 @@
 using Codec.Services.Scanning;
 using Codec.Services.Scanning.Scanners;
 using System.Collections.Concurrent;
-using System.Reflection;
 using Xunit;
 
 namespace Codec.Tests
 {
     [Trait("Story", "US-050")]
-    public sealed class HeuristicScannerTests
+    public sealed class HeuristicScannerTests : IDisposable
     {
-        [Fact]
-        public void ComputeGameLikelihoodScore_CountsNestedRuntimeDllsBeforeSubExePenalty()
+        private readonly string _root = Path.Combine(Path.GetTempPath(), $"codec-heuristic-{Guid.NewGuid():N}");
+
+        public HeuristicScannerTests() => Directory.CreateDirectory(_root);
+
+        public void Dispose()
         {
-            string gameDir = CreateTempDirectory("SimCity 2013");
+            try { Directory.Delete(_root, recursive: true); } catch { }
+        }
 
-            try
-            {
-                File.WriteAllText(Path.Combine(gameDir, "SimCity.dll"), "stub");
+        [Fact]
+        public void Judge_KeepsAGameWhoseProgramLiesInAFolder()
+        {
+            string folder = CreateSimCity(Path.Combine("Games", "SimCity 2013"));
 
-                string binDir = Path.Combine(gameDir, "Bin");
-                Directory.CreateDirectory(binDir);
-                File.WriteAllText(Path.Combine(binDir, "SimCity.exe"), "stub");
-                File.WriteAllText(Path.Combine(binDir, "SimCity_x86.exe"), "stub");
-                File.WriteAllText(Path.Combine(binDir, "Cleanup.exe"), "stub");
-                File.WriteAllText(Path.Combine(binDir, "Touchup.exe"), "stub");
+            GameCandidate? game = HeuristicScanner.Judge(new FolderListing(folder));
 
-                for (int i = 0; i < 8; i++)
+            Assert.Equal("SimCity 2013", game?.Name);
+            Assert.Equal(folder, game?.FolderPath);
+            Assert.Equal("Heuristic Scan", game?.Source);
+        }
+
+        [Fact]
+        public void Judge_RejectsSoftwareThatOnlyBringsLibraries_EvenWhenItsProgramBearsTheFoldersName()
+        {
+            string folder = CreateFolder("Photo Manager", "PhotoManager.exe");
+            AddFiles(folder, Enumerable.Range(0, 12).Select(i => $"runtime{i}.dll"));
+
+            Assert.Null(HeuristicScanner.Judge(new FolderListing(folder)));
+        }
+
+        [Fact]
+        public void Judge_RejectsAnElectronApp_EvenInAGamesFolder()
+        {
+            string folder = CreateFolder(Path.Combine("Games", "Notes"), "Notes.exe", "icudtl.dat", "resources.pak");
+            AddFiles(folder, Enumerable.Range(0, 12).Select(i => $"runtime{i}.dll"));
+
+            Assert.Null(HeuristicScanner.Judge(new FolderListing(folder)));
+        }
+
+        [Fact]
+        public void Judge_KnowsAGameByItsEngine()
+        {
+            string folder = CreateFolder("Haste", "Haste.exe", "UnityPlayer.dll");
+
+            GameCandidate? game = HeuristicScanner.Judge(new FolderListing(folder));
+
+            Assert.True(game?.HasStrongGameSignals);
+        }
+
+        [Fact]
+        public void Judge_CleansTheTrailingDomainTag_ButKeepsTheFolderPath()
+        {
+            string folder = CreateFolder(Path.Combine("Games", "CloverPit-SteamGG.NET"), "CloverPit.exe", "steam_appid.txt");
+
+            GameCandidate? game = HeuristicScanner.Judge(new FolderListing(folder));
+
+            Assert.Equal("CloverPit", game?.Name);
+            Assert.Equal(folder, game?.FolderPath);
+        }
+
+        [Fact]
+        public void FindFolders_LooksInside_OnlyWhereAFolderHasNoProgramOfItsOwn()
+        {
+            CreateFolder(Path.Combine("Publisher", "Bully"), "Bully.exe");
+            CreateFolder("Other", "Other.exe");
+            CreateFolder(Path.Combine("Other", "Tooling"), "Tooling.exe");
+
+            var folders = FindFolders();
+
+            Assert.Equal(["Other", "Publisher", Path.Combine("Publisher", "Bully")], folders);
+        }
+
+        [Fact]
+        public void FindFolders_LooksIntoALaunchersFolder_ButDoesNotTakeItForAGame()
+        {
+            CreateFolder(Path.Combine("Rockstar Games", "Bully"), "Bully.exe");
+            CreateFolder("Rockstar Games", "Launcher.exe");
+
+            Assert.Equal([Path.Combine("Rockstar Games", "Bully")], FindFolders());
+        }
+
+        [Fact]
+        public void FindFolders_LeavesOutWhatALauncherAnswersFor()
+        {
+            CreateFolder(Path.Combine("Epic Games", "Frostpunk"), "Frostpunk.exe");
+            CreateFolder(Path.Combine("Epic Games", "Frostpunk 2"), "Frostpunk2.exe");
+            CreateFolder(Path.Combine("Library", "steamapps", "Portal"), "Portal.exe");
+
+            var folders = FindFolders(Path.Combine(_root, "Epic Games", "Frostpunk"), Path.Combine(_root, "Library"));
+
+            Assert.Equal([Path.Combine("Epic Games", "Frostpunk 2")], folders);
+        }
+
+        [Fact]
+        public void FindGames_KeepsTheOuterFolder_WhenAGameLiesInAFolderOfItsOwnName()
+        {
+            string outer = CreateFolder(Path.Combine("EA Games", "SimCity"), "steam_appid.txt");
+            CreateFolder(Path.Combine("EA Games", "SimCity", "SimCity"), "SimCity.exe", "steam_appid.txt");
+            string other = CreateFolder(Path.Combine("Backup", "SimCity"), "SimCity.exe", "steam_appid.txt");
+
+            var games = FindGames();
+
+            Assert.Equal([other, outer], games.Select(game => game.FolderPath).Order());
+        }
+
+        [Fact]
+        public async Task ScanAsync_NamesAGameBeforeAllFoldersWereJudged()
+        {
+            CreateFolder(Path.Combine("Games", "Haste"), "Haste.exe", "UnityPlayer.dll");
+            CreateFolder(Path.Combine("Games", "Frostpunk"), "Frostpunk.exe", "UnityPlayer.dll");
+            var scanner = new HeuristicScanner(() => [Path.Combine(_root, "Games")]);
+            var bothFound = new CountdownEvent(2);
+
+            // Every call waits for the other one, so this only ends when finds are passed on at once.
+            await scanner.ScanAsync(
+                [],
+                _ =>
                 {
-                    File.WriteAllText(Path.Combine(binDir, $"runtime{i}.dll"), "stub");
-                }
+                    bothFound.Signal();
+                    Assert.True(bothFound.Wait(TimeSpan.FromSeconds(10)));
+                },
+                TestContext.Current.CancellationToken);
 
-                int score = ComputeGameLikelihoodScore(gameDir);
-
-                Assert.True(score >= -15, $"Expected nested DLL runtime support to avoid rejection, score={score}.");
-            }
-            finally
-            {
-                DeleteDirectoryIfExists(gameDir);
-            }
+            Assert.True(bothFound.IsSet);
         }
 
         [Fact]
-        public void ShouldScanOneLevelDeeper_DescendsIntoFoldersWithoutTopLevelExe()
+        public async Task ScanAsync_StopsWhenCancelled()
         {
-            string gameDir = CreateTempDirectory("Publisher Folder");
-
-            try
+            CreateFolder(Path.Combine("Games", "Haste"), "Haste.exe", "UnityPlayer.dll");
+            using var cancelled = new CancellationTokenSource();
+            var scanner = new HeuristicScanner(() =>
             {
-                bool shouldDescend = ShouldScanOneLevelDeeper("Games", gameDir, isContainer: false);
+                cancelled.Cancel();
+                return [Path.Combine(_root, "Games")];
+            });
 
-                Assert.True(shouldDescend);
-            }
-            finally
-            {
-                DeleteDirectoryIfExists(gameDir);
-            }
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                () => scanner.ScanAsync([], _ => Assert.Fail("Nothing may be found any more."), cancelled.Token));
         }
 
         [Fact]
-        public void TryAddCandidate_RejectsGenericDllOnlySoftwareEvenWhenExeMatchesFolder()
+        public void FolderListing_ReadsAFolderOnce_AndOnlyAsDeepAsAsked()
         {
-            string softwareDir = CreateTempDirectory("Photo Manager");
+            string folder = CreateFolder("Game", "Game.exe");
+            CreateFolder(Path.Combine("Game", "Binaries"), "Engine.dll");
+            CreateFolder(Path.Combine("Game", "Binaries", "Win64"), "Shipping.exe");
+            var listing = new FolderListing(folder);
 
-            try
-            {
-                File.WriteAllText(Path.Combine(softwareDir, "PhotoManager.exe"), "stub");
-                for (int i = 0; i < 12; i++)
-                {
-                    File.WriteAllText(Path.Combine(softwareDir, $"runtime{i}.dll"), "stub");
-                }
+            Assert.Equal(["Engine.dll", "Game.exe"], listing.FilesWithin(1).Select(file => file.Name).Order());
+            AddFiles(folder, ["Late.exe"]);
 
-                var candidates = TryAddCandidate(softwareDir);
-
-                Assert.Empty(candidates);
-            }
-            finally
-            {
-                DeleteDirectoryIfExists(softwareDir);
-            }
+            Assert.Equal(["Engine.dll", "Game.exe", "Shipping.exe"], listing.FilesWithin(2).Select(file => file.Name).Order());
+            Assert.Equal(Path.Combine(folder, "Binaries", "Win64", "Shipping.exe"), listing.FilesWithin(2).Single(file => file.Name == "Shipping.exe").FullPath);
         }
 
         [Fact]
-        public void TryAddCandidate_KeepsNestedExecutableGameUnderGamesContainer()
+        public void FolderListing_IsEmpty_WhereNothingCanBeRead()
         {
-            string gameDir = CreateTempDirectory(Path.Combine("Games", "SimCity 2013"));
+            var listing = new FolderListing(Path.Combine(_root, "Missing"));
 
-            try
-            {
-                File.WriteAllText(Path.Combine(gameDir, "SimCity.dll"), "stub");
-
-                string binDir = Path.Combine(gameDir, "Bin");
-                Directory.CreateDirectory(binDir);
-                File.WriteAllText(Path.Combine(binDir, "SimCity.exe"), "stub");
-                File.WriteAllText(Path.Combine(binDir, "SimCity_x86.exe"), "stub");
-                File.WriteAllText(Path.Combine(binDir, "Cleanup.exe"), "stub");
-                File.WriteAllText(Path.Combine(binDir, "Touchup.exe"), "stub");
-
-                for (int i = 0; i < 8; i++)
-                {
-                    File.WriteAllText(Path.Combine(binDir, $"runtime{i}.dll"), "stub");
-                }
-
-                var candidates = TryAddCandidate(gameDir);
-
-                Assert.Single(candidates);
-                Assert.Equal("SimCity 2013", candidates.Single().Name);
-            }
-            finally
-            {
-                DeleteDirectoryIfExists(gameDir);
-            }
-        }
-
-        [Fact]
-        public void TryAddCandidate_CleansTrailingDomainTagButKeepsFolderPath()
-        {
-            string gameDir = CreateTempDirectory(Path.Combine("Games", "CloverPit-SteamGG.NET"));
-
-            try
-            {
-                File.WriteAllText(Path.Combine(gameDir, "steam_appid.txt"), "3299120");
-                File.WriteAllText(Path.Combine(gameDir, "CloverPit.exe"), "stub");
-
-                var candidates = TryAddCandidate(gameDir);
-                var candidate = Assert.Single(candidates);
-
-                Assert.Equal("CloverPit", candidate.Name);
-                Assert.Equal(gameDir, candidate.FolderPath);
-            }
-            finally
-            {
-                DeleteDirectoryIfExists(gameDir);
-            }
-        }
-
-        [Fact]
-        public void CollapseNestedSameNameCandidates_KeepsOuterInstallFolder()
-        {
-            var outer = new GameCandidate("SimCity", @"E:\EA Games\SimCity", "Heuristic Scan");
-            var nested = new GameCandidate("SimCity", @"E:\EA Games\SimCity\SimCity", "Heuristic Scan");
-
-            var collapsed = HeuristicScanner.CollapseNestedSameNameCandidates(new[] { nested, outer });
-
-            var candidate = Assert.Single(collapsed);
-            Assert.Equal(outer.FolderPath, candidate.FolderPath);
+            Assert.False(listing.IsReadable);
+            Assert.Empty(listing.FilesWithin(2));
         }
 
         [Theory]
@@ -162,114 +189,78 @@ namespace Codec.Tests
         [Fact]
         public void ExecuteDetectionFunnel_IgnoresInnoSetupUninstaller()
         {
-            string gameDir = CreateTempDirectory(Path.Combine("Games", "LoveChoice-Steamrip.com"));
+            string folder = CreateFolder(Path.Combine("Games", "LoveChoice-Steamrip.com"), "LoveChoice.exe");
+            File.WriteAllText(Path.Combine(folder, "unins000.exe"), new string('x', 1024));
 
-            try
-            {
-                File.WriteAllText(Path.Combine(gameDir, "LoveChoice.exe"), "game");
-                File.WriteAllText(Path.Combine(gameDir, "unins000.exe"), new string('x', 1024));
-
-                string selected = ExecutableDetector.ExecuteDetectionFunnel(gameDir, "LoveChoice");
-
-                Assert.Equal("LoveChoice.exe", Path.GetFileName(selected));
-            }
-            finally
-            {
-                DeleteDirectoryIfExists(gameDir);
-            }
+            Assert.Equal("LoveChoice.exe", SelectProgram(folder, "LoveChoice"));
         }
 
         [Fact]
-        public void TryAddCandidate_RejectsEpicLauncherEngineWhenLauncherIsExcluded()
+        public void ExecuteDetectionFunnel_FindsTheProgramOfAnEngine_DeepInTheFolder()
         {
-            string root = Path.Combine(Path.GetTempPath(), $"codec-epic-{Guid.NewGuid():N}");
-            string launcherDir = Path.Combine(root, "Epic Games", "Launcher");
-            string engineDir = Path.Combine(launcherDir, "Engine");
-            string binDir = Path.Combine(engineDir, "Binaries", "Win64");
-            Directory.CreateDirectory(binDir);
+            string folder = CreateFolder("Silent Hill 2", "SHProto.exe");
+            CreateFolder(Path.Combine("Silent Hill 2", "Engine", "Extras"), "UEPrereqSetup_x64.exe");
+            string binaries = CreateFolder(Path.Combine("Silent Hill 2", "SHProto", "Binaries", "Win64"));
+            File.WriteAllText(Path.Combine(binaries, "SHProto-Win64-Shipping.exe"), new string('x', 1024));
 
-            try
-            {
-                File.WriteAllText(Path.Combine(binDir, "EpicGamesLauncher.exe"), "stub");
-                for (int i = 0; i < 12; i++)
-                {
-                    File.WriteAllText(Path.Combine(binDir, $"runtime{i}.dll"), "stub");
-                }
-
-                var scanner = new HeuristicScanner();
-                scanner.SetExcludedPaths(new[] { launcherDir });
-
-                var candidates = new ConcurrentBag<GameCandidate>();
-                var method = typeof(HeuristicScanner).GetMethod(
-                    "TryAddCandidate",
-                    BindingFlags.Instance | BindingFlags.NonPublic);
-                Assert.NotNull(method);
-                method.Invoke(scanner, new object[] { engineDir, "Engine", candidates });
-
-                Assert.Empty(candidates);
-            }
-            finally
-            {
-                try { Directory.Delete(root, recursive: true); } catch { }
-            }
+            Assert.Equal("SHProto-Win64-Shipping.exe", SelectProgram(folder, "Silent Hill 2"));
         }
 
-        private static int ComputeGameLikelihoodScore(string directory)
+        [Fact]
+        public void ExecuteDetectionFunnel_TakesTheLauncher_OnlyWithAntiCheat()
         {
-            var method = typeof(HeuristicScanner).GetMethod(
-                "ComputeGameLikelihoodScore",
-                BindingFlags.Static | BindingFlags.NonPublic);
+            string folder = CreateFolder("Arena", "ArenaLauncher.exe");
+            File.WriteAllText(Path.Combine(folder, "Arena.exe"), new string('x', 1024));
 
-            Assert.NotNull(method);
-            return (int)method.Invoke(null, new object[] { directory })!;
+            Assert.Equal("Arena.exe", SelectProgram(folder, "Arena"));
+            CreateFolder(Path.Combine("Arena", "EasyAntiCheat"));
+            Assert.Equal("ArenaLauncher.exe", SelectProgram(folder, "Arena"));
         }
 
-        private static bool ShouldScanOneLevelDeeper(string rootName, string directory, bool isContainer)
+        [Fact]
+        public void ExecuteDetectionFunnel_FindsNothing_WithoutAProgram()
         {
-            var method = typeof(HeuristicScanner).GetMethod(
-                "ShouldScanOneLevelDeeper",
-                BindingFlags.Static | BindingFlags.NonPublic);
-
-            Assert.NotNull(method);
-            return (bool)method.Invoke(null, new object[] { rootName, directory, isContainer })!;
+            Assert.Equal("", ExecutableDetector.ExecuteDetectionFunnel(CreateFolder("Empty"), "Empty"));
+            Assert.Equal("", ExecutableDetector.ExecuteDetectionFunnel(Path.Combine(_root, "Missing"), "Missing"));
         }
 
-        private static IReadOnlyCollection<GameCandidate> TryAddCandidate(string directory)
-        {
-            var method = typeof(HeuristicScanner).GetMethod(
-                "TryAddCandidate",
-                BindingFlags.Instance | BindingFlags.NonPublic);
+        private static string SelectProgram(string folder, string name) =>
+            Path.GetFileName(ExecutableDetector.ExecuteDetectionFunnel(folder, name));
 
-            Assert.NotNull(method);
+        private string[] FindFolders(params string[] excluded) =>
+            new HeuristicScanner().FindFolders([_root], excluded)
+                .Select(folder => Path.GetRelativePath(_root, folder.FullPath))
+                .Order(StringComparer.Ordinal)
+                .ToArray();
+
+        private IReadOnlyCollection<GameCandidate> FindGames()
+        {
+            var games = new ConcurrentBag<GameCandidate>();
             var scanner = new HeuristicScanner();
-            var candidates = new ConcurrentBag<GameCandidate>();
-            string dirName = new DirectoryInfo(directory).Name;
-            method.Invoke(scanner, new object[] { directory, dirName, candidates });
-            return candidates.ToArray();
+            scanner.FindGames(scanner.FindFolders([_root], []), games.Add);
+            return games;
         }
 
-        private static string CreateTempDirectory(string directoryName)
+        private string CreateSimCity(string name)
         {
-            string root = Path.Combine(Path.GetTempPath(), $"codec-heuristic-{Guid.NewGuid():N}");
-            string path = Path.Combine(root, directoryName);
-            Directory.CreateDirectory(path);
-            return path;
+            string folder = CreateFolder(name, "SimCity.dll");
+            string binaries = CreateFolder(Path.Combine(name, "Bin"), "SimCity.exe", "SimCity_x86.exe", "Cleanup.exe", "Touchup.exe");
+            AddFiles(binaries, Enumerable.Range(0, 8).Select(i => $"runtime{i}.dll"));
+            return folder;
         }
 
-        private static void DeleteDirectoryIfExists(string path)
+        private string CreateFolder(string name, params string[] files)
         {
-            try
-            {
-                string? root = Directory.GetParent(path)?.FullName;
-                if (root is not null && Directory.Exists(root))
-                {
-                    Directory.Delete(root, recursive: true);
-                }
-            }
-            catch
-            {
-                // best effort cleanup
-            }
+            string folder = Path.Combine(_root, name);
+            Directory.CreateDirectory(folder);
+            AddFiles(folder, files);
+            return folder;
+        }
+
+        private static void AddFiles(string folder, IEnumerable<string> names)
+        {
+            foreach (string name in names)
+                File.WriteAllText(Path.Combine(folder, name), "stub");
         }
     }
 }

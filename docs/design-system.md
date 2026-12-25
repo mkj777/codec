@@ -10,18 +10,18 @@ Codec is a minimalistic, focused and design-driven Windows desktop application.
 - Icons are quicker to understand than text, so use them to cut text, but keep the balance: not everything an icon, not everything text. A button that connects Steam carries the Steam icon so nobody has to read it; an explanation of what it does can say "Steam" in words.
 - UI text is English: English wording and "." as the decimal separator.
 
-The Codec v2 reference (an 1800 px frame) set the direction; Codec ships a 1280x760 window, so the reference is read as proportions, not pixels. Space scales by about 0.72, display type near 0.72, and body type barely moves, because 13 px is 13 px at any width. The values below are the ones the code depends on. `Codec.Avalonia/Styles/*.axaml` is the source of truth when they drift.
+The Codec v2 reference (an 1800 px frame) set the direction; Codec ships a 1280x760 window, so the reference is read as proportions, not pixels. Space scales by about 0.72, display type near 0.72, and body type barely moves, because 13 px is 13 px at any width. The values below are the ones the code depends on. `ui/src/app.css` is the source of truth when they drift.
 
 ## Visual language
 
 ## Designs
 
-Codec ships two designs and a design changes colours only: no layout, type, radius or motion differs. Each is a file of colour tokens in `Styles/Themes/` (`Codec.axaml`, the default, and `Classic.axaml`), selected through `Application.RequestedThemeVariant` and chosen in Options, which saves the name in `settings.json` (`Theme`). Brushes live once in `Colors.axaml` and follow the tokens, so a new colour is a token in both files and a consumer that uses `DynamicResource`; never a hex in a view or style. The only hex left outside `Themes/` are constants that are not a design colour: the gold own-copy badge, the Windows close red, black shadows and the mask alpha ramps.
+Codec ships two designs and a design changes colours only: no layout, type, radius or motion differs. Each is a block of colour tokens at the top of `ui/src/app.css`: the root values are Classic, the default, and `[data-design="codec"]` is Codec. The choice is made in Options, which saves the name in `settings.json` (`Theme`). Every colour class follows the tokens, so a new colour is a token in both blocks; never a hex in a component. The only fixed colours are constants that belong to no design: the favourite gold, the Windows close red and black shadows. Work is designed and checked in Classic first.
 
+- **Classic**: neutral grey, so the covers bring the only colour. Canvas `#202020`, surface `#272727`, raised `#2C2C2C`, rail `#191919`, white text, muted `#8A8A8A`. Primary is light grey `#F0F0F0` with dark `#1C1C1C` label text, and washes and lines are white alpha. The favourite gold stays.
 - **Codec**: the warm palette below.
-- **Classic**: the neutral grey of the first mockup. Canvas `#202020`, surface `#272727`, rail `#191919`, white text, muted `#8A8A8A`. Primary is light grey `#F0F0F0` with dark `#1C1C1C` label text, and washes and lines are white alpha. The favourite gold stays.
 
-The palette values in the next section are Codec's.
+The palette values in the next section, and in the colour table under Tokens, are Codec's.
 
 - Background: `#1C1A17`
 - Primary action: `#E76C2B`
@@ -33,9 +33,6 @@ The palette values in the next section are Codec's.
 - Corners come from one scale by role, never ad hoc (see Tokens). Fully round only for genuinely circular actions, the Play pills, toggles and the scroll thumb.
 - Separation: warm alpha lines over whatever sits beneath them, `#17F3EDC9` for structure and `#0EF3EDC9` for rows, used only where tone and space do not already separate.
 - Interaction washes: `#14F3EDC9` on hover and `#1FF3EDC9` on press. Quiet is the goal, invisible is not: below roughly 5 percent alpha a hover measures the same as rest on a near-black surface and the app reads as broken rather than as restrained.
-- The base theme's own palette is retuned to these colors rather than left at its defaults. Anything not templated explicitly still draws from it, so a stray grey hover or blue accent means a theme key was missed, not that a control needs its own style.
-- Codec supplies its own `Button` template. The base theme paints hover, press and focus inside its template, where no setter on the control can reach, and patching that one control at a time had already been done four times. Codec's template draws exactly the contract its styles use, background, border, corner radius and padding, and nothing else, so a button looks like whatever its style says and never more.
-- The same trap applies to any control Codec has not templated: the scroll thumb, the toggle switch and the rail list each needed a `ControlTheme` for the same reason. When a control shows a colour Codec never chose, that is the fix, not another setter.
 
 ## Tokens
 
@@ -48,8 +45,7 @@ The palette values in the next section are Codec's.
 | Onboarding subtitle        | 28   | 700       |                             |
 | Screen title               | 26   | 700       |                             |
 | Empty title                | 24   | 700       |                             |
-| Title (Options)            | 21   | 700       |                             |
-| Wordmark                   | 18   | 700       |                             |
+| Wordmark, pop-up title     | 18   | 700       | line height 24              |
 | Heading                    | 16   | 700       |                             |
 | Blurb                      | 15   | 500       | line height 25, `#E6F3EDC9` |
 | Body, rail row             | 13.5 | 500 / 600 | body line height 21         |
@@ -58,7 +54,7 @@ The palette values in the next section are Codec's.
 | Button, chip               | 12.5 | 600       |                             |
 | Caption, meta label, count | 12   | 500       | muted; count at 0.8 opacity |
 
-`LetterSpacing` is absolute in Avalonia, so display tracking is resolved per size at -0.015 em (18 → -0.27, 56 → -0.84). A new display size needs its own value.
+Display tracking is -0.015 em, written in pixels for each size (18 → -0.27, 56 → -0.84). A new display size needs its own value.
 
 ### Colour beyond the palette
 
@@ -85,7 +81,7 @@ The palette values in the next section are Codec's.
 - Window 1280x760 by default, minimum 980x620. Caption strip 36 high; caption buttons 46x36, square, with 14 px glyphs (12 for maximize).
 - Rail 240 open, 0 closed, no residual icon rail. Mascot slot 140 high. Icons are Lucide, outline only, stroke 1.75.
 - Buttons: minimum height 30, padding 12,6; ghost 30 high, padding 10,5,10,6. Play pill padding 20,8 at 13.5 px, large 26,12 at 14.5 px; text `#221E19`. Details Play 170x58 minimum, icon ghost 36. Back is a quiet icon button, 28x26 like the rail toggle; the details gear is its larger sibling: 36x36 with an 18 px icon in the text colour at 80% opacity.
-- Library inset 32 at the sides and 46 at the foot; the shelf has no header row and nothing masks its top. The shelf scroller spans the whole window, caption strip included, so covers scroll all the way up under the strip; the repeater's 44 px top margin (the strip's 36 plus an 8 gap) puts the first row 8 px below the strip at rest, with room for its hover growth. Covers are 2:3 around a 204 px target (was 189, 210 before that) with a fixed 26 px gap (was 20, 16 before that): the column count comes from the target, the width fills the row, and the height is derived from it. The shelf's scroller spans the host so a hovered card's growth and shadow are never clipped.
+- Library inset 32 at the sides and 46 at the foot; the shelf has no header row and nothing masks its top. The shelf scroller spans the whole window, caption strip included, so covers scroll all the way up under the strip; the grid's 44 px at the top (the strip's 36 plus an 8 gap) puts the first row 8 px below the strip at rest, with room for its hover growth. Covers are 2:3 around a 204 px target (was 189, 210 before that) with a fixed 26 px gap (was 20, 16 before that): the column count comes from the target, the width fills the row, and the height is derived from it. The shelf's scroller spans the host so a hovered card's growth and shadow are never clipped.
 - Notice cards 320 wide, padding 16,12, 8 apart.
 - Details: art on the upper three fifths, facts on the lower two. Layout classes by the width of the facts pane: comfortable from 900, compact from 680, tight below that or at a page height of 700 or less, where the side column drops below the copy. Fact type and platform icons scale continuously across 520 to 1180 px. The logo box is `clamp(width × 0.14, 140, 240)` high with an inset of `clamp(width × 0.03, 20, 64)`. Game Settings is 300 to 420 wide (a quarter of the page).
 
@@ -100,26 +96,21 @@ The palette values in the next section are Codec's.
 - The window is a Windows window first. Caption buttons use platform metrics, 46 wide and the
   full height of the strip, square, flush into the corner, with the standard red close. Codec's
   own button language does not apply here. Maximized, the single corner pixel must still be Close.
-- Caption elements carry a `WindowDecorationProperties.ElementRole` so the OS knows what they
-  are. The maximize role is what produces the Snap Layouts flyout; without it the buttons are
-  ordinary client-area controls and Windows offers nothing. With a `TitleBar` role the OS owns
-  drag, double-click to maximize and the system menu, so Codec adds no handlers for them.
+- Elements of the caption strip carry `data-window` (`drag`, `page` or `maximize`), and `shell/src/frame.rs`
+  answers the OS with it. That gives Codec dragging, double-click to maximize, the system menu and the
+  Snap Layouts flyout without handlers of its own.
 - Anything in the top strip that is not a control drags the window, including the rail header.
-  An element needs a background to be hit-testable at all; a transparent one is enough.
 - The window remembers where it was left: position, size and maximized state, validated against
-  the screens that still exist. Save `ClientSize`, not `FrameSize`: `Width` and `Height` restore
-  the client area, and mixing them grew the window by the frame on every launch. Capture the
-  normal size one dispatcher pass after a state change, because `ClientSize` changes before
-  `WindowState` does and maximizing would otherwise overwrite the size the player chose.
+  the screens that still exist.
 - DWM rounds the corners and draws a frame colour that disappears against a dark desktop.
 - Codec stays opaque. Mica was measured and rejected: at a tint that preserves the palette it is
   invisible, and at one where it reads it turns the rail and caption neutral grey.
 
 ## Layout rules
 
-- Options is one surface, 440 wide, and never wider: the 252 px question card opens to its right and the 200 px debug card to its left, which together fill a 980 px window. Its height follows the window (the window height less a 32 px margin at the top and bottom, at most 480) and the content of the open section scrolls inside it, so the surface is always fully inside the window and text never shrinks to fit. A header (title left, close button right, on one centre line) is followed by a section selector, then the scrolling section, then the foot: the version on the left and the GitHub mark (Simple Icons, since Lucide carries no brand marks) on the right as a quiet icon button. The foot stays visible in every section.
-- The section selector is a row of three equal tabs under the header, each an icon and a short label side by side, with a hairline under the row across the whole surface. Library (Lucide library glyph): Add games, Scan for games, Hidden and ignored. Steam (Steam's mark from Simple Icons): the account with Connect, Sync now and Disconnect, then Launch Steam quietly. App (Lucide sliders glyph): Scan on startup, Close to tray, Design, then Check for updates and Reset Codec. A section that does not apply is absent, not disabled (Hidden and ignored exists only while something is hidden). Options opens on Library. A tab is a plain `Button` that runs one command with its section as parameter and takes the `on` class one-way from the view model; the chosen tab shows its icon and label in the text colour and a 2 px primary-colour underline that grows from its centre and fades in over 150 ms, while the others stay muted and answer a hover with the wash. The fill stays out of the tabs: orange fill is Play's. Tab reaches the tabs, Left and Right move between them and keep the keyboard on the chosen one, and a section change closes an open question and scrolls the content to its top.
-- Options rows are text-led: a 13.5 px 600 label, a caption beneath only where the choice is not obvious, and the control on the right. A row that is one action is a whole-row button (`setting-action`) that answers anywhere along it; a row and an action share one padding and minimum height (44), so rows without a caption are equally tall. Rows carry no icons; groups are separated by space or one hairline, with no headings. Toggles carry no On/Off text. A question (Reset, Disconnect) is a 252 px card beside the surface, never a row that opens inside it. Opening Options puts the keyboard on the chosen tab, Tab cycles inside it, and closing returns the keyboard to where it was. Steam's mark leads Connect. Onboarding keeps the window buttons reachable above it. In a debug build the debug tools sit in a 200 px card beside the surface on its left, so they never move a row.
+- Options is the app in small: a rail of pages on the left (184 wide, on `surface`) and the open page beside it, 680x528 in all, and never taller than the window less 32 px above and below; then the page scrolls. The rail names the pages the way the game list names games, with the same marker, and ends with the GitHub link. Its pages are Library (Find games, Add a game, Hidden games), Steam (Steam account, Launch Steam quietly) and App (Scan on startup, Close to tray, Start with Windows, Design, Updates, Start over). What does not apply is absent, not disabled: Hidden games exists only while something is hidden. Options opens on Library.
+- A design is chosen by its picture, not by its name: each is the player's own first covers in a small Codec wearing those colours. It is the one ornament in Options.
+- Game Settings is a panel on the game's art and never leaves it: flush with the right edge, below the caption strip, with one gap above and below. It keeps its own card, its gold labels and its two actions at the foot, and asks "Are you sure?" over them.
 - The sidebar holds the brand row, search, the game list, the mascot and Options, in that order; Add and Scan live in Options, not in the sidebar. Its rows answer in primary-colour washes (orange in Codec, white in Classic), never in a neutral grey that is not the design's primary, and long names truncate rather than widening or scrolling the list sideways. A favorited game carries a star in its row, and the rail marks the current game however it was opened.
 - Game Details artwork reaches the top edge of the window and the caption strip sits on the picture. Where a game has a logo, the logo is the title; the name is not repeated as text beneath it. While the logo loads the name holds its place on the logo's skeleton. With no logo, or one that failed, the name stands in a shade rather than on a label: a canvas-colour gradient that starts at the art's left edge, runs out to the right and is gone a little past the end of the name, with a soft vertical falloff so it has no edge or corner. The name is set at 42px (`hero-name`, page-title at 75%) and the shade bleeds out through negative margins, so nothing shifts when it goes.
 - The two halves of Game Details come from the page's own height, so nothing below the art moves when it arrives. The art is anchored to its foot and fills the band; a hero that cannot load gives way to the cover.
@@ -130,33 +121,51 @@ The palette values in the next section are Codec's.
 - The wordmark is the way back to the shelf.
 - Library covers are the content. Never render titles beneath them and never add a Continue hero. An uninstalled game's cover rests in greyscale and takes its colour back under the pointer. Wide artwork is letterboxed whole on the flat card surface, never cropped and never given a blurred backdrop.
 - Recent is the twelve most recently played games and nothing else: a game that was never launched (from Codec, or in Steam) is not recent, however new it is. An empty Installed or Recent view shows the empty library's look without its actions, the sleeping mascot over "None installed! Wow, do you even need me?" or "No recents."; a search or source filter that finds nothing does not.
-- Favouriting is right-click only. A cover or a rail row opens Codec's context menu at the pointer: a `dropdown-popup` surface in the overlay layer with `menu-item` rows (icon and label, the dropdown row's padding, wash and text colours). There is one menu, owned by the window; it never opens under a modal surface, and a right-click on a rail row opens it rather than collapsing the rail.
+- Favouriting is right-click only. A cover or a rail row opens Codec's context menu at the pointer, a Menu as described under Pop-ups with icon and label in each row. There is one menu, owned by the window; it never opens under a modal surface, and a right-click on a rail row opens it rather than collapsing the rail.
 - Nothing that filters or orders the shelf sits in the library. View (All, Installed, Recent), sort and source live in one popup behind the filter icon beside the rail search; the source section is absent with a single source. The search field draws no border, hover and focus lift its fill. The game count (`142 games, 1.3 TB`) is one muted line at the foot of the shelf and takes a scroll to reach.
-- Game Details keeps the information order of the WinUI page: hero actions, summary facts, metadata and description, taxonomy, then platforms, media and links. Facts sit in columns of label over value; nested cards dissolve into hairline-separated rows.
+- Game Details keeps the information order of the WinUI page: hero actions, summary facts, metadata and description, taxonomy, then platforms, media and links. Facts sit in columns of label over value; nested cards dissolve into hairline-separated rows. Until the details of a new game have arrived, a hairline sweeps along the lower edge of the art and "Loading details" stands where they will.
 - Overlays use one dimmed backdrop and one clear surface. Prefer hairline-separated rows over cards; avoid nested cards anywhere.
 - An overlay's title, its filter chips and its close button share one top row on one centre line, with no caption under the title. An overlay hugs its content's height and keeps a 32 px margin from the window and 20 px of padding.
-- A set of exclusive choices (the franchise filter) is plain `Button.chip`s that run one command with the choice as parameter; the selected one takes the `on` class one-way from the view model, so exactly one is always selected. Never bind a toggle's checked state two-way for this.
+- A set of exclusive choices (the franchise filter) is a row of chips; exactly one is always selected.
 - Use 8 px as the small spacing rhythm, 14-22 px between related groups, and 32-48 px for major insets.
+
+## Pop-ups
+
+Whatever opens over the app is one of these, built from `ui/src/popup.tsx` and the `popup` class (the `raised` colour, one hairline, one shadow).
+
+| Kind     | What it is for                         | Shape                                                                             |
+| -------- | -------------------------------------- | --------------------------------------------------------------------------------- |
+| Dialog   | Options, Media, Franchise              | radius 14 over the scrim, a heading line of 56 with the title and the way out      |
+| Question | anything that needs a yes              | 368 wide, centred, over whatever is open: title, one or two sentences, two answers |
+| Menu     | filter, right click, a choice of a row | radius 10 at the control that opened it, rows of 32                                |
+| Notice   | what Codec is doing                    | radius 10, 320 wide, bottom right                                                  |
+
+- One text edge. Title, rows and the right end of the controls stand 24 px from the edge of a dialog (12 outside, 12 inside the row), 16 px in a menu (6 and 10). The wash of a hovered row reaches 12 px past its text on both sides.
+- A row says what it is on the left and how to change it on the right. The left is a name (14, 600) and at most one line that says what it does (12.5, muted); the right is a switch, a button, or the verb of a row that does one thing. Name and verb never repeat each other: "Find games", "Scan". A row that has one thing to do answers anywhere along it, and its verb lights up with it.
+- Rows are 56 high. Rows that belong together touch; groups are kept apart by one hairline on the text edge with 8 px on both sides. No headings over groups, no cards, no icons in rows.
+- Buttons are 32 high and at least 76 wide, so the right edge of a page reads as one column. Quiet is the rule; the filled primary button is for the one step that gets the player further (Connect, the yes of a question), and red for what cannot be undone.
+- A question names its answers by what they do ("Reset", "Keep open"), never Yes, No or OK, and puts the one that does it first. The keyboard starts on Cancel. A click elsewhere and Escape take the question back; they answer nothing.
+- Muted text on a pop-up is one step lighter than on the canvas (`--note`), so it keeps its contrast on the lighter ground.
 
 ## Interaction rules
 
 - Orange is reserved for the primary next action. In the sidebar it speaks through colour rather than fill, and Play is the one filled action.
 - Every interactive control defines rest, hover, press, focus and disabled deliberately.
 - Hover and press feedback changes tone or opacity without large motion. Covers grow about 5 percent (tiles 4) and deepen their shadow, which reads as coming forward rather than hopping, and they take on a ring in their own artwork color. Any surface that scales on hover needs matching padding on its scroller, or the growth is clipped at the edges.
-- No control shows the base theme's focus rectangle. Codec draws its own ring on `:focus-visible`; the adorner is switched off so a click never leaves a white box behind.
+- Codec draws its own focus ring on `:focus-visible`, so a click never leaves a box behind.
 - Labels are centred optically, not arithmetically. A word of capitals and x-height sits low in its line box, so a compact button carries one more pixel of bottom padding than top (ghost: `10,5,10,6`).
 - Primary actions answer a click as well as a hover. Play and Back overshoot to 1.04 and settle, which is what separates responsive from merely styled.
 - Scroll bars hide at rest and show while scrolling, hovered or dragged. Each sits in a fixed 6 px gutter that is kept whether the bar shows or not, so nothing moves when it appears; the bar never grows, only the thumb brightens.
 - A window size change carries its content across rather than snapping it. The frame is the compositor's to animate; the shelf re-columning underneath in a single frame is Codec's, and it dissolves through the change instead.
 - Codec opens on its own collection. The launch sequence covers the library load rather than following it, and background work starts only once the shelf is on screen.
-- Background work reports one activity and one progress value, never a raw count or an internal stage, and never blocks the library. Notices are cards stacked up from the bottom right, newest on top, so an arrival moves none of the others; they sit above Options so work started there is seen. A live tally rides on the card's second line as icon-and-number pairs (12 px Lucide icon in the muted colour, caption-style number, 4 px between icon and number, 14 px between pairs), each named by a tooltip and an accessible name: the import notice shows Check (Added) and Hourglass (Processing, hidden at 0). A finished scan with nothing found still says so: "No new games added".
+- Background work reports one activity and one progress value, never a raw count or an internal stage, and never blocks the library. Notices are cards stacked up from the bottom right, newest on top, so an arrival moves none of the others; they sit above Options so work started there is seen, and behind a question, which covers everything. A live tally rides on the card's second line as icon-and-number pairs (12 px Lucide icon in the muted colour, caption-style number, 4 px between icon and number, 14 px between pairs), each named by a tooltip and an accessible name: the import notice shows Check (Added) and Hourglass (Processing, hidden at 0). A finished scan with nothing found still says so: "No new games added".
 - While whole-library work runs (refresh covers, add by executable), search, the list, Add and Scan (in Options) and Options' maintenance actions are disabled rather than queued.
 - Progress is a hairline, not a bar.
 - Endless animations pause when unseen; lists never animate per row. Animated crowds use a fixed pool of reused elements moved by render transforms only, with a capped queue: past it a game is counted, not shown.
 - A skeleton stands only for something that will arrive or be known not to, holds the same box and corners as its content, and only single long waits breathe; lists never do.
 - Copy is short, warm, and in English.
 - Destructive actions always require an in-app confirmation; light-dismissible surfaces never dismiss a destructive choice.
-- Keyboard and mouse: Ctrl+F opens the rail first if it is closed and does nothing under an overlay; Escape, and right-click on Game Details, step back one layer at a time; right-click on a cover or rail row opens the context menu; Left and Right step through media.
+- Keyboard and mouse: Ctrl+F opens the rail first if it is closed and does nothing under an overlay; Escape, and right-click on Game Details, step back one layer at a time; right-click on a cover or rail row opens the context menu; Left and Right step through media. Tab walks through everything that is shown, Enter and Space press what has the ring, and a dialog keeps Tab inside itself (`inert` on what it covers).
 
 ## Motion contract
 
@@ -177,32 +186,18 @@ Easing is `CodecEase`, spline `0.2, 0.7, 0.2, 1`. Nothing bounces.
 | Skeleton breathe              | 1 → 0.55 → 1 over 2.4 s, after 0.4 s so a quick load never moves                                                                                                                      |
 | Notice spin                   | 1.1 s per turn, only while the class is set                                                                                                                                           |
 
-Launch: nine cover tiles rise in from 120 ms, 70 ms apart, 360 ms each; an orange line sweeps the mosaic from 450 ms (870 ms crossing, gone by 1320); the mosaic contracts to 0.84 at 1350 and settles to 0.28 opacity at 1450; the wordmark fades up at 1480. The overlay holds until both a 2.2 s floor and the library load are done, then leaves over 300 ms scaling to 1.035. A failed load still dismisses it. With Windows animations off (`SPI_GETCLIENTAREAANIMATION`) it shows the resting composition for 450 ms and leaves without motion.
+Launch: nine cover tiles rise in from 120 ms, 70 ms apart, 360 ms each; an orange line sweeps the mosaic from 450 ms (870 ms crossing, gone by 1320); the mosaic contracts to 0.84 at 1350 and settles to 0.28 opacity at 1450; the wordmark fades up at 1480. The overlay holds until both a 2.2 s floor and the library load are done, then leaves over 300 ms scaling to 1.035. A failed load still dismisses it. With Windows animations off it shows the resting composition for 450 ms and leaves without motion, and nothing else in the app moves either.
 
-## Avalonia pitfalls
+## Brand
 
-These broke silently before. Each one looks fine in a static capture.
+Codec promises two things: it is the fastest game library there is, and the calmest. The line for both is "Fast when you ask. Asleep when you don't."
 
-- An animation on a fixed class of a permanently mounted control runs once, at attach, and never again; `IsVisible` does not re-trigger it. State that comes and goes drives a class, which is what `Reveal` does.
-- A control's `Transitions` replace the base set rather than extending it. Re-declaring them in a class style such as `Button.play` silently snaps every property left out.
-- No interaction rule may change a property its control does not transition.
-- Keyframes cannot target `RenderTransform`, only individual transform properties; a scale pulse is a transition on a class.
-- Equal-weight setters resolve by application order, not specificity: the click pulse has to sit last in `Controls.axaml` to beat a hover rule.
-- There is no ancestor selector. A press that belongs to a parent comes through `Interaction.PressClass`; styling the transparent hitbox itself moves no pixels.
-- An endless animation cannot run through `RunAsync`; it must be a style on a class with `PlaybackBehavior="OnlyIfVisible"`. Opacity does not count as invisible, so a breathing element lives inside a `Reveal`, never inside a `.hold`.
-- A `Border` that clips also clips its own shadow: the outer border casts, an inner one clips. `Button` has no `BoxShadow`, and an `Effect` is clipped to the element's bounds, which is why the Play glow was removed rather than squared off.
-- The base `TextBlock` style sets no `Foreground`, so a button can colour its own label. It does set weight, so rail labels take theirs directly.
-- `ThemeAccentBrush` is not redeclared globally; the video view sets it for its own subtree, or its slider is blue.
-- An attached behaviour whose default equals the value set in markup never fires its change handler; `CoverGrid.TargetWidth` defaults to 0 for that reason.
-- `Grid.Row` and `Grid.Column` set by layout-class styles lose to local values; the markup must not set them.
-- A hand-written `InitializeComponent` shadows the generated one and leaves named fields null.
-- LibVLC: the video surface is a native child window and paints over anything Avalonia composites on it, so controls stand beside or below a trailer. Bind the player on the surface's own attach, hand it a null player before disposing, and run with `--adaptive-logic=highest`, or adaptive streams open a second VLC window.
-- `ItemsRepeater` with `UniformGridLayout` mishandles bursts of single Remove/Insert notifications (covers vanish until a scroll, one card stranded) and throws on Move. A wholesale change to the bound collection is one Reset (`ReplaceAll`); only a couple of edits go incrementally.
-- A negative margin that must reach a distant edge has to add up every offset on the way, including ones set in code-behind (the hero logo box's inset scales with the band); a hard-coded value silently stops short.
-- Slider thumbs mark their own press as handled; seek handlers must listen to handled events too.
-- In a ScrollViewer, star rows collapse to content size (infinite measure), so never rely on `*` rows to centre or equalise content. Use `Grid.IsSharedSizeScope` with `SharedSizeGroup` on `Auto` rows, or a fixed size.
-- Missing in Avalonia, with no clean workaround: `backdrop-filter`, colour-matrix filters, text shadow, blend modes, and an `aspect-ratio` layout primitive.
+- **Shrimp** is the red panda who shows it, and the only illustration Codec has. He runs while something is being done, sleeps when there is nothing to do, and stands when he has something to tell. He appears once at a time, never as a badge, a pattern or a background. In the app he sleeps: in onboarding, in the empty state and at the foot of the sidebar, which hides him whenever the library is empty, so he never competes with himself.
+- **The hairline** is the ground he runs on. It is grey and still at rest, and a light runs along it while Codec works: in the app in the design's primary colour, outside it in Shrimp's orange.
+- **Colour** belongs to the covers. Codec is grey, and Shrimp's orange `#E86B29` and red `#A3211E` are the only colours of the brand. Text on orange is dark, `#1C1C1C`; white is too faint on it.
+- **The wordmark** is "codec" in five equal rings on one line, and the last ring is Shrimp's tail. It is always lower case and keeps its stripes; the letters are `#F4F4F4` on dark and `#1C1C1C` on light. Around it stays as much room as one ring is wide. It is made for the outside: README, website, releases. In the app and in a sentence the name is Codec, in Nunito.
+- **The voice** is short and warm, with a dry joke where there is room for one. It says a number rather than an adjective, and only numbers that were measured.
 
-## Brand signature
+The files are in `docs/brand/`: the animated head of the README, the wordmark, Shrimp in his three poses, the download button, the bars that show how long a first search took over the versions, and the picture that links to Codec show. Each head exists for dark and light pages; the animation plays three times, then he stays asleep, and with reduced motion he never wakes up.
 
-The sleeping red panda is the single memorable illustration. It belongs in onboarding, the empty state, and the sidebar rest area; do not multiply it into decorative badges or backgrounds. It appears once at a time: the sidebar hides it whenever the library is empty, so it never competes with the empty-state illustration.
+The screenshots in the README show game covers, so they are not in the repository but attached to pull request #226. Its text has to keep them, or GitHub no longer shows them to visitors.

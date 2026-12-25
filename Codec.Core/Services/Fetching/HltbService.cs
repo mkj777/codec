@@ -11,8 +11,7 @@ namespace Codec.Services.Fetching
 {
     public class HltbService
     {
-        private const string SearchEndpoint = "https://codec-api-proxy.vercel.app/api/hltb/search?term=";
-        private readonly HttpClient _http = new();
+        private static readonly string SearchEndpoint = CodecServer.Url("/api/hltb/search?term=");
         private readonly MetadataCache _cache;
 
         public HltbService(MetadataCache cache)

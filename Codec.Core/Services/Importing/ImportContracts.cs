@@ -35,6 +35,9 @@ namespace Codec.Services.Importing
         /// </summary>
         public ImportIssueReason? Issue { get; init; }
 
+        /// <summary>True for a game that has its name and its cover, while everything else about it is still to come.</summary>
+        public bool DetailsFollow { get; init; }
+
         public static GameImportResult Added(Game game, string message) => new(GameImportResultStatus.Added, message, game);
         public static GameImportResult Duplicate(string message) => new(GameImportResultStatus.Duplicate, message, null);
         public static GameImportResult Invalid(string message, ImportIssueReason? issue = null) => new(GameImportResultStatus.Invalid, message, null) { Issue = issue };

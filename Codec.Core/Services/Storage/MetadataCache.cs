@@ -10,6 +10,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
+using Codec.Services.Fetching;
 using Codec.Services.Scanning;
 
 namespace Codec.Services.Storage
@@ -29,12 +30,13 @@ namespace Codec.Services.Storage
 
         private sealed record CacheEntry(string Content, DateTime TimestampUtc);
         private sealed record WarmupRequest(string Partition, string Url, TimeSpan? MaxAge);
-        private sealed record DiskEntry(string Url, string Content, DateTime CachedAtUtc);
+        internal sealed record DiskEntry(string Url, string Content, DateTime CachedAtUtc);
 
         private static readonly JsonSerializerOptions DiskJsonOptions = new()
         {
             WriteIndented = false,
-            PropertyNameCaseInsensitive = true
+            PropertyNameCaseInsensitive = true,
+            TypeInfoResolver = CodecJson.Resolver
         };
 
         /// <summary>
@@ -64,9 +66,7 @@ namespace Codec.Services.Storage
         {
             _resourceLimiter = resourceLimiter;
             _memory = new MemoryTier(memoryBudgetChars);
-            // The default 100 s would let one hung proxy connection hold a network slot for that long.
-            _http = httpHandler is null ? new HttpClient() : new HttpClient(httpHandler);
-            _http.Timeout = TimeSpan.FromSeconds(30);
+            _http = Connections.Open(httpHandler);
             _baseCacheDir = cacheRoot ?? Path.Combine(AppDataPaths.Root, "Cache");
 
             _warmupChannel = Channel.CreateUnbounded<WarmupRequest>(new UnboundedChannelOptions

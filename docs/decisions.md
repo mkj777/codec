@@ -29,6 +29,43 @@ One line per decision: `YYYY-MM-DD: decision — short reason`. Oldest first.
 2026-12-12: The README follows the structure in CLAUDE.md: one sentence, screenshot, features, installation, development, build, thanks.
 2026-12-12: Every PRD story has tests tagged `Story` with its id (`dotnet test --filter Story=US-014`), written before the migration is finished; a failing test marks a story the code does not meet yet, and runtime-only criteria are `Explicit` tests.
 2026-12-12: Performance stories are measured by `--perf-log` runs of the published ReadyToRun build in explicit local tests, not in CI; the logic seams are `IProcessLauncher` and `MetadataLadder`.
-- 2026-12-13: The QA report's seven FAILs (build v0.9.0) became PRD criteria tagged by QA ID, with US-124 for keyboard use. A Steam game no longer needs to appear in `libraryfolders.vdf` to count as installed, because Steam writes that list late; the manifest and a populated install folder decide.
-- 2026-12-13: Questions in Settings (Reset, Disconnect) open beside the surface as an overlay card, so no row moves; Settings is tested by clicking every control in a headless Avalonia session on the real window, never by moving the user's pointer.
-- 2026-12-13: Settings is renamed Options; Add and Scan moved there from the rail, which now ends with Options; a top section selector (Library, Steam, App) replaces the single list, per-row icons are dropped, and the surface height follows the window while text keeps its size.
+2026-12-13: The QA report's seven FAILs (build v0.9.0) became PRD criteria tagged by QA ID, with US-124 for keyboard use. A Steam game no longer needs to appear in `libraryfolders.vdf` to count as installed, because Steam writes that list late; the manifest and a populated install folder decide.
+2026-12-13: Questions in Settings (Reset, Disconnect) open beside the surface as an overlay card, so no row moves; Settings is tested by clicking every control in a headless Avalonia session on the real window, never by moving the user's pointer.
+2026-12-13: Settings is renamed Options; Add and Scan moved there from the rail, which now ends with Options; a top section selector (Library, Steam, App) replaces the single list, per-row icons are dropped, and the surface height follows the window while text keeps its size.
+2026-12-24: Rebuild the app shell in Rust with its own Direct2D renderer; this replaces Avalonia (2026-08-11) — far less memory and a faster start, and AXAML never became pleasant to work with.
+2026-12-24: The interface is TypeScript, HTML and CSS on Blitz, without a browser — the freedom and the libraries of web design without a second browser in memory.
+2026-12-24: The C# core stays, compiled to native code, as a separate program that only runs while there is work; this replaces "the core stays C#" as the host of the UI (2026-12-04) — SteamKit2 needs C#, the tested logic stays valid, and at rest it costs nothing.
+2026-12-24: No scanner in Rust — the local search already takes 0.15 s; the time of a scan is spent waiting for IGDB's four requests a second.
+2026-12-24: SteamKit2 4.0 beta instead of 3.4 — only version 4 can be compiled to native code.
+2026-12-24: Trailers play through Windows' own media player — it decodes on the graphics card and makes the 283 MB of LibVLC unnecessary.
+2026-12-24: The start no longer fetches three Steam addresses per game in advance — nothing read the results.
+2026-12-24: Prices and reviews come from Steam's store API instead of SteamSpy and the review address — the review address now leads to the store's home page, so no game had reviews, and one request answers for fifty games.
+2026-12-24: IGDB is asked for the exact title before it is searched — a title query shares its request with nine others, a search does not.
+2026-12-24: Closing Options while the Steam code is waiting cancels the sign-in — nobody can scan a code that is gone, and the work process would keep running for it.
+2026-12-24: A Steam sync fetches details and covers first, shows games as they are ready and reads achievements last — Steam answers one achievement request every 1.5 seconds, so a first sync showed nothing new for minutes.
+2026-12-24: Classic is the default design and the one everything is checked in; Codec stays as the second choice.
+2026-12-24: Options is rebuilt as the app in small, a rail of pages beside the page, and sets the pattern for every pop-up; this replaces the tabs on top (2026-12-13) — the rows had no common edge and nothing showed which of them did something.
+2026-12-24: Every question is one centred card; this replaces the card beside the surface (2026-12-13) — one way of asking, and it fits every window. Game Settings keeps its own on the panel.
+2026-12-24: Game Settings stays a panel on the game's art, as in Avalonia, not a drawer over the whole height.
+2026-12-24: A found game goes onto the shelf with its name and cover, and its details follow — waiting for both kept the 40 games of a first scan away for 10 s instead of 1.3 s.
+2026-12-24: Codec chooses the Steam server itself, the first one to answer — a new client is sent to servers anywhere in the world, and a far one cost up to 5 s.
+2026-12-24: The first scan is prepared while the greeting is on screen — opening the connections took up to 0.9 s after the click on Begin.
+2026-12-24: Releases come from a tag `v1.2.3` on `master` and are built and tried out by GitHub Actions — nobody has to build on their own PC, and what players get was installed, updated and removed once before.
+2026-12-24: Reviews of pull requests come from `mkj777/claude-review`; only the small file that starts them lies here.
+2026-12-24: The speed of a search goes before the memory it takes — it is over in seconds. More memory than it has now did not make it faster, so the limits stay.
+2026-12-24: A search remembers every finished check, for a day also the folders no database knows, and no longer asks Steam again about games it knows — repeating a search takes 0.1 s instead of 0.7 s.
+2026-12-24: Work nobody waits for runs at idle priority in Windows' efficiency mode, work the player asked for at full speed — the one must never be noticed, the other never be waited for.
+2026-12-24: Codec can start with Windows as nothing but an icon in the tray, and searches once the PC is calm — 2.5 MB and no processor time leave nothing to weigh up. It is off until the player switches it on, because the start of Windows is theirs.
+2026-12-24: One data folder has one Codec, held by a named mutex from the first moment to the last — looking for the other's window left a gap, and six quick starts gave six Codecs that wrote over each other.
+2026-12-24: A reset ends the running work first, deletes the library last and stops at the first file it cannot delete — Codec can then go on with the library it had.
+2026-12-24: A file that another program holds is not a damaged one: it is waited for, and otherwise neither set aside, nor written over, nor replaced by its backup.
+2026-12-24: A question covers the notices too — Tab went from the question into a notice behind it.
+2026-12-24: The brand is Shrimp: he runs when you ask and sleeps when you don't, and his orange is the only colour beside grey — speed and calm are what the third build is for, and he had been asleep in the sidebar since January.
+2026-12-24: The README sells Codec as the fastest and calmest game library and tells how it got there; this replaces the structure from CLAUDE.md (2026-12-12) — three builds in fifteen months explain Codec better than a list of features.
+2026-12-25: The art of Riot's games and Fortnite's logo comes from Codec's server and no longer with the installer — everybody downloaded 5 MB for games that few have, and a better picture had to wait for a release.
+2026-12-25: The databases are asked through a server of our own, written in Rust, instead of functions at Vercel — it remembers for everybody what one player asked, keeps to what each database allows, and gets by with 10 MB of memory.
+2026-12-25: A server that cannot be reached is left alone for ten seconds — on this day it was gone for ten minutes, and a first search then took over a minute instead of 19 seconds, waiting for it again at every step. What such a search could not learn is loaded later, or those games would never have had a description or a play time.
+2026-12-25: A background from IGDB has to be key art or artwork and landscape comes first — every fifth picture there is a logo, a cover or an icon, and Fortnite stood in front of its own logo.
+2026-12-25: The native app is released as 0.10.0; 0.9.0 stays the name of the Avalonia build, which was never released — the QA report and the build itself already carry that number.
+2026-12-25: Steam's stand-in for a missing library cover, the wide picture on a blurred backdrop, does not count as a cover — the design letterboxes wide pictures, and a first search showed the stand-in until the refresh a week later replaced it.
+2026-12-25: A refresh asks for the size and date of a picture before it loads it — a library of 325 games loaded 315 MB every week, 312 of them pictures it already had; Steam's servers ignore If-Modified-Since, so the question is a HEAD request.

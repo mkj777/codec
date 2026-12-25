@@ -23,8 +23,8 @@ namespace Codec.Services.Fetching
         /// </summary>
         public sealed record GridIconLookup(string? Url, int? ImageId, bool LookupFailed);
 
-        private const string GridDbSearchEndpoint = "https://codec-api-proxy.vercel.app/api/griddb/search";
-        private const string GridDbIconsEndpoint = "https://codec-api-proxy.vercel.app/api/griddb/icons";
+        private static readonly string GridDbSearchEndpoint = CodecServer.Url("/api/griddb/search");
+        private static readonly string GridDbIconsEndpoint = CodecServer.Url("/api/griddb/icons");
         private readonly HttpClient _http;
         private readonly GameAssetService _gameAssets;
         private readonly ScanResourceLimiter? _resourceLimiter;
@@ -33,8 +33,7 @@ namespace Codec.Services.Fetching
         {
             _gameAssets = gameAssets;
             _resourceLimiter = resourceLimiter;
-            _http = httpHandler is null ? new HttpClient() : new HttpClient(httpHandler);
-            _http.Timeout = TimeSpan.FromSeconds(30);
+            _http = Connections.Open(httpHandler);
         }
 
         /// <summary>

@@ -1,0 +1,385 @@
+#![windows_subsystem = "windows"]
+
+mod autostart;
+mod calm;
+mod core;
+mod file;
+mod launch;
+mod library;
+mod settings;
+
+use std::cell::Cell;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::{Arc, mpsc};
+
+use serde_json::{Value, json};
+use shell::{Closing, Interface, Messenger, Place, Shell};
+use windows::Win32::UI::Shell::IsUserAnAdmin;
+use windows::Win32::UI::WindowsAndMessaging::{SPI_GETCLIENTAREAANIMATION, SystemParametersInfoW};
+use windows::core::BOOL;
+
+use crate::autostart::Autostart;
+use crate::core::{Core, Data};
+use crate::file::Outcome;
+use crate::library::{Fields, Library};
+use crate::settings::Settings;
+
+const DATA_FOLDER: &str = "Codec Game Library";
+/// Everything Codec keeps in its data folder. A reset deletes exactly this, in this order.
+const DATA_FOLDERS: [&str; 4] = ["Assets", "Cache", "Logs", "Pictures"];
+const LOG: &str = "crash.log";
+const DATA_FILES: [&str; 5] = [LOG, "scan-cache.json", "steam-token.dat", "settings.json", "library.json"];
+
+struct Arguments {
+    data: PathBuf,
+    after: Option<u32>,
+    background: bool,
+}
+
+fn default_folder() -> PathBuf {
+    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_default().join(DATA_FOLDER)
+}
+
+impl Arguments {
+    fn read() -> Self {
+        let mut arguments = std::env::args_os().skip(1);
+        let mut read = Self { data: default_folder(), after: None, background: false };
+        while let Some(argument) = arguments.next() {
+            match argument.to_str() {
+                Some("--data-dir") => {
+                    if let Some(folder) = arguments.next() {
+                        read.data = std::path::absolute(&folder).unwrap_or(folder.into());
+                    }
+                }
+                Some("--after") => read.after = arguments.next().and_then(|id| id.to_str()?.parse().ok()),
+                Some("--background") => read.background = true,
+                _ => {}
+            }
+        }
+        read
+    }
+
+    fn autostart(&self, instance: u32) -> Autostart {
+        Autostart::new(Some(&*self.data).filter(|folder| *folder != default_folder()), instance)
+    }
+}
+
+/// The interface and the core program: next to Codec when it is installed, else where the repository builds them.
+fn parts() -> (PathBuf, PathBuf) {
+    let program = std::env::current_exe().unwrap_or_default();
+    let beside = program.parent().unwrap_or(Path::new("."));
+    if beside.join("ui/app.js").exists() {
+        return (beside.join("ui"), beside.join("codec-core.exe"));
+    }
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    (repository.join("ui/dist"), repository.join("target/core/codec-core.exe"))
+}
+
+struct App {
+    data: Arc<Data>,
+    core: Core,
+    messenger: Messenger,
+    autostart: Autostart,
+    first: Cell<Option<Value>>,
+}
+
+impl App {
+    fn invoke(&self, name: &str, value: Value) -> Option<Value> {
+        let text = |field: &str| value.get(field).and_then(Value::as_str).unwrap_or_default();
+        let game = |id: &str| self.data.library.lock().unwrap().game(id);
+        match name {
+            "start" => self.first.take(),
+            "game" => {
+                let mut game = game(value.as_str()?)?;
+                let state = launch::state(&game);
+                game.insert("Launch".into(), state.into());
+                Some(Value::Object(game))
+            }
+            "patch" => {
+                let set = value.get("set")?.as_object()?;
+                self.data.library.lock().unwrap().change(text("id"), set);
+                self.core.inform(&json!({ "do": "patch", "id": text("id"), "set": set }));
+                self.data.save_soon();
+                None
+            }
+            "settings" => {
+                let mut set = value.as_object()?.clone();
+                if let Some(on) = set.remove("StartWithWindows").as_ref().and_then(Value::as_bool) {
+                    self.autostart.set(on);
+                }
+                self.data.settings.lock().unwrap().change(&set);
+                None
+            }
+            "core" => {
+                self.core.send(&value);
+                None
+            }
+            "play" => {
+                let settings = self.data.settings.lock().unwrap();
+                let quiet = settings.text("SteamClientPath").filter(|_| settings.is("LaunchSteamSilent"));
+                Some(launch::play(game(value.as_str()?).as_ref(), quiet))
+            }
+            "open" => Some(launch::open(value.as_str()?).into()),
+            "folder" => {
+                let folder = game(value.as_str()?).and_then(|game| launch::folder(&game));
+                Some(folder.is_some_and(|folder| launch::open(&folder.to_string_lossy())).into())
+            }
+            "pick" => {
+                self.pick(text("what").to_owned(), game(text("game")).and_then(|game| launch::folder(&game)));
+                None
+            }
+            "quit" => {
+                self.messenger.quit();
+                None
+            }
+            "reset" => {
+                self.reset();
+                None
+            }
+            _ => None,
+        }
+    }
+
+    /// Answers later with a `picked` message, because the dialog stays open as long as the player likes.
+    fn pick(&self, what: String, folder: Option<PathBuf>) {
+        let (messenger, owner) = (self.messenger.clone(), shell::window());
+        std::thread::spawn(move || {
+            let (title, kind, pattern) = match what.as_str() {
+                "script" => ("Choose a launch script", "Scripts and shortcuts", "*.bat;*.cmd;*.lnk;*.url;*.exe"),
+                _ => ("Choose a game", "Programs", "*.exe"),
+            };
+            let path = launch::pick(owner, title, kind, pattern, folder.as_deref());
+            let folder = path.as_ref().and_then(|path| path.parent()).map(Path::to_owned);
+            messenger.send(json!({ "on": "picked", "what": what, "path": path, "folder": folder }).to_string());
+        });
+    }
+
+    fn reset(&self) {
+        let (data, core) = (self.data.clone(), self.core.clone());
+        let (autostart, messenger) = (self.autostart.clone(), self.messenger.clone());
+        std::thread::spawn(move || {
+            core.end();
+            // Otherwise a change from a moment ago would be saved into the empty folder.
+            data.save();
+            let next = stored(&data.folder).iter().try_for_each(|path| delete(path)).and_then(|()| {
+                let id = std::process::id().to_string();
+                let mut program = std::process::Command::new(std::env::current_exe()?);
+                program.arg("--data-dir").arg(&data.folder).args(["--after", &id]).spawn()
+            });
+            match next {
+                Ok(_) => {
+                    autostart.set(false);
+                    std::process::exit(0);
+                }
+                Err(error) => {
+                    shell::report("reset", error);
+                    core.resume();
+                    messenger.send(json!({ "on": "reset-failed" }).to_string());
+                }
+            }
+        });
+    }
+}
+
+fn are_animations_on() -> bool {
+    let mut on = BOOL(1);
+    let _ = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some(&mut on as *mut _ as _), Default::default()) };
+    on.as_bool()
+}
+
+fn place(settings: &Settings) -> Option<Place> {
+    let number = |name: &str| settings.values().get(name).and_then(Value::as_f64);
+    Some(Place {
+        x: number("WindowX")? as i32,
+        y: number("WindowY")? as i32,
+        width: number("WindowWidth")?,
+        height: number("WindowHeight")?,
+        maximized: settings.is("WindowMaximized"),
+    })
+}
+
+/// What Codec keeps in its data folder, and nothing else that may lie there. The library comes last, so Codec can go
+/// on with it when something before it cannot be deleted.
+fn stored(folder: &Path) -> Vec<PathBuf> {
+    let files: Vec<_> = std::fs::read_dir(folder).into_iter().flatten().flatten().collect();
+    let named = |name| files.iter().filter(move |file| file.file_name().to_string_lossy().starts_with(name));
+    let folders = DATA_FOLDERS.iter().map(|name| folder.join(name));
+    folders.chain(DATA_FILES.into_iter().flat_map(named).map(|file| file.path())).collect()
+}
+
+fn delete(path: &Path) -> std::io::Result<()> {
+    let delete = || if path.is_dir() { std::fs::remove_dir_all(path) } else { std::fs::remove_file(path) };
+    file::retry(|| file::found(delete())).map(|_| ())
+}
+
+/// Does without a window what a start does: once the computer is calm it looks for new games and keeps the library
+/// up to date. True when the player opens Codec, false when they quit it.
+fn wait_in_background(folder: &Path, instance: u32) -> bool {
+    let (stop, stopped) = mpsc::channel();
+    let work = std::thread::spawn({
+        let (stop, folder) = (stop.clone(), folder.to_owned());
+        move || {
+            if !calm::wait(&stopped) {
+                return;
+            }
+            let (library, outcome, _) = Library::open(&folder.join("library.json"));
+            let settings = Settings::open(&folder.join("settings.json"));
+            if outcome == Outcome::Unreadable || !settings.is("OnboardingCompleted") {
+                return;
+            }
+            let scan = settings.is("ScanOnStartup");
+            let data = Data::new(folder, library, settings);
+            let done = move |message: String| {
+                if message == core::IDLE {
+                    let _ = stop.send(());
+                }
+            };
+            let core = Core::new(parts().1, data.clone(), Arc::new(done));
+            core.send(&json!({ "do": "maintain", "scan": scan }));
+            let _ = stopped.recv();
+            core.stop();
+            data.save();
+        }
+    });
+    let open = shell::wait_in_tray("Codec", instance);
+    let _ = stop.send(());
+    let _ = work.join();
+    open
+}
+
+fn main() {
+    let arguments = Arguments::read();
+    shell::report_to(arguments.data.join(LOG));
+    // The installer runs the program once around every install, update and removal and waits for it to end.
+    if let Some(step) = std::env::args().find(|argument| argument.starts_with("--veloapp-")) {
+        if step == "--veloapp-uninstall" {
+            arguments.autostart(0).set(false);
+            for path in stored(&arguments.data) {
+                let _ = delete(&path);
+            }
+        }
+        return;
+    }
+    if let Some(process) = arguments.after {
+        shell::wait_for(process);
+    }
+    let mut hasher = DefaultHasher::new();
+    arguments.data.to_string_lossy().to_lowercase().hash(&mut hasher);
+    let instance = hasher.finish() as u32 | 1;
+    if !shell::claim(instance, !arguments.background) {
+        return;
+    }
+    if arguments.background && !wait_in_background(&arguments.data, instance) {
+        return;
+    }
+    shell::prepare();
+
+    let (library, outcome, games) = Library::open(&arguments.data.join("library.json"));
+    let settings = Settings::open(&arguments.data.join("settings.json"));
+    let place = place(&settings);
+    let background = if settings.text("Theme") == Some("Codec") { [0x1c, 0x1a, 0x17] } else { [0x20, 0x20, 0x20] };
+    let token = arguments.data.join("steam-token.dat");
+    let games: Value = serde_json::from_str(&games).unwrap_or_default();
+    let autostart = arguments.autostart(instance);
+    let mut known = settings.values().clone();
+    known.insert("StartWithWindows".into(), autostart.is_on().into());
+    let first = json!({
+        "games": games,
+        "settings": known,
+        "outcome": outcome.name(),
+        "administrator": unsafe { IsUserAnAdmin().as_bool() },
+        "steam": token.exists(),
+        "version": option_env!("CODEC_VERSION"),
+        "quiet": std::env::var_os("CODEC_QUIET").is_some(),
+        "still": !are_animations_on(),
+    });
+
+    let shell = Shell::new();
+    let messenger = shell.messenger();
+    let (interface, core) = parts();
+    let pictures = arguments.data.join("Pictures");
+    let data = Data::new(arguments.data, library, settings);
+    let listener = messenger.clone();
+    let core = Core::new(core, data.clone(), Arc::new(move |message| listener.send(message)));
+    let app = Rc::new(App { data, core, messenger, autostart, first: Cell::new(Some(first)) });
+    let (closing, leaving) = (app.clone(), app.clone());
+
+    shell.run(shell::Config {
+        title: "Codec",
+        instance,
+        size: (1280.0, 760.0),
+        min_size: (980.0, 620.0),
+        place,
+        background,
+        fonts: vec![
+            include_bytes!("../../Codec.Avalonia/Assets/fonts/Nunito-Medium.ttf"),
+            include_bytes!("../../Codec.Avalonia/Assets/fonts/Nunito-SemiBold.ttf"),
+            include_bytes!("../../Codec.Avalonia/Assets/fonts/Nunito-Bold.ttf"),
+        ],
+        interface: Interface::Folder(interface),
+        pictures: app.data.folder.clone(),
+        picture_copies: pictures,
+        invoke: Rc::new(move |name, value| {
+            let value = serde_json::from_str(value).unwrap_or_default();
+            app.invoke(name, value).map(|answer| answer.to_string())
+        }),
+        closing: Box::new(move || {
+            match closing.data.settings.lock().unwrap().values().get("CloseToTray").and_then(Value::as_bool) {
+                Some(true) => Closing::Hide,
+                Some(false) => Closing::Quit,
+                None => {
+                    closing.messenger.send(json!({ "on": "closing" }).to_string());
+                    Closing::Stay
+                }
+            }
+        }),
+        leaving: Rc::new(move |place| {
+            let mut set = Fields::new();
+            set.insert("WindowX".into(), place.x.into());
+            set.insert("WindowY".into(), place.y.into());
+            set.insert("WindowWidth".into(), place.width.into());
+            set.insert("WindowHeight".into(), place.height.into());
+            set.insert("WindowMaximized".into(), place.maximized.into());
+            leaving.core.stop();
+            leaving.data.settings.lock().unwrap().change(&set);
+            leaving.data.save();
+        }),
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::OpenOptions;
+    use std::os::windows::fs::OpenOptionsExt;
+
+    use super::*;
+
+    #[test]
+    fn us_073_a_reset_stops_at_a_file_in_use_and_deletes_the_library_last() {
+        let folder = file::test_folder("reset");
+        std::fs::create_dir_all(folder.join("Assets/a")).unwrap();
+        for name in ["Assets/a/cover.jpg", "crash.log", "library.json", "library.json.bak", "settings.json", "notes.txt"] {
+            std::fs::write(folder.join(name), "here").unwrap();
+        }
+        let erase = || stored(&folder).iter().try_for_each(|path| delete(path));
+
+        let held = OpenOptions::new().read(true).share_mode(0).open(folder.join("settings.json")).unwrap();
+        assert!(erase().is_err());
+        assert!(folder.join("library.json").exists());
+
+        drop(held);
+        erase().unwrap();
+        let left: Vec<_> = std::fs::read_dir(&folder).unwrap().map(|file| file.unwrap().file_name()).collect();
+        assert_eq!(left, ["notes.txt"]);
+    }
+
+    #[test]
+    fn us_080_only_the_first_start_gets_a_library() {
+        let (one, other) = (std::process::id(), !std::process::id());
+        assert!(shell::claim(one, true));
+        assert!(!shell::claim(one, false));
+        assert!(shell::claim(other, false));
+    }
+}

@@ -29,6 +29,7 @@ namespace Codec.Tests
         }
 
         private static CancellationToken Ct => TestContext.Current.CancellationToken;
+        private static string Explorer { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
 
         private string IconsDir => Path.Combine(_root, "Assets", "Icons");
 
@@ -74,10 +75,10 @@ namespace Codec.Tests
         }
 
         [Fact]
-        public void SteamIconUrl_UsesTheCommunityHost()
+        public void SteamIconUrl_LeadsToTheHostThatAlsoHasNewIcons()
         {
             Assert.Equal(
-                "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/105600/abc.ico",
+                "https://shared.akamai.steamstatic.com/community_assets/images/apps/105600/abc.ico",
                 SteamKitService.BuildIconUrl(105600, "abc", "ico"));
         }
 
@@ -154,7 +155,7 @@ namespace Codec.Tests
             Assert.Contains(ClientIconHash[..12], Path.GetFileName(result.Path));
             Assert.StartsWith(IconsDir, result.Path);
             Assert.Single(_requests);
-            Assert.Contains("cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/105600/", _requests.Single());
+            Assert.Contains("shared.akamai.steamstatic.com/community_assets/images/apps/105600/", _requests.Single());
         }
 
         [Fact]
@@ -250,7 +251,7 @@ namespace Codec.Tests
         public async Task IgdbWithoutIcon_MovesOnToSteamGridDb_AndPrefersTheOfficialOne()
         {
             var service = CreateService(new FakeSteam(), request =>
-                request.Contains("/api/igdb/") ? Json("[{\"name\":\"q0\",\"result\":[]}]")
+                request.Contains("/api/igdb/") ? Json("[]")
                 : request.Contains("/api/griddb/icons") ? Json(GridIcons)
                 : Image());
             var game = new Game { Name = "Some Game", IgdbId = 5, GridDbId = 77 };
@@ -532,16 +533,43 @@ namespace Codec.Tests
         [Fact]
         public void ExeIcon_TakesEveryFrameOfTheFirstGroup()
         {
-            string exe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
-            Assert.SkipUnless(File.Exists(exe), "explorer.exe is not where Windows keeps it");
+            Assert.SkipUnless(File.Exists(Explorer), "explorer.exe is not where Windows keeps it");
 
-            byte[]? icon = ExeIconReader.ReadIcon(exe);
+            byte[]? icon = ExeIconReader.ReadIcon(Explorer);
 
             Assert.NotNull(icon);
             var frames = IconFile.Parse(icon!);
             Assert.True(frames.Count > 1);
             Assert.True(IconFile.LargestWidth(frames) >= 32);
             Assert.Contains(frames, frame => frame.PixelWidth <= 32);
+        }
+
+        [Theory]
+        [InlineData(HttpStatusCode.OK, GameIconService.IconOutcome.Found)]
+        [InlineData(HttpStatusCode.ServiceUnavailable, GameIconService.IconOutcome.Failed)]
+        public async Task AnOfficialIcon_ComesBeforeTheOneOfTheExe_EvenIfItHasToBeAskedForAgain(HttpStatusCode picture, GameIconService.IconOutcome expected)
+        {
+            var service = CreateService(
+                new FakeSteam(),
+                request => request.EndsWith("/api/art") ? Json("""{"games":[{"names":["VALORANT"],"icon":"/api/art/valorant/icon-1.png"}]}""") : Status(picture),
+                hasOfficialArt: true);
+
+            var result = await service.ResolveAsync(new Game { Name = "VALORANT", Executable = Explorer }, Ct);
+
+            Assert.Equal(expected, result.Outcome);
+            Assert.Equal([CodecServer.Url("/api/art"), CodecServer.Url("/api/art/valorant/icon-1.png")], _requests);
+        }
+
+        [Fact]
+        public async Task TheIconOfTheExe_DoesNotWaitForAServerThatIsDown()
+        {
+            Assert.SkipUnless(File.Exists(Explorer), "explorer.exe is not where Windows keeps it");
+            var service = CreateService(new FakeSteam(), _ => Status(HttpStatusCode.ServiceUnavailable), hasOfficialArt: true);
+
+            var result = await service.ResolveAsync(new Game { Name = "VALORANT", Executable = Explorer }, Ct);
+
+            Assert.Equal(GameIconService.IconOutcome.Found, result.Outcome);
+            Assert.StartsWith("exe_", Path.GetFileName(result.Path));
         }
 
         [Fact]
@@ -679,7 +707,7 @@ namespace Codec.Tests
             return root;
         }
 
-        private static string IgdbIconAnswer(string imageId) => $"[{{\"name\":\"q0\",\"result\":[{{\"id\":1,\"image_id\":\"{imageId}\"}}]}}]";
+        private static string IgdbIconAnswer(string imageId) => $"[{{\"id\":1,\"image_id\":\"{imageId}\"}}]";
 
         private static Game SteamGame(string? iconPath = null) => new()
         {
@@ -704,7 +732,7 @@ namespace Codec.Tests
         private GameAssetService Assets(Func<string, HttpResponseMessage> responder)
             => new(steamKit: null, resourceLimiter: null, httpHandler: new StubHandler(_requests, responder), assetsRootDirectory: Path.Combine(_root, "Assets"));
 
-        private GameIconService CreateService(FakeSteam steam, Func<string, HttpResponseMessage> responder, string? steamRoot = null)
+        private GameIconService CreateService(FakeSteam steam, Func<string, HttpResponseMessage> responder, string? steamRoot = null, bool hasOfficialArt = false)
         {
             var assets = Assets(responder);
             var handler = new StubHandler(_requests, responder);
@@ -714,7 +742,7 @@ namespace Codec.Tests
                 new IgdbService(new HttpClient(handler)),
                 new GridDbService(assets, httpHandler: handler),
                 () => steamRoot,
-                appDirectory: Path.Combine(_root, "App"),
+                hasOfficialArt ? new OfficialArtService(new MetadataCache(null, Path.Combine(_root, "Cache"), handler), assets) : null,
                 epicManifestsPath: Path.Combine(_root, "Manifests"));
         }
 

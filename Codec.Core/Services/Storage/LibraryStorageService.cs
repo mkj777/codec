@@ -21,7 +21,8 @@ namespace Codec.Services.Storage
         private readonly JsonSerializerOptions _jsonOptions = new()
         {
             WriteIndented = true,
-            PropertyNameCaseInsensitive = true
+            PropertyNameCaseInsensitive = true,
+            TypeInfoResolver = CodecJson.Resolver
         };
 
         /// <param name="baseDirectory">Where library.json lives. Defaults to the per-user app data folder.</param>

@@ -9,6 +9,7 @@ namespace Codec.Helpers
         public const string LegacyEpicGamesStore = "Epic Games Store";
         public const string RiotGames = "Riot Games";
         public const string HeuristicScan = "Heuristic Scan";
+        public const string Manual = "Added manually";
 
         public static string NormalizeImportSource(string? source)
         {

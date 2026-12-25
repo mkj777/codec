@@ -1,0 +1,503 @@
+import { useMemo } from "react";
+import { create } from "zustand";
+import { ask, type GameRecord, type Message, type Start, searchable, tell, toGame, windowAction } from "./native";
+import { dismiss, dismissWork, notify, percent } from "./notices";
+
+/** What the shelf and the rail know about every game. */
+export type Game = {
+  id: string;
+  name: string;
+  /** The name as it sorts. */
+  key: string;
+  /** The name as the search reads it. */
+  words: string;
+  source: string;
+  installed: boolean;
+  owned: boolean;
+  favourite: boolean;
+  hidden: boolean;
+  cover: string | null;
+  icon: string | null;
+  played: string | null;
+  added: string;
+  size: number;
+  program: string;
+};
+
+export type Settings = {
+  OnboardingCompleted: boolean;
+  ScanOnStartup: boolean;
+  StartWithWindows: boolean;
+  LaunchSteamSilent: boolean;
+  CloseToTray: boolean | null;
+  SelectedSortIndex: number;
+  IsSidebarCollapsed: boolean;
+  Theme: "Codec" | "Classic" | null;
+  SteamAccountName: string | null;
+};
+
+export type View = "all" | "installed" | "recent";
+export type Panel = "filter" | "options" | null;
+export type Overlay = "settings" | "media" | "franchise" | null;
+/** What Codec asks before it goes on. Without `refuse` the second answer only takes the question back. */
+export type Question = {
+  title: string;
+  text: string;
+  yes: string;
+  no?: string;
+  danger?: boolean;
+  answer: () => void;
+  refuse?: () => void;
+};
+/** What the page of a game shows: everything stored about it, and what its play button does. */
+export type Detail = GameRecord & { Id: string; Name: string; Launch: "play" | "install" | "broken" | "none" };
+
+type State = {
+  games: Game[];
+  settings: Partial<Settings>;
+  ready: boolean;
+  quiet: boolean;
+  still: boolean;
+  unreadable: boolean;
+  version: string | null;
+  /** The window is closed to the tray: nothing is drawn, so nothing is kept. */
+  hidden: boolean;
+  view: View;
+  sources: string[];
+  query: string;
+  game: string | null;
+  /** Counts the changes to stored games, so an open page reads its game again. */
+  revision: number;
+  panel: Panel;
+  overlay: Overlay;
+  menu: { game: string; x: number; y: number } | null;
+  question: Question | null;
+  steam: { token: boolean; busy: boolean; waiting: boolean; share: number | null; code: string[] | null };
+  importing: { active: boolean; scanning: boolean; added: number; left: number; outcome: string };
+  /** Games on the shelf whose details and art are still on their way. */
+  loading: string[];
+  welcome: "hello" | "scanning" | "done" | null;
+  resetting: boolean;
+};
+
+const fresh: Omit<Game, "id" | "name" | "key" | "words"> = {
+  source: "", installed: false, owned: false, favourite: false, hidden: false,
+  cover: null, icon: null, played: null, added: "", size: 0, program: "",
+};
+
+export const useApp = create<State>()(() => ({
+  games: [],
+  settings: {},
+  ready: false,
+  quiet: false,
+  still: false,
+  unreadable: false,
+  version: null,
+  hidden: false,
+  view: "installed",
+  sources: [],
+  query: "",
+  game: null,
+  revision: 0,
+  panel: null,
+  overlay: null,
+  menu: null,
+  question: null,
+  steam: { token: false, busy: false, waiting: false, share: null, code: null },
+  importing: { active: false, scanning: false, added: 0, left: 0, outcome: "None" },
+  loading: [],
+  welcome: null,
+  resetting: false,
+}));
+
+export const set = useApp.setState;
+const now = useApp.getState;
+
+/** A dialog covers everything else, so the keyboard stays inside it. */
+export const isModal = (s: State) => s.panel === "options" || s.question !== null || s.resetting || s.welcome !== null;
+
+export function begin(start: Start) {
+  document.documentElement.toggleAttribute("data-still", start.still);
+  const games = start.games.map((record) => ({ name: "", key: "", words: "", ...fresh, ...toGame(record) }) as Game);
+  const unreadable = start.outcome === "unreadable";
+  const welcome = !games.length && !start.settings.OnboardingCompleted && !unreadable;
+  if (welcome && !start.quiet) tell("core", { do: "prepare" });
+  set({
+    games,
+    settings: start.settings,
+    unreadable,
+    quiet: start.quiet,
+    still: start.still,
+    version: start.version,
+    ready: true,
+    welcome: welcome ? "hello" : null,
+    steam: { token: start.steam, busy: false, waiting: false, share: null, code: null },
+  });
+  if (start.administrator)
+    notify({ id: "admin", kind: "warning", text: "Running as Administrator", detail: "Some features may not work correctly.", closes: true });
+  if (unreadable)
+    notify({ id: "library", kind: "error", text: "Library could not be read", detail: "Nothing was deleted. Restart Codec to try again.", closes: true });
+  if (start.outcome === "recovered") notify({ id: "library", kind: "info", text: "Library restored from backup", closes: true });
+  setInterval(() => !now().hidden && isConnected(now()) && tell("core", { do: "achievements" }), HALF_AN_HOUR);
+}
+
+const HALF_AN_HOUR = 30 * 60_000;
+let maintained = 0;
+
+/** Work that waits until the shelf is on screen. It is done again when Codec comes back from the tray after a while. */
+export function maintain() {
+  const { quiet, settings, unreadable, welcome } = now();
+  if (quiet || welcome || Date.now() - maintained < HALF_AN_HOUR) return;
+  maintained = Date.now();
+  tell("core", { do: "maintain", scan: !!settings.OnboardingCompleted && !!settings.ScanOnStartup && !unreadable });
+}
+
+export function configure(change: Partial<Settings>) {
+  tell("settings", change);
+  set((s) => ({ settings: { ...s.settings, ...change } }));
+}
+
+export function patch(id: string, change: GameRecord) {
+  tell("patch", { id, set: change });
+  merge(id, change);
+}
+
+function merge(id: string, change: GameRecord) {
+  const update = toGame(change);
+  set((s) => {
+    const revision = s.revision + 1;
+    if (!s.games.some((g) => g.id === id)) {
+      // Only a whole record brings a game; this one is gone.
+      if (!("Id" in change)) return {};
+      return { revision, games: [...s.games, { name: "", key: "", words: "", ...fresh, ...update, id }] };
+    }
+    if (!Object.keys(update).length) return { revision };
+    return { revision, games: s.games.map((g) => (g.id === id ? { ...g, ...update } : g)) };
+  });
+}
+
+export function toggleFavourite(game: Game) {
+  patch(game.id, { IsFavorite: !game.favourite });
+  set({ menu: null });
+}
+
+export function hide(id: string) {
+  patch(id, { IsHidden: true });
+  set({ game: null, overlay: null });
+}
+
+export function restore(game: Game) {
+  patch(game.id, { IsHidden: false });
+  notify({ id: "action", kind: "done", text: "Game restored", detail: game.name, hides: true });
+}
+
+// What the player asks for shows at once. `settle` takes it back when the work process ends without having begun.
+export const scan = () => {
+  reached = 0;
+  dismiss("scan");
+  set((s) => ({ importing: { ...s.importing, active: true, scanning: true, added: 0, left: 0 } }));
+  tell("core", { do: "scan" });
+};
+export const syncSteam = () => {
+  set((s) => ({ steam: { ...s.steam, busy: true } }));
+  tell("core", { do: "steam" });
+};
+export const connectSteam = () => {
+  set((s) => ({ steam: { ...s.steam, waiting: true, code: null } }));
+  tell("core", { do: "steam", code: true });
+};
+
+function add(path: string) {
+  const { games } = now();
+  const same = games.filter((g) => g.program === path.toLowerCase());
+  if (same.length && same.every((g) => g.hidden)) restore(same[0]);
+  else tell("core", { do: "add", path });
+}
+
+const addProblems: Record<string, Parameters<typeof notify>[0]> = {
+  Missing: { id: "add", kind: "error", text: "That file no longer exists", detail: "Pick it again from its folder.", hides: true },
+  Invalid: { id: "add", kind: "error", text: "That file is not a game", detail: "Choose the game's own .exe, not an installer.", hides: true },
+  Duplicate: { id: "add", kind: "done", text: "Already in your library", hides: true },
+};
+
+let reached = 0;
+
+export function receive(message: Message) {
+  switch (message.on) {
+    case "game":
+      merge(message.id, message.set);
+      break;
+    case "gone":
+      set((s) => ({
+        games: s.games.filter((g) => g.id !== message.id),
+        ...(s.game === message.id && { game: null, overlay: null }),
+        ...(s.menu?.game === message.id && { menu: null }),
+      }));
+      break;
+    case "details":
+      set((s) => ({ loading: [...s.loading.filter((id) => id !== message.id), ...(message.loading ? [message.id] : [])] }));
+      break;
+    case "settings":
+      set((s) => ({ settings: { ...s.settings, ...message.set } }));
+      break;
+    case "import":
+      showImport(message);
+      break;
+    case "add":
+      notify(addProblems[message.status] ?? { id: "add", kind: "error", text: "Could not add that game", detail: "Try again in a moment.", hides: true });
+      break;
+    case "covers":
+      if (message.done < message.total) {
+        const share = (message.done / message.total) * 100;
+        notify({ id: "covers", kind: "working", text: percent("Updating covers", share), percent: share });
+      } else dismiss("covers");
+      break;
+    case "steam":
+      showSteam(message);
+      break;
+    case "steam-code":
+      set((s) => (s.steam.waiting ? { steam: { ...s.steam, code: message.rows } } : {}));
+      break;
+    case "picked":
+      if (!message.path) break;
+      if (message.what === "game") add(message.path);
+      else chooseLaunch(message.what, message.path, message.folder);
+      break;
+    case "update":
+      showUpdate(message);
+      break;
+    case "hidden":
+    case "shown":
+      set({ hidden: message.on === "hidden", overlay: null, menu: null, panel: null });
+      if (message.on === "shown") maintain();
+      break;
+    case "quit":
+      tell("quit");
+      break;
+    case "back":
+      if (!now().welcome) back();
+      break;
+    case "closing":
+      set({ question: closing });
+      break;
+    case "reset-failed":
+      set({ resetting: false });
+      notify({ id: "reset", kind: "error", text: "Codec could not be reset", detail: "Another program may be using its files. Close it, then try again.", closes: true });
+      break;
+    case "idle":
+      settle();
+  }
+}
+
+const closing: Question = {
+  title: "Keep Codec open?",
+  text: "Codec can stay in the tray when you close the window, so it opens at once the next time.",
+  yes: "Keep open",
+  no: "Close Codec",
+  answer: () => closeWith(true),
+  refuse: () => closeWith(false),
+};
+
+function closeWith(tray: boolean) {
+  configure({ CloseToTray: tray });
+  windowAction("close");
+}
+
+/** The core program has ended. After a crash its last messages are missing, so nothing may stay busy. */
+function settle() {
+  const { importing, steam } = now();
+  set({ loading: [] });
+  if (importing.active) {
+    showImport({
+      on: "import", active: false, scanning: false, background: false, outcome: "Stopped",
+      added: importing.added, skipped: 0, failed: 0, queued: 0, processing: 0, issues: [],
+    });
+  }
+  if (steam.busy || steam.waiting) showSteam({ on: "steam", state: "stopped", background: false, message: "Try again in a moment.", done: 0, total: 0 });
+  dismissWork();
+}
+
+function showImport(state: Extract<Message, { on: "import" }>) {
+  const left = state.queued + state.processing;
+  const was = now().importing.active;
+  set({ importing: { active: state.active, scanning: state.scanning, added: state.added, left, outcome: state.outcome } });
+  if (state.active) {
+    if (!was) {
+      reached = 0;
+      dismiss("scan");
+    }
+    const done = state.added + state.skipped + state.failed;
+    const total = done + left;
+    reached = total ? Math.max(reached, Math.min(99, (done / total) * 100)) : reached;
+    const text = total ? percent("Adding games", reached) : state.scanning ? "Looking for games" : "Adding games";
+    if (!state.background) notify({ id: "import", kind: "working", text, percent: total ? reached : null, added: state.added, left });
+    return;
+  }
+  dismiss("import");
+  if (!was || state.outcome === "Cancelled") return;
+  if (state.outcome === "Stopped") {
+    notify({ id: "scan", kind: "error", text: "The scan failed", detail: "Scan again. Games already found were kept.", closes: true });
+    return;
+  }
+  if (state.background && !state.added) return;
+  const count = state.issues.length;
+  if (state.outcome === "Incomplete" && count && !state.background) {
+    const items = [...new Map(state.issues.map((i) => [i.name, i])).values()].sort((a, b) => (a.name < b.name ? -1 : 1));
+    const detail = count === 1 ? "1 game could not be added" : `${count} games could not be added`;
+    notify({ id: "scan", kind: "warning", text: "Scan finished with gaps", detail, items, closes: true });
+    return;
+  }
+  const detail = !state.added ? "No new games found" : state.added === 1 ? "1 game added" : `${state.added} games added`;
+  notify({ id: "scan", kind: "done", text: "Scan complete", detail, hides: true });
+}
+
+function showUpdate({ status, percent: done, asked }: Extract<Message, { on: "update" }>) {
+  const id = "update";
+  if (status === "Downloading") notify({ id, kind: "download", text: percent("Downloading update", done), percent: done });
+  else if (status === "Ready") {
+    notify({ id, kind: "update", text: "Update ready", closes: true, action: { text: "Restart", run: () => tell("core", { do: "restart" }) } });
+  } else if (!asked) dismiss(id);
+  else if (status === "Checking") notify({ id, kind: "working", text: "Checking for updates" });
+  else if (status === "NoUpdateFound") notify({ id, kind: "done", text: "Codec is up to date", hides: true });
+  else if (status === "DevelopmentMode") notify({ id, kind: "info", text: "Dev mode", hides: true });
+  else notify({ id, kind: "error", text: "Update failed", detail: "Check your connection, then check again in Options.", closes: true });
+}
+
+function showSteam(state: Extract<Message, { on: "steam" }>) {
+  const busy = state.state === "syncing" || state.state === "achievements" || state.state === "code";
+  set((s) => ({
+    steam: {
+      token: state.state === "off" || state.state === "sign-in-needed" ? false : s.steam.token || state.state === "syncing" || state.state === "done",
+      busy,
+      waiting: state.state === "code",
+      share: state.state === "syncing" && state.total ? (state.done / state.total) * 100 : null,
+      code: state.state === "code" ? s.steam.code : null,
+    },
+  }));
+  if (state.state === "sign-in-needed") notify({ id: "steam", kind: "warning", text: "Steam needs a new sign-in", closes: true });
+  if (state.background) return;
+  if (state.state === "syncing") {
+    const { share } = now().steam;
+    notify({ id: "steam", kind: "working", text: share === null ? "Syncing Steam library" : percent("Syncing Steam library", share), percent: share });
+  } else if (state.state === "stopped") {
+    notify({ id: "steam", kind: "error", text: "Steam sync stopped", detail: state.message, closes: true });
+  } else if (state.state !== "code") {
+    dismiss("steam");
+  }
+}
+
+function chooseLaunch(what: string, path: string, folder: string | null) {
+  const { game } = now();
+  if (!game) return;
+  if (what === "script") {
+    patch(game, { LaunchScript: path, UseLaunchScriptOverride: true, UseExecutableOverride: false });
+    return;
+  }
+  const source = now().games.find((g) => g.id === game)?.source ?? "";
+  const launcher = /^(steam|epic|riot)/i.test(source);
+  patch(game, { Executable: path, FolderLocation: folder, LaunchScript: null, UseLaunchScriptOverride: false, UseExecutableOverride: launcher });
+}
+
+/** Starts a game and reports a failure; answers what the play button should say. */
+export function play(id: string) {
+  const answer = ask("play", id) ?? { state: "play" as const };
+  if (answer.state === "failed") notify({ id: "action", kind: "error", text: answer.title ?? "", detail: answer.detail, closes: true });
+  if (answer.state === "play") patch(id, { LastPlayedUtc: new Date().toISOString() });
+  return answer.state;
+}
+
+/** Steps back by one layer; false when there is nothing to step back from. */
+export function back() {
+  const { menu, question, overlay, panel, game } = now();
+  if (menu) set({ menu: null });
+  else if (question) set({ question: null });
+  else if (panel) set({ panel: null });
+  else if (overlay) set({ overlay: null });
+  else if (game) set({ game: null });
+}
+
+export const isConnected = (s: Pick<State, "steam" | "settings">) => s.steam.token && !!s.settings.SteamAccountName;
+
+const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+const byName = (a: Game, b: Game) => compare(a.key, b.key) || compare(a.id, b.id);
+const orders: ((a: Game, b: Game) => number)[] = [
+  byName,
+  (a, b) => -byName(a, b),
+  (a, b) => b.size - a.size,
+  (a, b) => a.size - b.size,
+  (a, b) => compare(b.added, a.added),
+  (a, b) => compare(a.added, b.added),
+];
+const favouritesFirst = (order: (a: Game, b: Game) => number) => (a: Game, b: Game) =>
+  +b.favourite - +a.favourite || order(a, b) || compare(a.id, b.id);
+
+export function useReady(): Game[] {
+  const games = useApp((s) => s.games);
+  const connected = useApp(isConnected);
+  return useMemo(
+    () => games.filter((g) => !g.hidden && g.cover && (connected || g.installed || !g.owned)),
+    [games, connected],
+  );
+}
+
+function useFiltered() {
+  const ready = useReady();
+  const { view, sources, query } = useApp();
+  return useMemo(() => {
+    const tokens = searchable(query).split(" ").filter(Boolean);
+    const recent =
+      view === "recent" && new Set(ready.filter((g) => g.played).sort((a, b) => compare(b.played!, a.played!)).slice(0, 12));
+    const games = ready.filter(
+      (g) =>
+        (!sources.length || sources.includes(g.source)) &&
+        (view !== "installed" || g.installed || tokens.length > 0) &&
+        (!recent || recent.has(g)) &&
+        tokens.every((token) => matches(g.words, token)),
+    );
+    return { games, tokens, view };
+  }, [ready, view, sources, query]);
+}
+
+export function useShelf(): Game[] {
+  const { games, view } = useFiltered();
+  const sort = useApp((s) => s.settings.SelectedSortIndex ?? 0);
+  return useMemo(
+    () => [...games].sort(view === "recent" ? (a, b) => compare(b.played!, a.played!) : favouritesFirst(orders[sort] ?? byName)),
+    [games, view, sort],
+  );
+}
+
+/** The rail lists by name; a game found only through a slip of the keys comes last. */
+export function useRail(): Game[] {
+  const { games, tokens } = useFiltered();
+  return useMemo(() => {
+    const slip = (g: Game) => +!tokens.every((token) => g.words.includes(token));
+    const order = favouritesFirst(byName);
+    return [...games].sort((a, b) => slip(a) - slip(b) || order(a, b));
+  }, [games, tokens]);
+}
+
+export function matches(words: string, token: string) {
+  if (words.includes(token)) return true;
+  const allowed = token.length <= 3 ? 0 : token.length <= 6 ? 1 : 2;
+  if (!allowed) return false;
+  return words.split(" ").some((word) => {
+    if (distance(token, word) <= allowed) return true;
+    return word.length > token.length && distance(token, word.slice(0, token.length)) <= allowed;
+  });
+}
+
+/** How many slips of the keys lie between two words; swapped neighbours count as one. */
+function distance(a: string, b: string) {
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  let [older, before] = [[] as number[], Array.from({ length: b.length + 1 }, (_, i) => i)];
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) {
+      row[j] = Math.min(before[j] + 1, row[j - 1] + 1, before[j - 1] + +(a[i - 1] !== b[j - 1]));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) row[j] = Math.min(row[j], older[j - 2] + 1);
+    }
+    [older, before] = [before, row];
+  }
+  return before[b.length];
+}

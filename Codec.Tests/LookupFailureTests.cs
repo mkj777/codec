@@ -78,6 +78,44 @@ namespace Codec.Tests
         }
 
         [Fact]
+        public async Task SteamNameChecks_ShareOneAnswerOfTheStore()
+        {
+            int requests = 0;
+            var stub = new StubHandler(_ =>
+            {
+                requests++;
+                return Json("""{"response":{"store_items":[{"success":1,"appid":10,"name":"Portal"},{"success":15,"appid":20}]}}""");
+            });
+            var service = new GameNameService(
+                new GameDetailsService(new MetadataCache()),
+                httpHandler: new StubHandler(_ => throw new InvalidOperationException("The page of a single game is not needed.")),
+                store: new SteamStoreService(http: new HttpClient(stub)));
+
+            var results = await Task.WhenAll(
+                service.TrySteamAppMatchLocalGameAsync(10, "Portal", null),
+                service.TrySteamAppMatchLocalGameAsync(10, "Half-Life", null),
+                service.TrySteamAppMatchLocalGameAsync(20, "Portal", null));
+
+            Assert.Equal(1, requests);
+            Assert.Equal(GameNameService.SteamAppMatchOutcome.Matched, results[0].Outcome);
+            Assert.Equal(GameNameService.SteamAppMatchOutcome.Mismatched, results[1].Outcome);
+            Assert.Equal(GameNameService.SteamAppMatchOutcome.Mismatched, results[2].Outcome);
+        }
+
+        [Fact]
+        public async Task SteamNameCheck_AsksForTheGamesOwnPage_WhenTheStoreDoesNotAnswer()
+        {
+            var service = new GameNameService(
+                new GameDetailsService(new MetadataCache()),
+                httpHandler: new StubHandler(_ => Json(AppDetails(10, "Portal"))),
+                store: new SteamStoreService(http: new HttpClient(new StubHandler(_ => SteamAnswer("503")))));
+
+            var result = await service.TrySteamAppMatchLocalGameAsync(10, "Portal", null);
+
+            Assert.Equal(GameNameService.SteamAppMatchOutcome.Matched, result.Outcome);
+        }
+
+        [Fact]
         public async Task SteamNameCheck_PassesCancellationThrough_InsteadOfReportingAFailure()
         {
             var service = CreateNameService(_ => Json(AppDetails(10, "Portal")));
@@ -138,6 +176,40 @@ namespace Codec.Tests
 
             Assert.Equal(coverPath, result);
             Assert.Equal(new byte[] { 9, 9 }, File.ReadAllBytes(coverPath));
+        }
+
+        [Theory]
+        [InlineData(3, -30, null, false)]
+        [InlineData(3, null, null, false)]
+        [InlineData(null, null, "public, max-age=31536000, immutable", false)]
+        [InlineData(4, -30, null, true)]
+        [InlineData(3, -1, null, true)]
+        public async Task ARefresh_LoadsAPictureAgain_OnlyWhenItChanged(int? size, int? changedDaysAgo, string? cacheControl, bool isLoaded)
+        {
+            string coverPath = SeedCover(123, new byte[] { 1, 2, 3 });
+            File.SetLastWriteTimeUtc(coverPath, DateTime.UtcNow.AddDays(-8));
+            int loaded = 0;
+            var assets = CreateAssetService(request =>
+            {
+                if (request.Method == HttpMethod.Get)
+                {
+                    loaded++;
+                    return Bytes(new byte[] { 9, 9, 9 });
+                }
+
+                var answer = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(Stream.Null) };
+                answer.Content.Headers.ContentLength = size;
+                answer.Content.Headers.LastModified = changedDaysAgo is int days ? DateTimeOffset.UtcNow.AddDays(days) : null;
+                if (cacheControl != null)
+                    answer.Headers.Add("Cache-Control", cacheControl);
+                return answer;
+            });
+
+            Assert.Equal(coverPath, await assets.DownloadSteamLibraryCoverAsync(123, force: true));
+
+            Assert.Equal(isLoaded ? 1 : 0, loaded);
+            Assert.Equal(isLoaded ? new byte[] { 9, 9, 9 } : new byte[] { 1, 2, 3 }, File.ReadAllBytes(coverPath));
+            Assert.True(DateTime.UtcNow - File.GetLastWriteTimeUtc(coverPath) < TimeSpan.FromMinutes(1));
         }
 
         [Fact]

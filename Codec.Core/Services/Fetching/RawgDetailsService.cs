@@ -14,9 +14,8 @@ namespace Codec.Services.Fetching
 {
     public class RawgDetailsService
     {
-        private const string DetailsEndpoint = "https://codec-api-proxy.vercel.app/api/rawg/details?id=";
-        private const string SearchEndpoint = "https://codec-api-proxy.vercel.app/api/rawg/search?term=";
-        private readonly HttpClient _http = new();
+        private static readonly string DetailsEndpoint = CodecServer.Url("/api/rawg/details?id=");
+        private static readonly string SearchEndpoint = CodecServer.Url("/api/rawg/search?term=");
         private readonly MetadataCache _cache;
 
         public RawgDetailsService(MetadataCache cache)

@@ -1,5 +1,6 @@
 using Codec.Helpers;
 using Codec.Models;
+using Codec.Services.Fetching;
 using Codec.Services.Scanning.Scanners;
 using Codec.Services.Scanning;
 using System;
@@ -107,6 +108,7 @@ public sealed class SteamLibraryService
     private static readonly Regex AchievementSummaryPattern = new(
         @"id\s*=\s*[""']topSummaryAchievements[""'][^>]*>\s*(?:<div[^>]*>\s*)?(?<unlocked>[\d,]+)\s+of\s+(?<total>[\d,]+)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private const int PublishBatchSize = 8;
     private static readonly TimeSpan AchievementRequestInterval = TimeSpan.FromMilliseconds(1500);
     private static readonly TimeSpan AchievementThrottleCooldown = TimeSpan.FromMinutes(30);
     private readonly SteamAuthService _auth;
@@ -191,32 +193,6 @@ public sealed class SteamLibraryService
             await publishGamesAsync(batch).ConfigureAwait(false);
         }
 
-        var syncedByAppId = new Dictionary<int, Game>();
-        foreach ((Game game, _) in syncedGames)
-            syncedByAppId.TryAdd(game.SteamID!.Value, game);
-
-        // Enrichment copies achievement progress from these games, so they follow what was published.
-        async Task PublishAndTrackAchievementUpdatesAsync(IReadOnlyList<SteamAchievementUpdate> updates)
-        {
-            foreach (SteamAchievementUpdate update in updates)
-            {
-                if (syncedByAppId.TryGetValue(update.AppId, out Game? game))
-                    update.ApplyTo(game);
-            }
-
-            await publishAchievementUpdatesAsync(updates).ConfigureAwait(false);
-        }
-
-        SteamAchievementRefreshResult achievementRefresh = await RefreshAchievementProgressAsync(
-            snapshot.SteamId64,
-            syncedGames.Select(item => item.Game).Where(TakesBackgroundWork).ToList(),
-            installed.Keys.ToHashSet(),
-            lastPlayed,
-            achievementRetryAfterUtc,
-            PublishAndTrackAchievementUpdatesAsync,
-            progress,
-            cancellationToken).ConfigureAwait(false);
-
         var toEnrich = syncedGames
             .Where(item => NeedsEnrichment(item.Game) && defersEnrichment?.Invoke(item.Game) != true)
             .Select(item => new SteamEnrichmentWorkItem(item.Game.CreateHydrationSnapshot(), item.IsNew))
@@ -228,10 +204,29 @@ public sealed class SteamLibraryService
         var enrichedGames = new ConcurrentQueue<SteamEnrichedGame>();
         progress?.Invoke(new SteamSyncProgress(SteamSyncPhase.Enriching, toEnrich.Count, 0, 0, 0));
 
+        using var publishing = new SemaphoreSlim(1, 1);
+        async Task PublishFinishedAsync(int atLeast)
+        {
+            await publishing.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                if (enrichedGames.Count < atLeast)
+                    return;
+                var batch = new List<SteamEnrichedGame>();
+                while (enrichedGames.TryDequeue(out SteamEnrichedGame? finished))
+                    batch.Add(finished);
+                await publishGamesAsync(batch).ConfigureAwait(false);
+            }
+            finally
+            {
+                publishing.Release();
+            }
+        }
+
         var options = new ParallelOptions
         {
             CancellationToken = cancellationToken,
-            MaxDegreeOfParallelism = _concurrency.BackgroundWorkers
+            MaxDegreeOfParallelism = _concurrency.ImportWorkers
         };
 
         await Parallel.ForEachAsync(toEnrich, options, async (workItem, ct) =>
@@ -268,10 +263,22 @@ public sealed class SteamLibraryService
                     Volatile.Read(ref added),
                     Volatile.Read(ref failed)));
             }
-        }).ConfigureAwait(false);
 
-        foreach (SteamEnrichedGame[] batch in enrichedGames.Chunk(8))
-            await publishGamesAsync(batch).ConfigureAwait(false);
+            if (enrichedGames.Count >= PublishBatchSize)
+                await PublishFinishedAsync(PublishBatchSize).ConfigureAwait(false);
+        }).ConfigureAwait(false);
+        await PublishFinishedAsync(1).ConfigureAwait(false);
+
+        // Steam answers one achievement request every 1.5 seconds, so they come last.
+        SteamAchievementRefreshResult achievementRefresh = await RefreshAchievementProgressAsync(
+            snapshot.SteamId64,
+            syncedGames.Select(item => item.Game).Where(TakesBackgroundWork).ToList(),
+            installed.Keys.ToHashSet(),
+            lastPlayed,
+            achievementRetryAfterUtc,
+            publishAchievementUpdatesAsync,
+            progress,
+            cancellationToken).ConfigureAwait(false);
 
         progress?.Invoke(new SteamSyncProgress(SteamSyncPhase.Completed, toEnrich.Count, processed, added, failed));
         return new SteamSyncResult(
@@ -610,7 +617,7 @@ public sealed class SteamLibraryService
 
     private static HttpClient CreateAchievementHttpClient()
     {
-        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        HttpClient client = Connections.Open();
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Codec/1.0");
         client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en-US");
         return client;

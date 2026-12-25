@@ -8,7 +8,7 @@ Codec is a Windows desktop game library. It finds the games on a PC wherever the
 
 The problem it solves: a PC collection is split across launchers and folders, each with its own UI. Codec gathers it into one fast, searchable shelf and shows only what the player needs: the game, the facts worth knowing, and how to start it.
 
-Codec was first built on WinUI and is being moved to Avalonia (decision of 2026-08-11). The C# core stays; the UI is replaced. This PRD fixes the feature set the Avalonia build has to carry.
+Codec was first built on WinUI and then moved to Avalonia (decision of 2026-08-11). Since 2026-12-24 a native app in Rust carries the same feature set; the C# core stays. The status marks and ticked boxes below are those of the Avalonia build and its tests; ticks for the C# core hold for both apps. In the native app every story is built, and what was checked there is listed in its pull request.
 
 ## 2. Goals
 
@@ -73,7 +73,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 **Description:** As a new player, I want my games to be found while I watch, so that I see Codec working without waiting on a blank screen.
 
 **Acceptance Criteria:**
-- [ ] Begin starts a full scan; the title and a sweeping hairline show it is working.
+- [x] Begin starts a full scan without a pause before it; the title and a sweeping hairline show it is working.
 - [ ] Each game that lands drops a cover into the crate; past the capped queue, games are counted, not shown.
 - [x] The hairline goes solid and the title reads "Your shelf is ready." when the scan ends.
 - [x] Onboarding is not dismissed by games arriving; only the player leaves it, through "Open library".
@@ -85,7 +85,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 
 **Acceptance Criteria:**
 - [ ] "Connect Steam" carries the Steam mark and is hidden once connected.
-- [ ] Connecting opens the QR step (see US-040) inside onboarding.
+- [ ] Connecting opens the QR step (see US-060) inside onboarding.
 - [ ] Verify in the running app.
 
 #### US-006: A damaged library is not mistaken for a fresh install
@@ -272,6 +272,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - [ ] The art fills the upper three fifths and reaches the window's top edge; the facts sit in the lower two.
 - [ ] Where a game has a logo, the logo is the title; without one, the name stands in a shade.
 - [ ] The top scrim and the corner glow adapt to the art's brightness.
+- [x] A game opened before its details arrived says "Loading details" in their place, under a sweeping hairline; it can be played already.
 - [ ] Verify in the running app.
 
 #### US-031: Facts at a glance
@@ -359,7 +360,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want per-game settings behind the gear on the art, so that the page stays clean.
 
 **Acceptance Criteria:**
-- [ ] The gear opens a drawer that slides in from the right; the gear, a click outside or Escape closes it.
+- [ ] The gear opens a panel on the right edge of the game's art, never over the facts below it; the gear, a click outside or Escape closes it.
 - [ ] Verify in the running app.
 
 #### US-046: Change the executable or launch script
@@ -393,7 +394,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want to bring back a game I hid, so that a mistake is never permanent.
 
 **Acceptance Criteria:**
-- [x] Options shows "Hidden and ignored" (Library section) with a count only while something is hidden; it opens the list in place.
+- [x] Options shows "Hidden games" (Library page) with a count only while something is hidden; it opens the list in place.
 - [x] Restore returns the game to the library with a notice; the row leaves with the last one.
 - [ ] Verify in the running app.
 
@@ -407,10 +408,13 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - [x] Scan discovers games from Steam, Epic Games and Riot Games libraries and from a heuristic scan of local drives.
 - [x] Known non-game software is filtered out.
 - [x] Duplicates across sources are merged into one game (Riot duplicates included).
-- [ ] A scan cache skips unchanged folders on later scans.
+- [x] A game stands on the shelf as soon as its name and cover are known; its details follow, and no game waits for another. The 40 games of the reference PC are there within 1.5 seconds of a first scan.
+- [x] An Epic game counts as installed while an update for it is waiting.
+- [x] A later scan asks the network only about folders that changed. On the reference PC it says after a quarter of a second whether there is something new.
+- [x] The interface stays smooth during a scan: while scrolling, 95 of 100 frames come within 6 ms.
 - [x] Progress shows in a notice with Added and Processing counts; the library stays usable.
-- [ ] Scan for games starts from the Library section of Options.
-- [ ] A scan that finds nothing says "No new games found."
+- [x] A scan starts from Find games on the Library page of Options.
+- [x] A scan that finds nothing says "No new games found".
 - [x] A Steam game is found as soon as its manifest and install folder exist, without waiting for Steam to list it in `libraryfolders.vdf`. (QA SCN-008)
 - [ ] A game installed after the first scan appears on the next scan, with no restart. (QA SCN-008)
 - [ ] A game moved to another folder or library is followed: Steam and Epic through their manifests, a standalone game by the same metadata identity at a new executable. The old entry is updated, not duplicated, and it is installed again. (QA SCN-010)
@@ -422,7 +426,8 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want new installs picked up when Codec starts, so that the library keeps itself up to date.
 
 **Acceptance Criteria:**
-- [ ] With "Scan on startup" on and onboarding completed, a scan runs in the background after the shelf shows.
+- [x] With "Scan on startup" on and onboarding completed, a scan runs in the background after the shelf shows, and again when Codec comes back from the tray after half an hour or more.
+- [x] It takes only what nothing else on the PC needs: a PC under full load is not measurably slower for it. A click on Scan meanwhile makes it run at full speed.
 - [ ] It does not run when the library could not be read.
 - [ ] Verify in the running app.
 
@@ -445,7 +450,8 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - [ ] Icons rank the game's own local files directly after Steam.
 - [x] HowLongToBeat times are fetched where available.
 - [x] Missing icons are backfilled in the background; their rows wait as skeletons until the lookup ends.
-- [x] Covers and artwork are refreshed silently in the background.
+- [x] Covers and artwork are refreshed silently in the background; only pictures that changed are loaded again.
+- [x] A game without a library cover of its own shows Steam's wide picture, on the first day and after every refresh, never the stand-in Steam draws on a blurred backdrop.
 - [ ] Covered by tests for each provider with fakes.
 
 ### Steam
@@ -457,6 +463,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Acceptance Criteria:**
 - [ ] Connect, with the Steam mark, opens a panel with a skeleton in the code's place, then the QR code, and Cancel throughout.
 - [x] Cancel shows only while signing in and stops the sign-in.
+- [ ] Closing Options while the code is waiting cancels the sign-in.
 - [ ] After approval the account name and "Connected" show.
 - [ ] The sign-in token is stored with DPAPI and reused at the next launch.
 - [ ] An expired token asks for a new sign-in ("Steam needs a new sign-in").
@@ -468,7 +475,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 **Acceptance Criteria:**
 - [ ] When connected, owned games are added in the background at launch and with "Sync now".
-- [ ] Sync shows progress as a hairline under the Steam row and a notice; the button reads "Syncing..." meanwhile.
+- [ ] Sync shows progress as a hairline under the Steam row and a notice; the button reads "Syncing" meanwhile.
 - [x] Owned-only games are shown only while Steam is connected.
 - [ ] Verify in the running app.
 
@@ -486,7 +493,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want to disconnect Steam, so that Codec stops using my account.
 
 **Acceptance Criteria:**
-- [x] Disconnect asks beside the surface, not inside it ("Steam-owned games will be hidden until you connect again.").
+- [x] Disconnect asks first and says what happens ("Games you own on Steam leave your library until you connect again.").
 - [ ] Cancel, Escape or a click outside closes the question and keeps the account.
 - [x] After confirming, the token is removed and owned-only games leave the library views.
 - [ ] Verify in the running app.
@@ -498,24 +505,23 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want all app settings and the library actions in one calm panel with three clear sections, so that I find them without hunting.
 
 **Acceptance Criteria:**
-- [x] Options opens from the rail as one surface, 440 wide, over a scrim. Its height follows the window and stays fully inside it, the content of the section scrolls, and text keeps its size.
-- [x] A selector of three tabs, each an icon and a short label, sits under the title: Library (Add games, Scan for games, Hidden and ignored), Steam (account, Launch Steam quietly) and App (Scan on startup, Close to tray, Design, Check for updates, Reset Codec). Options opens on Library and shows only the chosen section's rows.
-- [x] The chosen tab takes the `on` class, the text colour and a primary underline that grows from its centre; Left and Right move between tabs. The version and the GitHub mark stay visible in every section.
-- [x] Rows carry no icons, and rows without a caption are equally tall.
-- [ ] Title and close button sit on one centre line; the version is at the foot on the left, the GitHub mark on the right with a hover wash.
-- [x] Toggles: Scan on startup, Launch Steam quietly, Close to tray; each saves at once.
+- [x] Options opens from the rail as one surface over a scrim. It stays fully inside the window, the open page scrolls, and text keeps its size.
+- [x] A rail on its left names three pages, each with an icon: Library (Find games, Add a game, Hidden games), Steam (Steam account, Launch Steam quietly) and App (Scan on startup, Close to tray, Start with Windows, Design, Updates, Start over). Options opens on Library.
+- [x] Up and Down move between the pages and open them, Right goes into the page. The GitHub link stays visible on every page; the version stands with Updates.
+- [x] Every row that does something says so with a verb on its right.
+- [x] Toggles: Scan on startup, Launch Steam quietly, Close to tray, Start with Windows; each saves at once.
 - [x] A click anywhere on a toggle, Design or action row does what its control does, and a click on the control itself does it once.
 - [x] Rows keep their places and the surface its size while a question is open.
-- [x] The scrim, the close button and Escape close it; the GitHub mark opens the project page.
+- [x] The scrim, the close button and Escape close it; the GitHub link opens the project page.
 - [ ] Every control in Options is clicked by a UI test on the real window.
 - [ ] Verify in the running app.
 
 #### US-071: Choose a design
 **Status:** Verified
-**Description:** As a player, I want to choose between the warm Codec design and the neutral Classic one, so that the app looks the way I like.
+**Description:** As a player, I want to choose between the neutral Classic design and the warm Codec one, so that the app looks the way I like.
 
 **Acceptance Criteria:**
-- [x] The Design dropdown offers Codec and Classic and recolours the whole app at once, without a restart.
+- [x] Options shows both designs as small pictures of the player's own shelf; a click recolours the whole app at once, without a restart. Classic is the default.
 - [ ] The choice is saved and applied before the first frame at the next launch.
 - [x] Classic is neutral throughout: toggles show a dark knob on a light track; only the favourite gold stays coloured.
 - [ ] Onboarding and the startup overlay look right in both designs.
@@ -526,9 +532,10 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want Codec to update itself, so that I always have the latest version without reinstalling.
 
 **Acceptance Criteria:**
-- [x] Updates are checked and downloaded through Velopack; "Check for updates" does it on demand and, in a build that is not installed, does nothing worse than say so.
+- [x] Updates are checked and downloaded through Velopack; "Check" beside Updates does it on demand and, in a build that is not installed, does nothing worse than say so.
 - [ ] A ready update shows a notice with an action that applies it and restarts.
 - [x] "Codec is up to date" and "Update failed" are shown as notices.
+- [x] Version 0.8.0 updates to the native app through the same feed. (`scripts/try-package.ps1`)
 - [ ] Verify with a packaged build against a test release feed.
 
 #### US-073: Reset Codec
@@ -536,11 +543,14 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want to wipe Codec back to a clean state, so that I can start over.
 
 **Acceptance Criteria:**
-- [x] "Reset Codec" asks beside the surface, not inside it, so no row moves; it names what is removed (library, artwork, settings, logs, Steam sign-in).
+- [x] "Start over" asks "Reset Codec?" and names what is removed (library, artwork, settings, logs, Steam sign-in) and that the games stay installed.
 - [x] Cancel closes only the question; Escape closes the question first and Options second; a click outside is not an answer. Nothing is deleted until Reset is pressed.
 - [x] The keyboard lands on Cancel when the question opens and returns to the Reset row when it closes.
+- [x] A search that is running ends before anything is deleted.
+- [x] When another program holds one of the files, the reset stops and the library is still there.
+- [ ] A notice then says so, and Codec goes on.
 - [ ] During the reset a full-screen veil says "Your data is being deleted"; Codec restarts clean into onboarding.
-- [ ] Uninstalling through Velopack deletes the app data too.
+- [x] Uninstalling through Velopack deletes the app data too.
 - [ ] Verify in the running app against a copy of the data folder.
 
 #### US-074: Developer tools
@@ -560,6 +570,8 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Acceptance Criteria:**
 - [x] Caption buttons follow platform metrics with the standard red close; maximize offers Snap Layouts.
 - [x] The caption strip drags the window, double-click maximises, and the system menu works.
+- [x] There is one Codec per library, however quickly it is started again.
+- [ ] Starting it again brings the running one to the front, also out of the tray, when it is minimized, and when it runs as administrator.
 - [ ] Caption buttons rest at 0.8 opacity and go to full on hover.
 - [ ] Verify in the running app.
 
@@ -568,7 +580,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want Codec to open where I left it, so that I do not resize it every time.
 
 **Acceptance Criteria:**
-- [ ] Position, size and maximised state are saved and restored, validated against the screens that still exist.
+- [x] Position, size and maximised state are saved and restored, validated against the screens that still exist, also when Windows shuts down while Codec is open or in the tray.
 - [ ] The window does not grow by its frame on each launch.
 
 #### US-082: Close to tray
@@ -587,6 +599,19 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 **Acceptance Criteria:**
 - [x] When elevated, a notice says "Running as Administrator" with "Some features may not work correctly."
+
+#### US-084: Start with Windows
+**Status:** Built, unverified
+**Description:** As a player, I want Codec to start with Windows without my noticing, so that my library is up to date when I open it.
+
+**Acceptance Criteria:**
+- [x] "Start with Windows" in Options is off until the player switches it on. It shows what is true, also when the Task Manager switched it off.
+- [x] Codec then is an icon in the tray and nothing else: no window, under 5 MB of memory, no processor time.
+- [x] The search at the start waits until the PC has little to do and no game fills the screen.
+- [x] Opening Codec, from the tray or by its shortcut, brings its window to the front as fast as a normal start, also in the middle of that search.
+- [x] When Windows restarts its taskbar, the icon comes back.
+- [x] Reset and uninstalling take Codec out of the start of Windows.
+- [ ] Verify after signing in to Windows on a real PC.
 
 ### Notices
 
@@ -761,7 +786,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 ## 8. Technical considerations
 
-- .NET 9, Avalonia 12.1 with the Simple theme as a neutral base, CommunityToolkit.Mvvm, LibVLCSharp for trailers, SteamKit2 for Steam, Velopack for install and updates. See `architecture.md`.
+- Rust for the window, the renderer and the library; TypeScript, Preact and Tailwind for the interface; the C# core on .NET 10 as a native program with SteamKit2 for Steam; Velopack for install and updates. See `architecture.md`.
 - `Codec.Core` stays free of UI-framework types.
 - Runtime checks use the `PrintWindow` harness without stealing focus.
 

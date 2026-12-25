@@ -364,3 +364,8 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+# Native app
+/target/
+/demo/
+/ui/node_modules/
+/ui/dist/

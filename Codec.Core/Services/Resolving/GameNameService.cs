@@ -1,4 +1,6 @@
-﻿using Codec.Services.Scanning;
+using Codec.Services.Fetching;
+using Codec.Services.Scanning;
+using System.Buffers;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -17,13 +19,14 @@ using System.Threading.Tasks;
 
 namespace Codec.Services.Resolving
 {
-    public class GameNameService
+    public partial class GameNameService
     {
         private const string SteamSearchUrl = "https://steamcommunity.com/actions/SearchApps/";
         private const string SteamDetailsUrl = "https://store.steampowered.com/api/appdetails?appids=";
 
         private readonly GameDetailsService _gameDetails;
         private readonly HttpClient _httpClient;
+        private readonly SteamStoreService? _store;
         private readonly ScannerConfig Config = new();
         private readonly SemaphoreSlim SteamApiSemaphore;
         private readonly ConcurrentDictionary<string, CachedSearchEntry> SearchCache = new(StringComparer.OrdinalIgnoreCase);
@@ -31,7 +34,8 @@ namespace Codec.Services.Resolving
         {
             PropertyNameCaseInsensitive = true,
             ReadCommentHandling = JsonCommentHandling.Skip,
-            NumberHandling = JsonNumberHandling.AllowReadingFromString
+            NumberHandling = JsonNumberHandling.AllowReadingFromString,
+            TypeInfoResolver = CodecJson.Resolver
         };
 
         private readonly HashSet<string> DeprioritizedTerms = new(StringComparer.OrdinalIgnoreCase)
@@ -70,10 +74,11 @@ namespace Codec.Services.Resolving
         private readonly object RateLimitGate = new();
         private DateTime _lastSteamRequestUtc = DateTime.MinValue;
 
-        public GameNameService(GameDetailsService gameDetails, int maxConcurrentApiRequests = 3, HttpMessageHandler? httpHandler = null)
+        public GameNameService(GameDetailsService gameDetails, int maxConcurrentApiRequests = 3, HttpMessageHandler? httpHandler = null, SteamStoreService? store = null)
         {
             _gameDetails = gameDetails;
-            _httpClient = httpHandler is null ? new HttpClient() : new HttpClient(httpHandler);
+            _store = store;
+            _httpClient = Connections.Open(httpHandler);
             int concurrency = Math.Max(1, maxConcurrentApiRequests);
             SteamApiSemaphore = new SemaphoreSlim(concurrency, concurrency);
 
@@ -227,13 +232,8 @@ namespace Codec.Services.Resolving
 
         public int? TryGetExeCopyrightYear(string exePath)
         {
-            var years = TryGetExeCopyrightYears(exePath);
+            var years = TryGetExeCopyrightInfo(exePath).Years;
             return years.Count > 0 ? years.Max() : null;
-        }
-
-        public IReadOnlySet<int> TryGetExeCopyrightYears(string exePath)
-        {
-            return TryGetExeCopyrightInfo(exePath).Years;
         }
 
         public ExeCopyrightInfo TryGetExeCopyrightInfo(string exePath)
@@ -297,15 +297,16 @@ namespace Codec.Services.Resolving
 
             try
             {
-                var file = new FileInfo(exePath);
-                if (!file.Exists || file.Length > maxScanBytes)
+                using var file = new FileStream(exePath, new FileStreamOptions
                 {
-                    return null;
-                }
-
-                byte[] bytes = File.ReadAllBytes(exePath);
-                return FindCopyrightSnippet(Encoding.Latin1.GetString(bytes))
-                    ?? FindCopyrightSnippet(Encoding.Unicode.GetString(bytes));
+                    Share = FileShare.ReadWrite | FileShare.Delete,
+                    BufferSize = 0,
+                    Options = FileOptions.SequentialScan
+                });
+                return file.Length > maxScanBytes
+                    ? null
+                    : FindCopyrightSnippet(file, Encoding.Latin1, bytesPerChar: 1)
+                        ?? FindCopyrightSnippet(file, Encoding.Unicode, bytesPerChar: 2);
             }
             catch
             {
@@ -327,18 +328,58 @@ namespace Codec.Services.Resolving
             "jordan russell", "inno setup"
         };
 
-        private static string? FindCopyrightSnippet(string value)
+        [GeneratedRegex(@"(copyright|\(c\)|\u00a9).{0,160}?\b(19[7-9]\d|20\d{2})\b.{0,120}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex CopyrightPattern();
+
+        /// <summary>
+        /// Finds the first copyright notice in a file without loading the file. Every piece repeats
+        /// the end of the one before, which is longer than any notice, so none is cut in half.
+        /// </summary>
+        internal static string? FindCopyrightSnippet(Stream file, Encoding encoding, int bytesPerChar)
         {
-            var match = Regex.Match(
-                value,
-                @"(?i)(copyright|\(c\)|\u00a9).{0,160}?\b(19[7-9]\d|20\d{2})\b.{0,120}");
-
-            if (!match.Success)
+            const int piece = 32 * 1024;
+            const int overlap = 300;
+            byte[] bytes = ArrayPool<byte>.Shared.Rent(piece * bytesPerChar);
+            char[] text = ArrayPool<char>.Shared.Rent(piece);
+            try
             {
-                return null;
-            }
+                Span<byte> window = bytes.AsSpan(0, piece * bytesPerChar);
+                int kept = 0;
+                file.Position = 0;
+                while (true)
+                {
+                    int filled = kept + file.ReadAtLeast(window[kept..], window.Length - kept, throwOnEndOfStream: false);
+                    bool last = filled < window.Length;
+                    int length = encoding.GetChars(window[..(filled - filled % bytesPerChar)], text);
+                    foreach (ValueMatch match in CopyrightPattern().EnumerateMatches(text.AsSpan(0, length)))
+                    {
+                        if (last || match.Index < piece - overlap)
+                        {
+                            return AcceptCopyrightSnippet(new string(text, match.Index, match.Length));
+                        }
 
-            string? cleaned = CleanCopyrightText(match.Value);
+                        break;
+                    }
+
+                    if (last)
+                    {
+                        return null;
+                    }
+
+                    kept = overlap * bytesPerChar;
+                    window[^kept..].CopyTo(window);
+                }
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(bytes);
+                ArrayPool<char>.Shared.Return(text);
+            }
+        }
+
+        private static string? AcceptCopyrightSnippet(string value)
+        {
+            string? cleaned = CleanCopyrightText(value);
             if (cleaned is null)
             {
                 return null;
@@ -746,6 +787,16 @@ namespace Codec.Services.Resolving
 
         private async Task<SteamAppSummary> GetSteamAppSummaryAsync(int steamId, CancellationToken cancellationToken = default)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_store != null)
+            {
+                var (item, failed) = await _store.LookupAsync(steamId).WaitAsync(cancellationToken).ConfigureAwait(false);
+                if (!failed)
+                {
+                    return item is null ? SteamAppSummary.NotFound : new SteamAppSummary(item.Name, item.ReleaseYear);
+                }
+            }
+
             try
             {
                 string url = $"{SteamDetailsUrl}{steamId}";

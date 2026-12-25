@@ -92,34 +92,17 @@ namespace Codec.Services.Scanning.Scanners
 
             // Epic is installed from here on: a folder that cannot be listed propagates so the scan
             // reports Epic as unchecked, while one bad manifest only skips that game.
-            var manifestFiles = Directory.GetFiles(manifestsPath, "*.item");
-
-            foreach (var manifestFile in manifestFiles)
+            var (manifests, _) = await ReadManifestsAsync(manifestsPath, cancellationToken).ConfigureAwait(false);
+            foreach (EpicManifestInfo manifest in manifests.Where(ShouldImportManifest))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                try
-                {
-                    EpicManifestInfo? manifest = await ReadManifestAsync(manifestFile, cancellationToken).ConfigureAwait(false);
-                    if (manifest == null || !ShouldImportManifest(manifest))
-                    {
-                        continue;
-                    }
-
-                    string installPath = NormalizePath(manifest.InstallLocation!);
-                    string? executableHint = ResolveLaunchExecutable(installPath, manifest.LaunchExecutable);
-
-                    candidates.Add(new GameCandidate(
-                        manifest.DisplayName!.Trim(),
-                        installPath,
-                        PlatformName,
-                        EpicAppId: manifest.AppName!.Trim(),
-                        ExecutableHintPath: executableHint));
-                    AddKnownPath(installPath);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-                {
-                    Debug.WriteLine($"? Error parsing Epic manifest {Path.GetFileName(manifestFile)}: {ex.Message}");
-                }
+                string installPath = NormalizePath(manifest.InstallLocation!);
+                candidates.Add(new GameCandidate(
+                    manifest.DisplayName!.Trim(),
+                    installPath,
+                    PlatformName,
+                    EpicAppId: manifest.AppName!.Trim(),
+                    ExecutableHintPath: ResolveLaunchExecutable(installPath, manifest.LaunchExecutable)));
+                AddKnownPath(installPath);
             }
 
             return candidates;
@@ -137,28 +120,13 @@ namespace Codec.Services.Scanning.Scanners
                 return null;
             }
 
-            foreach (string manifestFile in Directory.EnumerateFiles(manifestsPath, "*.item"))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                try
-                {
-                    EpicManifestInfo? manifest = await ReadManifestAsync(manifestFile, cancellationToken).ConfigureAwait(false);
-                    if (manifest == null ||
-                        string.IsNullOrWhiteSpace(manifest.InstallLocation) ||
-                        !string.Equals(manifest.AppName?.Trim(), epicAppId.Trim(), StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    return ResolveLaunchExecutable(NormalizePath(manifest.InstallLocation), manifest.LaunchExecutable);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-                {
-                    Debug.WriteLine($"[EpicGamesScanner] Reading {Path.GetFileName(manifestFile)} failed: {ex.Message}");
-                }
-            }
-
-            return null;
+            var (manifests, _) = await ReadManifestsAsync(manifestsPath, cancellationToken).ConfigureAwait(false);
+            EpicManifestInfo? manifest = manifests.Find(manifest =>
+                !string.IsNullOrWhiteSpace(manifest.InstallLocation) &&
+                string.Equals(manifest.AppName?.Trim(), epicAppId.Trim(), StringComparison.OrdinalIgnoreCase));
+            return manifest is null
+                ? null
+                : ResolveLaunchExecutable(NormalizePath(manifest.InstallLocation!), manifest.LaunchExecutable);
         }
 
         /// <summary>
@@ -175,47 +143,101 @@ namespace Codec.Services.Scanning.Scanners
                 return null;
             }
 
-            string[] manifestFiles;
+            List<EpicManifestInfo> manifests;
+            bool hasUnreadableManifests;
             try
             {
-                manifestFiles = Directory.GetFiles(manifestsPath, "*.item");
+                (manifests, hasUnreadableManifests) = await ReadManifestsAsync(manifestsPath, cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 Debug.WriteLine($"[EpicGamesScanner] Manifest folder unreadable: {ex.Message}");
                 return null;
             }
 
             var installs = new Dictionary<string, EpicInstall>(StringComparer.OrdinalIgnoreCase);
-            bool hasUnreadableManifests = false;
-            foreach (string manifestFile in manifestFiles)
+            foreach (EpicManifestInfo manifest in manifests)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                try
+                if (!manifest.IsApplication ||
+                    string.IsNullOrWhiteSpace(manifest.AppName) ||
+                    string.IsNullOrWhiteSpace(manifest.InstallLocation))
                 {
-                    EpicManifestInfo? manifest = await ReadManifestAsync(manifestFile, cancellationToken).ConfigureAwait(false);
-                    if (manifest == null ||
-                        !manifest.IsApplication ||
-                        string.IsNullOrWhiteSpace(manifest.AppName) ||
-                        string.IsNullOrWhiteSpace(manifest.InstallLocation))
-                    {
-                        continue;
-                    }
+                    continue;
+                }
 
-                    string installPath = NormalizePath(manifest.InstallLocation);
-                    installs[manifest.AppName.Trim()] = new EpicInstall(installPath, IsInstallFolderPopulated(installPath));
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-                {
-                    Debug.WriteLine($"[EpicGamesScanner] Reading {Path.GetFileName(manifestFile)} failed: {ex.Message}");
-                    hasUnreadableManifests = true;
-                }
+                string installPath = NormalizePath(manifest.InstallLocation);
+                installs[manifest.AppName.Trim()] = new EpicInstall(installPath, IsInstallFolderPopulated(installPath));
             }
 
             return new EpicInstalls(installs, hasUnreadableManifests);
         }
 
-        private static async Task<EpicManifestInfo?> ReadManifestAsync(string manifestFile, CancellationToken cancellationToken)
+        /// <summary>
+        /// The manifests of all apps Epic has installed, and whether one could not be read. While an
+        /// update waits or runs, Epic keeps an app's manifest in "Pending", next to those of apps that
+        /// are only being installed; its own list of installed apps tells the two apart.
+        /// </summary>
+        private static async Task<(List<EpicManifestInfo> Manifests, bool HasUnreadable)> ReadManifestsAsync(string manifestsPath, CancellationToken cancellationToken)
+        {
+            bool hasUnreadable = false;
+            List<EpicManifestInfo> manifests = await ReadAllAsync(Directory.GetFiles(manifestsPath, "*.item")).ConfigureAwait(false);
+
+            string pendingPath = Path.Combine(manifestsPath, "Pending");
+            string[] pendingFiles = Directory.Exists(pendingPath) ? Directory.GetFiles(pendingPath, "*.item") : [];
+            if (pendingFiles.Length > 0)
+            {
+                HashSet<string> installed = await ReadInstalledAppNamesAsync(manifestsPath, cancellationToken).ConfigureAwait(false);
+                installed.ExceptWith(manifests.Select(manifest => manifest.AppName ?? string.Empty));
+                manifests.AddRange((await ReadAllAsync(pendingFiles).ConfigureAwait(false))
+                    .Where(manifest => manifest.AppName != null && installed.Contains(manifest.AppName)));
+            }
+
+            return (manifests, hasUnreadable);
+
+            async Task<List<EpicManifestInfo>> ReadAllAsync(string[] files)
+            {
+                var read = new List<EpicManifestInfo>();
+                foreach (string file in files)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    try
+                    {
+                        read.Add(await ReadManifestAsync(file, cancellationToken).ConfigureAwait(false));
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+                    {
+                        Debug.WriteLine($"[EpicGamesScanner] Reading {Path.GetFileName(file)} failed: {ex.Message}");
+                        hasUnreadable = true;
+                    }
+                }
+
+                return read;
+            }
+        }
+
+        /// <summary>The apps in Epic's own list, which lies beside the launcher's data. Empty when it cannot be read.</summary>
+        private static async Task<HashSet<string>> ReadInstalledAppNamesAsync(string manifestsPath, CancellationToken cancellationToken)
+        {
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                string list = Path.GetFullPath(Path.Combine(manifestsPath, "..", "..", "..", "UnrealEngineLauncher", "LauncherInstalled.dat"));
+                using JsonDocument document = JsonDocument.Parse(await File.ReadAllTextAsync(list, cancellationToken).ConfigureAwait(false));
+                foreach (JsonElement app in document.RootElement.GetProperty("InstallationList").EnumerateArray())
+                {
+                    if (ReadString(app, "AppName") is { Length: > 0 } name)
+                        names.Add(name);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or KeyNotFoundException or InvalidOperationException)
+            {
+                Debug.WriteLine($"[EpicGamesScanner] Installed apps unreadable: {ex.Message}");
+            }
+
+            return names;
+        }
+
+        private static async Task<EpicManifestInfo> ReadManifestAsync(string manifestFile, CancellationToken cancellationToken)
         {
             string jsonContent = await File.ReadAllTextAsync(manifestFile, cancellationToken).ConfigureAwait(false);
             using var doc = JsonDocument.Parse(jsonContent);

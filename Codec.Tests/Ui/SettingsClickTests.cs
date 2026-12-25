@@ -122,11 +122,13 @@ namespace Codec.Tests.Ui
             {
                 screen.OpenSettings();
                 screen.SelectSection("App");
-                Assert.Equal(UpdateStatus.Idle, screen.Host.Updates.Status);
+                bool asked = false;
+                screen.Host.Updates.StatusChanged += () => asked = true;
 
                 screen.Click(screen.Text("Check for updates"));
 
-                Assert.True(screen.PumpUntil(() => screen.Host.Updates.Status == UpdateStatus.DevelopmentMode));
+                Assert.True(screen.PumpUntil(() => asked));
+                Assert.Equal(UpdateStatus.DevelopmentMode, screen.Host.Updates.Status);
             });
         }
 

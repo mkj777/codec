@@ -264,59 +264,18 @@ namespace Codec.Services.Scanning.Scanners
 
         private static bool TryCreateWindowsShortcut(string shortcutPath, string targetPath, string arguments, string workingDirectory)
         {
-            object? shell = null;
-            object? shortcut = null;
-
             try
             {
                 string? shortcutDirectory = Path.GetDirectoryName(shortcutPath);
                 if (!string.IsNullOrWhiteSpace(shortcutDirectory))
-                {
                     Directory.CreateDirectory(shortcutDirectory);
-                }
 
-                Type? shellType = Type.GetTypeFromProgID("WScript.Shell");
-                if (shellType == null)
-                    return false;
-
-                shell = Activator.CreateInstance(shellType);
-                if (shell == null)
-                    return false;
-
-                shortcut = shellType.InvokeMember(
-                    "CreateShortcut",
-                    BindingFlags.InvokeMethod,
-                    binder: null,
-                    target: shell,
-                    args: new object[] { shortcutPath });
-                if (shortcut == null)
-                    return false;
-
-                Type shortcutType = shortcut.GetType();
-                shortcutType.InvokeMember("TargetPath", BindingFlags.SetProperty, null, shortcut, new object[] { targetPath });
-                shortcutType.InvokeMember("Arguments", BindingFlags.SetProperty, null, shortcut, new object[] { arguments });
-                shortcutType.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, shortcut, new object[] { workingDirectory });
-                shortcutType.InvokeMember("IconLocation", BindingFlags.SetProperty, null, shortcut, new object[] { targetPath });
-                shortcutType.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, Array.Empty<object>());
-
+                ShellShortcut.Write(shortcutPath, targetPath, arguments, workingDirectory);
                 return File.Exists(shortcutPath);
             }
             catch
             {
                 return false;
-            }
-            finally
-            {
-                ReleaseComObject(shortcut);
-                ReleaseComObject(shell);
-            }
-        }
-
-        private static void ReleaseComObject(object? value)
-        {
-            if (value != null && Marshal.IsComObject(value))
-            {
-                Marshal.FinalReleaseComObject(value);
             }
         }
 

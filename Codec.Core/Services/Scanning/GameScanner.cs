@@ -1,3 +1,4 @@
+using Codec.Helpers;
 using Codec.Services.Fetching;
 using Codec.Services.Importing;
 using Codec.Services.Logging;
@@ -16,12 +17,7 @@ using System.Threading.Channels;
 
 namespace Codec.Services.Scanning
 {
-    /// <summary>
-    /// Multi-layered game scanner implementing the 3-phase "Confidence Funnel":
-    /// Phase 1: High-reliability launcher integration
-    /// Phase 2: Heuristic environmental scanning
-    /// Phase 3: External validation and metadata enrichment
-    /// </summary>
+    /// <summary>A game the scan found and is sure enough about to import.</summary>
     public sealed record ValidatedScanCandidate(
         int? SteamAppId,
         string GameName,
@@ -64,8 +60,16 @@ namespace Codec.Services.Scanning
     {
         internal const string GameLookupSourceName = "Game lookup";
 
-        private sealed class ValidationMetrics
+        /// <summary>One scan: whom it reports to, and what it has counted for the summary in its log.</summary>
+        private sealed class ScanRun(ScanCache cache, IProgress<string>? progress, Action<string>? sourceFailed, Action<ImportIssue>? candidateFailed)
         {
+            public ScanCache Cache { get; } = cache;
+            public IProgress<string>? Progress { get; } = progress;
+            public Action<string>? SourceFailed { get; } = sourceFailed;
+            public Action<ImportIssue>? CandidateFailed { get; } = candidateFailed;
+
+            public int Candidates;
+            public int SteamGames;
             public int CacheHits;
             public int NewValidated;
             public int RejectedNoExe;
@@ -76,16 +80,14 @@ namespace Codec.Services.Scanning
             public int SteamLookupCount;
             public long IgdbLookupTotalMs;
             public int IgdbLookupCount;
-            public long IgdbSteamLookupTotalMs;
-            public int IgdbSteamLookupCount;
             public long RawgFallbackTotalMs;
             public int RawgFallbackCount;
             public long ExeDetectionTotalMs;
             public int ExeDetectionCount;
         }
 
-        private readonly List<PlatformScanner> _platformScanners;
-        private readonly HeuristicScanner _heuristicScanner;
+        private readonly IReadOnlyList<PlatformScanner> _launchers;
+        private readonly HeuristicScanner _folders;
         private readonly GameNameService _gameName;
         private readonly IgdbService _igdb;
         private readonly ScanResourceLimiter? _resourceLimiter;
@@ -102,17 +104,20 @@ namespace Codec.Services.Scanning
             _igdb = igdb;
             _resourceLimiter = resourceLimiter;
             _concurrency = resourceLimiter?.Options ?? ScanConcurrencyOptions.CreateAdaptive();
-            _platformScanners = new List<PlatformScanner>
-            {
-                _steamScanner,
-                _epicScanner,
-                new RiotGamesScanner()
-            };
-            _heuristicScanner = new HeuristicScanner(resourceLimiter);
+            _launchers = [_steamScanner, _epicScanner, new RiotGamesScanner()];
+            _folders = new HeuristicScanner(_concurrency);
+        }
+
+        internal GameScanner(GameNameService gameName, IgdbService igdb, IReadOnlyList<PlatformScanner> launchers, HeuristicScanner folders)
+            : this(gameName, igdb)
+        {
+            _launchers = launchers;
+            _folders = folders;
         }
 
         /// <summary>
-        /// Execute complete 3-phase scan
+        /// Finds the installed games. All parts run side by side and every game comes out as soon as
+        /// it is certain, so the games of a launcher do not wait for the search through the folders.
         /// </summary>
         public async IAsyncEnumerable<ValidatedScanCandidate> ScanIncrementallyAsync(
             [EnumeratorCancellation] CancellationToken cancellationToken = default,
@@ -121,396 +126,170 @@ namespace Codec.Services.Scanning
             Action<string>? sourceFailed = null,
             Action<ImportIssue>? candidateFailed = null)
         {
-            bool ownStopwatch = clickStopwatch is null;
-            var totalStopwatch = clickStopwatch ?? Stopwatch.StartNew();
-            var allCandidates = new List<GameCandidate>();
-            var phase1Timings = new List<(string Name, long Ms, int Count)>();
-            long phase2Ms = 0;
-            int phase2Count = 0;
-            long phase3Ms = 0;
-            long cacheLoadMs;
-            long cacheSaveMs;
-            long dedupFilterMs;
-            int cacheHits = 0;
-            int newValidated = 0;
-            int earlySteamYielded = 0;
-            int rejectedNoExe = 0;
-            int rejectedMetadata = 0;
-            int rejectedIgdbYear = 0;
-            int skippedUtility = 0;
-            int duplicateCount = 0;
-            int catalogFiltered = 0;
-            long steamLookupTotalMs = 0;
-            int steamLookupCount = 0;
-            long igdbLookupTotalMs = 0;
-            int igdbLookupCount = 0;
-            long igdbSteamLookupTotalMs = 0;
-            int igdbSteamLookupCount = 0;
-            long rawgFallbackTotalMs = 0;
-            int rawgFallbackCount = 0;
-            long exeDetectionTotalMs = 0;
-            int exeDetectionCount = 0;
+            Stopwatch stopwatch = clickStopwatch ?? Stopwatch.StartNew();
+            LogSession("=== STARTING COMPLETE GAME LIBRARY SCAN ===");
+            LogSession($"Concurrency: heuristic={_concurrency.HeuristicWorkers}, validation={_concurrency.ValidationWorkers}, import={_concurrency.ImportWorkers}, network={_concurrency.NetworkOperations}, disk={_concurrency.DiskOperations}, folderSize={_concurrency.FolderSizeOperations}");
 
-            var cacheSw = Stopwatch.StartNew();
-            var scanCache = await ScanCache.LoadAsync();
-            cacheSw.Stop();
-            cacheLoadMs = cacheSw.ElapsedMilliseconds;
+            var run = new ScanRun(await ScanCache.LoadAsync().ConfigureAwait(false), progress, sourceFailed, candidateFailed);
+            var candidates = Channel.CreateUnbounded<GameCandidate>();
+            var games = Channel.CreateBounded<ValidatedScanCandidate>(new BoundedChannelOptions(_concurrency.ValidationBufferCapacity) { SingleReader = true });
 
-            // Saved on every exit, cancelled or failed included. Safe because an entry only lets
-            // the next scan skip re-validating its folder, never skip yielding it, and a folder
-            // this scan did not reach keeps whatever entry it loaded with.
-            bool cacheSaved = false;
+            // Lets an early exit stop the work even when the scan itself was not cancelled.
+            // Disposed once the work ends, since it may outlive this method.
+            var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            Task work = Task.WhenAll(
+                FindCandidatesAsync(candidates.Writer, run, stop.Token),
+                ValidateCandidatesAsync(candidates.Reader, games.Writer, run, stop.Token));
+            _ = work.ContinueWith(_ => stop.Dispose(), TaskScheduler.Default);
+
+            bool isComplete = false;
             try
             {
-                LogSession("=== STARTING COMPLETE GAME LIBRARY SCAN ===");
-                LogSession($"Concurrency: heuristic={_concurrency.HeuristicWorkers}, validation={_concurrency.ValidationWorkers}, import={_concurrency.ImportWorkers}, network={_concurrency.NetworkOperations}, disk={_concurrency.DiskOperations}, folderSize={_concurrency.FolderSizeOperations}");
-                progress?.Report("Starting comprehensive game scan...");
-
-                // PHASE 1: High-Reliability Launcher Integration
-                LogSession("\n=== PHASE 1: LAUNCHER INTEGRATION ===");
-                var remainingPlatformTasks = _platformScanners
-                    .Where(scanner => !ReferenceEquals(scanner, _steamScanner))
-                    .Select(scanner => ScanPlatformScannerAsync(scanner, progress, sourceFailed, cancellationToken))
-                    .ToList();
-                var steamTask = ScanPlatformScannerAsync(_steamScanner, progress, sourceFailed, cancellationToken);
-                var steamScan = await steamTask.ConfigureAwait(false);
-                var steamCandidates = steamScan.Candidates;
-                phase1Timings.Add((_steamScanner.PlatformName, steamScan.ElapsedMs, steamScan.Count));
-
-                var steamLibraryPaths = _steamScanner.KnownLibraryPaths
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToList();
-                _heuristicScanner.SetExcludedPaths(steamLibraryPaths);
-                LogSession($"  Steam library paths collected: {steamLibraryPaths.Count}");
-
-                if (steamCandidates.Count > 0)
+                await foreach (ValidatedScanCandidate game in games.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
                 {
-                    progress?.Report($"Queueing {steamCandidates.Count} Steam games while local scan continues...");
-                    foreach (var candidate in steamCandidates)
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-
-                        var batch = new ScanLogBatch(candidate.Name, candidate.Source);
-                        ValidatedScanCandidate early;
-
-                        // Fenced off per game: an iterator cannot catch around its yield, so the
-                        // work is done here and the yield follows. One bad install folder must not
-                        // end the scan for every game after it.
-                        try
-                        {
-                            if (NonGameSoftwareCatalog.IsNonGameCandidate(candidate) ||
-                                GameContentHeuristics.ShouldIgnoreCandidate(candidate.Name, candidate.FolderPath, candidate.Source, candidate.SteamAppId.HasValue))
-                            {
-                                batch.Flush("– SKIPPED", "utility/non-game heuristic");
-                                skippedUtility++;
-                                continue;
-                            }
-
-                            var exeSw = Stopwatch.StartNew();
-                            string executablePath = TryGetSteamGameExe(candidate.FolderPath);
-                            exeSw.Stop();
-                            exeDetectionTotalMs += exeSw.ElapsedMilliseconds;
-                            exeDetectionCount++;
-
-                            if (string.IsNullOrEmpty(executablePath))
-                            {
-                                batch.Log($"STEAM-EARLY queued via steam URI (no root exe, {exeSw.ElapsedMilliseconds}ms)");
-                            }
-                            else
-                            {
-                                batch.Log($"STEAM-EARLY -> {Path.GetFileName(executablePath)} ({exeSw.ElapsedMilliseconds}ms)");
-                            }
-
-                            scanCache.Upsert(candidate, candidate.Name, executablePath, candidate.SteamAppId, null, candidate.LaunchScriptPath);
-                            early = new ValidatedScanCandidate(
-                                candidate.SteamAppId,
-                                candidate.Name,
-                                null,
-                                candidate.Source,
-                                executablePath,
-                                candidate.FolderPath,
-                                candidate.LaunchScriptPath,
-                                IgdbId: null,
-                                EpicAppId: candidate.EpicAppId,
-                                LogBatch: batch,
-                                MetadataLookupName: candidate.MetadataLookupName);
-                        }
-                        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-                        {
-                            batch.Flush("✗ FAILED", $"steam candidate error: {ex.GetType().Name}: {ex.Message}");
-                            candidateFailed?.Invoke(new ImportIssue(DisplayName(candidate), GameImportPipeline.ClassifyFailure(ex)));
-                            continue;
-                        }
-
-                        earlySteamYielded++;
-                        yield return early;
-                    }
+                    yield return game;
                 }
 
-                var remainingPlatformScans = await Task.WhenAll(remainingPlatformTasks).ConfigureAwait(false);
-                foreach (var scan in remainingPlatformScans)
-                {
-                    phase1Timings.Add((scan.Scanner.PlatformName, scan.ElapsedMs, scan.Count));
-                    allCandidates.AddRange(scan.Candidates);
-                }
-
-                var allLibraryPaths = _platformScanners
-                    .SelectMany(s => s.KnownLibraryPaths)
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToList();
-                _heuristicScanner.SetExcludedPaths(allLibraryPaths);
-                LogSession($"  Platform library paths collected: {allLibraryPaths.Count}");
-
-                LogSession("\n=== PHASE 2: HEURISTIC SCANNING ===");
-                var phase2Sw = Stopwatch.StartNew();
-                progress?.Report("Scanning standard installation directories...");
-                var heuristicTask = _heuristicScanner.ScanAsync(progress, cancellationToken);
-
-                try
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var heuristicCandidates = await heuristicTask.ConfigureAwait(false);
-                    phase2Count = heuristicCandidates.Count;
-                    allCandidates.AddRange(heuristicCandidates);
-                    LogSession($"  Heuristic: {phase2Count} potential games (nested duplicates removed {_heuristicScanner.LastNestedDuplicateCount})");
-                }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    LogSession($"  Heuristic FAILED: {ex.Message}");
-                    sourceFailed?.Invoke(_heuristicScanner.PlatformName);
-                }
-                phase2Sw.Stop();
-                phase2Ms = phase2Sw.ElapsedMilliseconds;
-
-                // Dedup + catalog filter
-                var dedupSw = Stopwatch.StartNew();
-                int beforeDedup = allCandidates.Count;
-                allCandidates = allCandidates
-                    .GroupBy(c => c.FolderPath, StringComparer.OrdinalIgnoreCase)
-                    .Select(g => g.First())
-                    .ToList();
-                duplicateCount = beforeDedup - allCandidates.Count;
-
-                int beforeCatalogFilter = allCandidates.Count;
-                allCandidates = allCandidates
-                    .Where(candidate => !NonGameSoftwareCatalog.IsNonGameCandidate(candidate))
-                    .ToList();
-                catalogFiltered = beforeCatalogFilter - allCandidates.Count;
-                dedupSw.Stop();
-                dedupFilterMs = dedupSw.ElapsedMilliseconds;
-
-                LogSession($"\n  Dedup: removed {duplicateCount} duplicate folder paths");
-                if (catalogFiltered > 0)
-                {
-                    LogSession($"  Catalog filter: removed {catalogFiltered} utility entries");
-                }
-                LogSession($"  Unique candidates: {allCandidates.Count} ({dedupFilterMs}ms)");
-
-                // PHASE 3: External Validation & Enrichment + EXE Detection
-                LogSession("\n=== PHASE 3: VALIDATION & EXE DETECTION ===");
-                progress?.Report($"Validating and analyzing {allCandidates.Count} candidates...");
-                var phase3Sw = Stopwatch.StartNew();
-
-                var metrics = new ValidationMetrics
-                {
-                    CacheHits = cacheHits,
-                    NewValidated = newValidated,
-                    RejectedNoExe = rejectedNoExe,
-                    RejectedMetadata = rejectedMetadata,
-                    RejectedIgdbYear = rejectedIgdbYear,
-                    SkippedUtility = skippedUtility,
-                    SteamLookupTotalMs = steamLookupTotalMs,
-                    SteamLookupCount = steamLookupCount,
-                    IgdbLookupTotalMs = igdbLookupTotalMs,
-                    IgdbLookupCount = igdbLookupCount,
-                    IgdbSteamLookupTotalMs = igdbSteamLookupTotalMs,
-                    IgdbSteamLookupCount = igdbSteamLookupCount,
-                    RawgFallbackTotalMs = rawgFallbackTotalMs,
-                    RawgFallbackCount = rawgFallbackCount,
-                    ExeDetectionTotalMs = exeDetectionTotalMs,
-                    ExeDetectionCount = exeDetectionCount
-                };
-
-                await foreach (var validated in ValidateCandidatesInParallelAsync(
-                    allCandidates, scanCache, metrics, progress, sourceFailed, candidateFailed, cancellationToken).ConfigureAwait(false))
-                {
-                    yield return validated;
-                }
-
-                cacheHits = metrics.CacheHits;
-                newValidated = metrics.NewValidated;
-                rejectedNoExe = metrics.RejectedNoExe;
-                rejectedMetadata = metrics.RejectedMetadata;
-                rejectedIgdbYear = metrics.RejectedIgdbYear;
-                skippedUtility = metrics.SkippedUtility;
-                steamLookupTotalMs = metrics.SteamLookupTotalMs;
-                steamLookupCount = metrics.SteamLookupCount;
-                igdbLookupTotalMs = metrics.IgdbLookupTotalMs;
-                igdbLookupCount = metrics.IgdbLookupCount;
-                igdbSteamLookupTotalMs = metrics.IgdbSteamLookupTotalMs;
-                igdbSteamLookupCount = metrics.IgdbSteamLookupCount;
-                rawgFallbackTotalMs = metrics.RawgFallbackTotalMs;
-                rawgFallbackCount = metrics.RawgFallbackCount;
-                exeDetectionTotalMs = metrics.ExeDetectionTotalMs;
-                exeDetectionCount = metrics.ExeDetectionCount;
-
-                phase3Sw.Stop();
-                phase3Ms = phase3Sw.ElapsedMilliseconds;
-
-                var saveSw = Stopwatch.StartNew();
-                cacheSaved = true;
-                await scanCache.SaveAsync().ConfigureAwait(false);
-                saveSw.Stop();
-                cacheSaveMs = saveSw.ElapsedMilliseconds;
-
-                progress?.Report("Scan complete.");
-                if (ownStopwatch)
-                    totalStopwatch.Stop();
-
-                // Summary
-                int totalFound = cacheHits + newValidated + earlySteamYielded;
-                int totalRejected = rejectedNoExe + rejectedMetadata + skippedUtility;
-                string phase1Breakdown = string.Join(", ",
-                    phase1Timings
-                        .OrderByDescending(t => t.Ms)
-                        .Select(t => $"{t.Name}: {t.Ms}ms ({t.Count})"));
-
-                LogSummary($"Scanner time:     {totalStopwatch.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)}s");
-                LogSummary($"Candidates:       {allCandidates.Count} unique (dedup removed {duplicateCount}, catalog removed {catalogFiltered})");
-                LogSummary($"Games yielded:    {totalFound} (Steam early: {earlySteamYielded}, cache: {cacheHits}, validated: {newValidated})");
-                LogSummary($"Rejected:         {totalRejected} (no-exe: {rejectedNoExe}, metadata: {rejectedMetadata}, IGDB-year: {rejectedIgdbYear}, utility: {skippedUtility})");
-                LogSummary($"Launcher discovery: {phase1Breakdown}");
-                LogSummary($"Heuristic scan:   {phase2Ms}ms ({phase2Count} candidates)");
-                LogSummary($"Validation + enqueue wall: {phase3Ms}ms");
-                if (exeDetectionCount > 0)
-                    LogSummary($"  ExeDetect:      {exeDetectionTotalMs}ms aggregate ({exeDetectionCount} calls)");
-                if (igdbLookupCount > 0)
-                    LogSummary($"  IGDB lookup:    {igdbLookupTotalMs}ms aggregate ({igdbLookupCount} calls)");
-                if (igdbSteamLookupCount > 0)
-                    LogSummary($"  IGDB→Steam:     {igdbSteamLookupTotalMs}ms aggregate ({igdbSteamLookupCount} calls)");
-                if (steamLookupCount > 0)
-                    LogSummary($"  Steam fallback: {steamLookupTotalMs}ms aggregate ({steamLookupCount} calls)");
-                if (rawgFallbackCount > 0)
-                    LogSummary($"  RAWG fallback:  {rawgFallbackTotalMs}ms aggregate ({rawgFallbackCount} calls)");
-                LogSummary($"Dedup/filter:     {dedupFilterMs}ms");
-                LogSummary($"Cache load/save:  {cacheLoadMs}ms / {cacheSaveMs}ms");
+                await work.ConfigureAwait(false);
+                isComplete = true;
             }
             finally
             {
-                if (!cacheSaved)
-                {
-                    await scanCache.SaveAsync().ConfigureAwait(false);
-                    LogSession("  Scan ended early, kept what was validated");
-                }
-            }
-        }
-
-        private async IAsyncEnumerable<ValidatedScanCandidate> ValidateCandidatesInParallelAsync(
-            IReadOnlyList<GameCandidate> candidates,
-            ScanCache scanCache,
-            ValidationMetrics metrics,
-            IProgress<string>? progress,
-            Action<string>? sourceFailed,
-            Action<ImportIssue>? candidateFailed,
-            [EnumeratorCancellation] CancellationToken cancellationToken)
-        {
-            var output = Channel.CreateBounded<ValidatedScanCandidate>(new BoundedChannelOptions(_concurrency.ValidationBufferCapacity)
-            {
-                SingleReader = true,
-                SingleWriter = false,
-                FullMode = BoundedChannelFullMode.Wait
-            });
-            int processed = 0;
-            // Lets an early exit stop the workers even when the scan itself was not cancelled.
-            // Disposed once the producer ends, since workers may outlive this method.
-            var workersCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            var workersToken = workersCts.Token;
-
-            Task producer = Task.Run(async () =>
-            {
-                Exception? failure = null;
-                try
-                {
-                    var options = new ParallelOptions
-                    {
-                        CancellationToken = workersToken,
-                        MaxDegreeOfParallelism = _concurrency.ValidationWorkers
-                    };
-
-                    await Parallel.ForEachAsync(candidates, options, async (candidate, ct) =>
-                    {
-                        int current = Interlocked.Increment(ref processed);
-                        progress?.Report($"Validating {current}/{candidates.Count}: {candidate.Name}");
-                        var result = await ValidateCandidateSafelyAsync(candidate, scanCache, metrics, sourceFailed, candidateFailed, ct).ConfigureAwait(false);
-                        if (result != null)
-                        {
-                            await output.Writer.WriteAsync(result, ct).ConfigureAwait(false);
-                        }
-                    }).ConfigureAwait(false);
-                }
-                catch (Exception ex)
-                {
-                    failure = ex;
-                }
-                finally
-                {
-                    output.Writer.TryComplete(failure);
-                }
-            }, workersToken);
-            _ = producer.ContinueWith(_ => workersCts.Dispose(), TaskScheduler.Default);
-
-            bool drained = false;
-            try
-            {
-                await foreach (var result in output.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
-                {
-                    yield return result;
-                }
-
-                drained = true;
-                await producer.ConfigureAwait(false);
-            }
-            finally
-            {
-                // On an early exit, stop the workers and give them a moment so most finished
-                // lookups reach the scan cache before the caller saves it. Not unbounded: a worker
-                // in a lookup without a token would hold the cancel up to the HTTP timeout. A late
-                // write is only lost from the save, and that folder is validated again next scan.
-                if (!drained)
+                if (!isComplete)
                 {
                     try
                     {
-                        workersCts.Cancel();
+                        stop.Cancel();
                     }
                     catch (ObjectDisposedException)
                     {
-                        // The producer already finished.
+                        // The work already ended.
                     }
-                    await Task.WhenAny(producer, Task.Delay(TimeSpan.FromSeconds(2))).ConfigureAwait(false);
+
+                    // A moment for finished lookups to reach the cache. Not unbounded: a lookup
+                    // without a token would hold the cancel up to the HTTP timeout. A late write is
+                    // only lost from the cache, and that folder is validated again next scan.
+                    await Task.WhenAny(work, Task.Delay(TimeSpan.FromSeconds(2))).ConfigureAwait(false);
+                    LogSession("  Scan ended early, kept what was validated");
                 }
+
+                // Saved on every exit. Safe because an entry only lets the next scan skip
+                // re-validating its folder, never skip yielding it, and a folder this scan did not
+                // reach keeps whatever entry it loaded with.
+                await run.Cache.SaveAsync().ConfigureAwait(false);
+            }
+
+            progress?.Report("Scan complete.");
+            LogSummary(run, stopwatch.Elapsed);
+        }
+
+        /// <summary>
+        /// Asks all launchers at once, then searches the folders none of them answers for. Every
+        /// candidate goes out the moment it is found.
+        /// </summary>
+        private async Task FindCandidatesAsync(ChannelWriter<GameCandidate> candidates, ScanRun run, CancellationToken cancellationToken)
+        {
+            Exception? failure = null;
+            try
+            {
+                var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                void Found(GameCandidate candidate)
+                {
+                    // Steam tells its games apart by id, and two of them may share a folder.
+                    if (!candidate.SteamAppId.HasValue)
+                    {
+                        lock (folders)
+                        {
+                            if (!folders.Add(candidate.FolderPath))
+                                return;
+                        }
+                    }
+
+                    Interlocked.Increment(ref run.Candidates);
+                    candidates.TryWrite(candidate);
+                }
+
+                await Task.WhenAll(_launchers.Select(launcher => Task.Run(
+                    async () =>
+                    {
+                        var scan = await ScanPlatformScannerAsync(launcher, run.Progress, run.SourceFailed, cancellationToken).ConfigureAwait(false);
+                        scan.Candidates.ForEach(Found);
+                    },
+                    cancellationToken))).ConfigureAwait(false);
+
+                List<string> launcherFolders = _launchers
+                    .SelectMany(launcher => launcher.KnownLibraryPaths)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                run.Progress?.Report("Scanning standard installation directories...");
+                var stopwatch = Stopwatch.StartNew();
+                int found = 0;
+                try
+                {
+                    await _folders.ScanAsync(
+                        launcherFolders,
+                        candidate =>
+                        {
+                            Interlocked.Increment(ref found);
+                            Found(candidate);
+                        },
+                        cancellationToken).ConfigureAwait(false);
+                    LogSession($"  {HeuristicScanner.SourceName}: {found} candidates in {stopwatch.ElapsedMilliseconds}ms ({launcherFolders.Count} launcher folders left out)");
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+                {
+                    LogSession($"  {HeuristicScanner.SourceName} FAILED: {ex.Message}");
+                    run.SourceFailed?.Invoke(HeuristicScanner.SourceName);
+                }
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+            finally
+            {
+                candidates.Complete(failure);
+            }
+        }
+
+        private async Task ValidateCandidatesAsync(ChannelReader<GameCandidate> candidates, ChannelWriter<ValidatedScanCandidate> games, ScanRun run, CancellationToken cancellationToken)
+        {
+            Exception? failure = null;
+            try
+            {
+                var options = new ParallelOptions
+                {
+                    CancellationToken = cancellationToken,
+                    MaxDegreeOfParallelism = _concurrency.ValidationWorkers
+                };
+                await Parallel.ForEachAsync(candidates.ReadAllAsync(cancellationToken), options, async (candidate, ct) =>
+                {
+                    run.Progress?.Report($"Validating {candidate.Name}");
+                    if (await ValidateCandidateSafelyAsync(candidate, run, ct).ConfigureAwait(false) is { } game)
+                        await games.WriteAsync(game, ct).ConfigureAwait(false);
+                }).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+            finally
+            {
+                games.Complete(failure);
             }
         }
 
         /// <summary>
-        /// One candidate's validation, fenced off from the rest. Left alone, an exception here
-        /// faulted Parallel.ForEachAsync, which cancelled every other candidate and ended the
-        /// whole scan as failed.
+        /// One candidate's validation, fenced off from the rest: one bad install folder must not end
+        /// the scan for every other game.
         /// </summary>
-        private async Task<ValidatedScanCandidate?> ValidateCandidateSafelyAsync(
-            GameCandidate candidate,
-            ScanCache scanCache,
-            ValidationMetrics metrics,
-            Action<string>? sourceFailed,
-            Action<ImportIssue>? candidateFailed,
-            CancellationToken cancellationToken)
+        private async Task<ValidatedScanCandidate?> ValidateCandidateSafelyAsync(GameCandidate candidate, ScanRun run, CancellationToken cancellationToken)
         {
             try
             {
-                return await ValidateCandidateAsync(candidate, scanCache, metrics, sourceFailed, candidateFailed, cancellationToken).ConfigureAwait(false);
+                return candidate.SteamAppId.HasValue
+                    ? ValidateSteamCandidate(candidate, run)
+                    : await ValidateCandidateAsync(candidate, run, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -519,9 +298,46 @@ namespace Codec.Services.Scanning
             catch (Exception ex)
             {
                 LogSession($"  Validation FAILED for '{candidate.Name}' ({candidate.FolderPath}): {ex.GetType().Name}: {ex.Message}");
-                candidateFailed?.Invoke(new ImportIssue(DisplayName(candidate), GameImportPipeline.ClassifyFailure(ex)));
+                run.CandidateFailed?.Invoke(new ImportIssue(DisplayName(candidate), GameImportPipeline.ClassifyFailure(ex)));
                 return null;
             }
+        }
+
+        /// <summary>Steam names the game and starts it, so there is nothing to look up.</summary>
+        private static ValidatedScanCandidate? ValidateSteamCandidate(GameCandidate candidate, ScanRun run)
+        {
+            var batch = new ScanLogBatch(candidate.Name, candidate.Source);
+            if (IsUtility(candidate, batch, run))
+                return null;
+
+            string executablePath = TryGetSteamGameExe(candidate.FolderPath);
+            batch.Log($"CANDIDATE folder='{candidate.FolderPath}' exe='{Path.GetFileName(executablePath)}'");
+            run.Cache.Upsert(candidate, candidate.Name, executablePath, candidate.SteamAppId, null, candidate.LaunchScriptPath);
+            Interlocked.Increment(ref run.SteamGames);
+            return new ValidatedScanCandidate(
+                candidate.SteamAppId,
+                candidate.Name,
+                null,
+                candidate.Source,
+                executablePath,
+                candidate.FolderPath,
+                candidate.LaunchScriptPath,
+                EpicAppId: candidate.EpicAppId,
+                LogBatch: batch,
+                MetadataLookupName: candidate.MetadataLookupName);
+        }
+
+        private static bool IsUtility(GameCandidate candidate, ScanLogBatch batch, ScanRun run)
+        {
+            if (!NonGameSoftwareCatalog.IsNonGameCandidate(candidate) &&
+                !GameContentHeuristics.ShouldIgnoreCandidate(candidate.Name, candidate.FolderPath, candidate.Source, candidate.SteamAppId.HasValue))
+            {
+                return false;
+            }
+
+            batch.Flush("– SKIPPED", "utility/non-game heuristic");
+            Interlocked.Increment(ref run.SkippedUtility);
+            return true;
         }
 
         private static string DisplayName(GameCandidate candidate)
@@ -533,112 +349,43 @@ namespace Codec.Services.Scanning
             return string.IsNullOrWhiteSpace(folder) ? "Unknown game" : folder;
         }
 
-        private async Task<ValidatedScanCandidate?> ValidateCandidateAsync(
-            GameCandidate candidate,
-            ScanCache scanCache,
-            ValidationMetrics metrics,
-            Action<string>? sourceFailed,
-            Action<ImportIssue>? candidateFailed,
-            CancellationToken cancellationToken)
+        private async Task<ValidatedScanCandidate?> ValidateCandidateAsync(GameCandidate candidate, ScanRun run, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var batch = new ScanLogBatch(candidate.Name, candidate.Source);
             batch.Log($"CANDIDATE folder='{candidate.FolderPath}'");
-            bool isHeuristicSource = IsHeuristicSource(candidate.Source);
-            bool isFromLauncher = !isHeuristicSource;
-
-            if (NonGameSoftwareCatalog.IsNonGameCandidate(candidate) ||
-                GameContentHeuristics.ShouldIgnoreCandidate(candidate.Name, candidate.FolderPath, candidate.Source, candidate.SteamAppId.HasValue))
-            {
-                batch.Flush("– SKIPPED", "utility/non-game heuristic");
-                Interlocked.Increment(ref metrics.SkippedUtility);
+            if (IsUtility(candidate, batch, run))
                 return null;
-            }
 
-            if (scanCache.TryGetValid(candidate, out var cachedResult))
-            {
-                bool cachedIsSteamSource = string.Equals(candidate.Source, "Steam", StringComparison.OrdinalIgnoreCase);
-                var cachedCopyrightYears = !string.IsNullOrEmpty(cachedResult.ExecutablePath)
-                    ? _gameName.TryGetExeCopyrightYears(cachedResult.ExecutablePath)
-                    : new HashSet<int>();
+            if (run.Cache.TryGetValid(candidate, out var known))
+                return UseCache(known, batch, run);
 
-                if (!cachedIsSteamSource && !cachedResult.IgdbId.HasValue && cachedCopyrightYears.Count > 0)
-                {
-                    batch.Log("CACHE-STALE missing IGDB year validation");
-                    scanCache.Invalidate(candidate.FolderPath);
-                }
-                else if (cachedResult.SteamAppId.HasValue && !cachedIsSteamSource &&
-                         (await _gameName.TrySteamAppMatchLocalGameAsync(cachedResult.SteamAppId.Value, candidate.Name, cachedResult.ExecutablePath, cancellationToken).ConfigureAwait(false)).Outcome
-                             == GameNameService.SteamAppMatchOutcome.Mismatched)
-                {
-                    batch.Log($"CACHE-STALE rejected cached steam={cachedResult.SteamAppId}");
-                    scanCache.Invalidate(candidate.FolderPath);
-                }
-                else
-                {
-                    batch.Log($"CACHE-HIT (cached {cachedResult.CachedAtUtc:u})");
-                    Interlocked.Increment(ref metrics.CacheHits);
-                    return new ValidatedScanCandidate(
-                        cachedResult.SteamAppId, cachedResult.GameName, cachedResult.RawgId,
-                        cachedResult.ImportSource, cachedResult.ExecutablePath, cachedResult.FolderPath,
-                        cachedResult.LaunchScriptPath, cachedResult.IgdbId, cachedResult.EpicAppId,
-                        batch, cachedResult.MetadataLookupName);
-                }
-            }
+            // The search for the program and the question to IGDB run side by side.
+            Task<LocalProgram> programSearch = FindProgramAsync(candidate, run, cancellationToken);
+            bool isRiotSource = string.Equals(candidate.Source, PlatformSourceNames.RiotGames, StringComparison.OrdinalIgnoreCase);
+            var igdbSw = Stopwatch.StartNew();
+            Task<(int? Id, int? ReleaseYear)>? igdbSearch = isRiotSource
+                ? null
+                : _igdb.FindIgdbMatchByNameAsync(candidate.Name, CopyrightYearsAsync(programSearch));
 
-            var exeSw = Stopwatch.StartNew();
-            string executablePath;
+            LocalProgram program;
             try
             {
-                if (candidate.SteamAppId.HasValue)
-                {
-                    executablePath = TryGetSteamGameExe(candidate.FolderPath);
-                }
-                else if (!string.IsNullOrWhiteSpace(candidate.EpicAppId))
-                {
-                    executablePath = TryGetExecutableHint(candidate);
-                }
-                else if (ShouldUseFullExecutableDetection(candidate))
-                {
-                    executablePath = _resourceLimiter is null
-                        ? ExecutableDetector.ExecuteDetectionFunnel(candidate.FolderPath, candidate.Name)
-                        : await _resourceLimiter.RunDiskAsync(ct => Task.Run(
-                            () => ExecutableDetector.ExecuteDetectionFunnel(candidate.FolderPath, candidate.Name), ct),
-                            cancellationToken).ConfigureAwait(false);
-                }
-                else
-                {
-                    executablePath = string.Empty;
-                    bool hasLaunchScript = !string.IsNullOrWhiteSpace(candidate.LaunchScriptPath) && File.Exists(candidate.LaunchScriptPath);
-                    if (!hasLaunchScript && !CanTrustMissingExecutable(candidate))
-                    {
-                        batch.Flush("✗ REJECTED", "no platform launch target");
-                        Interlocked.Increment(ref metrics.RejectedNoExe);
-                        return null;
-                    }
-                }
+                program = await programSearch.ConfigureAwait(false);
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 batch.Flush("✗ REJECTED", $"exe-detect error: {ex.GetType().Name}: {ex.Message}");
-                Interlocked.Increment(ref metrics.RejectedNoExe);
+                Interlocked.Increment(ref run.RejectedNoExe);
                 return null;
             }
-            finally
-            {
-                exeSw.Stop();
-                Interlocked.Add(ref metrics.ExeDetectionTotalMs, exeSw.ElapsedMilliseconds);
-                Interlocked.Increment(ref metrics.ExeDetectionCount);
-            }
 
-            if (ShouldUseFullExecutableDetection(candidate) && string.IsNullOrEmpty(executablePath))
+            bool isHeuristicSource = IsHeuristicSource(candidate.Source);
+            string executablePath = program.Path;
+            if (string.IsNullOrEmpty(executablePath) && !HasLaunchTarget(candidate))
             {
-                batch.Flush("✗ REJECTED", $"no exe (exe-detect {exeSw.ElapsedMilliseconds}ms)");
-                Interlocked.Increment(ref metrics.RejectedNoExe);
+                batch.Flush("✗ REJECTED", isHeuristicSource ? "no exe" : "no platform launch target");
+                Interlocked.Increment(ref run.RejectedNoExe);
                 return null;
             }
             if (isHeuristicSource)
@@ -648,175 +395,180 @@ namespace Codec.Services.Scanning
             if (GameContentHeuristics.IsBlockedExecutable(executablePath))
             {
                 batch.Flush("– SKIPPED", $"blocked exe '{Path.GetFileName(executablePath)}'");
-                Interlocked.Increment(ref metrics.SkippedUtility);
+                Interlocked.Increment(ref run.SkippedUtility);
                 return null;
             }
 
-            var executableCopyright = !string.IsNullOrEmpty(executablePath)
-                ? _gameName.TryGetExeCopyrightInfo(executablePath)
-                : GameNameService.ExeCopyrightInfo.Empty;
-            LogExecutableCopyright(batch, executablePath, executableCopyright);
+            LogExecutableCopyright(batch, executablePath, program.Copyright);
 
-            int? steamId = candidate.SteamAppId;
+            int? steamId = null;
             int? igdbId = null;
             int? rawgId = null;
-            bool isRiotSource = string.Equals(candidate.Source, "Riot Games", StringComparison.OrdinalIgnoreCase);
-            bool igdbYearRejected = false;
             bool lookupFailed = false;
             bool steamMatchUnverified = false;
-            var externalSw = Stopwatch.StartNew();
 
-            try
+            if (igdbSearch != null)
             {
-                async Task ResolveExternalAsync(CancellationToken ct)
+                bool igdbCallFailed = false;
+                try
                 {
-                    bool igdbCallFailed = false;
-                    if (!steamId.HasValue && !isRiotSource)
+                    igdbId = (await igdbSearch.ConfigureAwait(false)).Id;
+                    if (igdbId.HasValue)
+                        steamId = await _igdb.FindSteamIdByIgdbIdAsync(igdbId.Value).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    batch.Log($"IGDB-VALIDATE FAILED: {ex.Message}");
+                    igdbCallFailed = true;
+                    lookupFailed = true;
+                }
+                finally
+                {
+                    Interlocked.Add(ref run.IgdbLookupTotalMs, igdbSw.ElapsedMilliseconds);
+                    Interlocked.Increment(ref run.IgdbLookupCount);
+                }
+
+                // An IGDB failure is not a verdict: skip the year check it would have made, but
+                // still try Steam and RAWG, as the import pipeline does.
+                if (!igdbId.HasValue && !igdbCallFailed && program.Copyright.Years.Count > 0)
+                {
+                    batch.Flush("✗ REJECTED", $"no IGDB release-year match for exe©{string.Join("/", program.Copyright.Years.Order())}");
+                    run.Cache.Reject(candidate, executablePath);
+                    Interlocked.Increment(ref run.RejectedMetadata);
+                    Interlocked.Increment(ref run.RejectedIgdbYear);
+                    return null;
+                }
+
+                if (!igdbId.HasValue && isHeuristicSource)
+                {
+                    var steamSw = Stopwatch.StartNew();
+                    try
                     {
-                        try
+                        var found = await _gameName.FindGameIdsAsync(executablePath, nameHint: candidate.Name).ConfigureAwait(false);
+                        if (found.steamId.HasValue)
                         {
-                            var igdbSw = Stopwatch.StartNew();
-                            try
+                            var checkedMatch = await _gameName.TrySteamAppMatchLocalGameAsync(found.steamId.Value, candidate.Name, executablePath, cancellationToken).ConfigureAwait(false);
+                            if (checkedMatch.Outcome == GameNameService.SteamAppMatchOutcome.Matched)
                             {
-                                var match = await _igdb.FindIgdbMatchByNameAsync(candidate.Name, executableCopyright.Years).ConfigureAwait(false);
-                                igdbId = match.Id;
+                                steamId = found.steamId;
                             }
-                            finally
+                            else if (checkedMatch.Outcome == GameNameService.SteamAppMatchOutcome.LookupFailed)
                             {
-                                igdbSw.Stop();
-                                Interlocked.Add(ref metrics.IgdbLookupTotalMs, igdbSw.ElapsedMilliseconds);
-                                Interlocked.Increment(ref metrics.IgdbLookupCount);
-                            }
-
-                            if (igdbId.HasValue)
-                            {
-                                var igdbSteamSw = Stopwatch.StartNew();
-                                try
-                                {
-                                    steamId = await _igdb.FindSteamIdByIgdbIdAsync(igdbId.Value).ConfigureAwait(false);
-                                }
-                                finally
-                                {
-                                    igdbSteamSw.Stop();
-                                    Interlocked.Add(ref metrics.IgdbSteamLookupTotalMs, igdbSteamSw.ElapsedMilliseconds);
-                                    Interlocked.Increment(ref metrics.IgdbSteamLookupCount);
-                                }
-                            }
-                        }
-                        catch (Exception ex)
-                        {
-                            batch.Log($"IGDB-VALIDATE FAILED: {ex.Message}");
-                            igdbCallFailed = true;
-                            lookupFailed = true;
-                        }
-
-                        // An IGDB failure is not a verdict: skip the year check it would have
-                        // made, but still try Steam and RAWG, as the import pipeline does.
-                        if (!igdbId.HasValue)
-                        {
-                            if (!igdbCallFailed && executableCopyright.Years.Count > 0)
-                            {
-                                igdbYearRejected = true;
-                                return;
-                            }
-
-                            if (isHeuristicSource)
-                            {
-                                var steamSw = Stopwatch.StartNew();
-                                try
-                                {
-                                    var found = await _gameName.FindGameIdsAsync(executablePath, nameHint: candidate.Name).ConfigureAwait(false);
-                                    if (found.steamId.HasValue)
-                                    {
-                                        var checkedMatch = await _gameName.TrySteamAppMatchLocalGameAsync(found.steamId.Value, candidate.Name, executablePath, ct).ConfigureAwait(false);
-                                        if (checkedMatch.Outcome == GameNameService.SteamAppMatchOutcome.Matched)
-                                        {
-                                            steamId = found.steamId;
-                                        }
-                                        else if (checkedMatch.Outcome == GameNameService.SteamAppMatchOutcome.LookupFailed)
-                                        {
-                                            // A failed call is no verdict against the id the local files named.
-                                            // Keep it, but the match is unverified, so the scan is not clean.
-                                            batch.Log($"STEAM-FALLBACK unverified steam={found.steamId}, lookup failed");
-                                            steamId = found.steamId;
-                                            lookupFailed = true;
-                                            steamMatchUnverified = true;
-                                        }
-                                    }
-                                }
-                                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
-                                {
-                                    batch.Log($"STEAM-FALLBACK FAILED: {ex.Message}");
-                                    lookupFailed = true;
-                                }
-                                finally
-                                {
-                                    steamSw.Stop();
-                                    Interlocked.Add(ref metrics.SteamLookupTotalMs, steamSw.ElapsedMilliseconds);
-                                    Interlocked.Increment(ref metrics.SteamLookupCount);
-                                }
-                            }
-
-                            if (!steamId.HasValue)
-                            {
-                                var rawgSw = Stopwatch.StartNew();
-                                try
-                                {
-                                    var rawg = await ValidateAndFetchRawgIdAsync(batch, candidate.Name).ConfigureAwait(false);
-                                    rawgId = rawg.Id;
-                                    lookupFailed |= rawg.Failed;
-                                }
-                                finally
-                                {
-                                    rawgSw.Stop();
-                                    Interlocked.Add(ref metrics.RawgFallbackTotalMs, rawgSw.ElapsedMilliseconds);
-                                    Interlocked.Increment(ref metrics.RawgFallbackCount);
-                                }
+                                // A failed call is no verdict against the id the local files named.
+                                // Keep it, but the match is unverified, so the scan is not clean.
+                                batch.Log($"STEAM-FALLBACK unverified steam={found.steamId}, lookup failed");
+                                steamId = found.steamId;
+                                lookupFailed = true;
+                                steamMatchUnverified = true;
                             }
                         }
                     }
+                    catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+                    {
+                        batch.Log($"STEAM-FALLBACK FAILED: {ex.Message}");
+                        lookupFailed = true;
+                    }
+                    finally
+                    {
+                        Interlocked.Add(ref run.SteamLookupTotalMs, steamSw.ElapsedMilliseconds);
+                        Interlocked.Increment(ref run.SteamLookupCount);
+                    }
                 }
 
-                await ResolveExternalAsync(cancellationToken).ConfigureAwait(false);
-            }
-            finally
-            {
-                externalSw.Stop();
-            }
-
-            if (igdbYearRejected)
-            {
-                batch.Flush("✗ REJECTED", $"no IGDB release-year match for exe©{string.Join("/", executableCopyright.Years.Order())}");
-                Interlocked.Increment(ref metrics.RejectedMetadata);
-                Interlocked.Increment(ref metrics.RejectedIgdbYear);
-                return null;
+                if (!igdbId.HasValue && !steamId.HasValue)
+                {
+                    var rawgSw = Stopwatch.StartNew();
+                    var rawg = await ValidateAndFetchRawgIdAsync(batch, candidate.Name).ConfigureAwait(false);
+                    rawgId = rawg.Id;
+                    lookupFailed |= rawg.Failed;
+                    Interlocked.Add(ref run.RawgFallbackTotalMs, rawgSw.ElapsedMilliseconds);
+                    Interlocked.Increment(ref run.RawgFallbackCount);
+                }
             }
 
             if (!steamId.HasValue && !igdbId.HasValue && !rawgId.HasValue &&
-                !isFromLauncher && !candidate.HasStrongGameSignals)
+                isHeuristicSource && !candidate.HasStrongGameSignals)
             {
-                batch.Flush("✗ REJECTED", $"no IGDB/RAWG match (validate {externalSw.ElapsedMilliseconds}ms){(lookupFailed ? ", lookup failed" : string.Empty)}");
-                Interlocked.Increment(ref metrics.RejectedMetadata);
+                batch.Flush("✗ REJECTED", $"no IGDB/RAWG match{(lookupFailed ? ", lookup failed" : string.Empty)}");
+                Interlocked.Increment(ref run.RejectedMetadata);
                 // Rejected because a lookup failed, not because it is not a game: the scan
                 // could not check this folder, and must not read as a clean result.
                 // Not listed for the player: without the lookup this folder is not known to be
                 // a game at all, and offline that would list every unconfirmed folder.
                 if (lookupFailed)
-                    sourceFailed?.Invoke(GameLookupSourceName);
+                    run.SourceFailed?.Invoke(GameLookupSourceName);
+                else
+                    run.Cache.Reject(candidate, executablePath);
                 return null;
             }
 
             if (steamMatchUnverified)
-                sourceFailed?.Invoke(GameLookupSourceName);
+                run.SourceFailed?.Invoke(GameLookupSourceName);
 
             batch.Log($"VALIDATED steam={steamId?.ToString() ?? "-"} epic={candidate.EpicAppId ?? "-"} igdb={igdbId?.ToString() ?? "-"} rawg={rawgId?.ToString() ?? "-"}");
-            scanCache.Upsert(candidate, candidate.Name, executablePath, steamId, rawgId, candidate.LaunchScriptPath, igdbId);
-            Interlocked.Increment(ref metrics.NewValidated);
+            // An entry stands for a finished check. What a failed lookup left open is checked again next time.
+            if (!lookupFailed)
+                run.Cache.Upsert(candidate, candidate.Name, executablePath, steamId, rawgId, candidate.LaunchScriptPath, igdbId);
+            Interlocked.Increment(ref run.NewValidated);
             return new ValidatedScanCandidate(
                 steamId, candidate.Name, rawgId, candidate.Source, executablePath,
                 candidate.FolderPath, candidate.LaunchScriptPath, igdbId, candidate.EpicAppId,
                 batch, candidate.MetadataLookupName);
         }
+
+        private static ValidatedScanCandidate? UseCache(ScanCache.CachedScanResult cached, ScanLogBatch batch, ScanRun run)
+        {
+            if (cached.IsRejected)
+            {
+                batch.Flush("✗ REJECTED", $"unknown to every database (asked {cached.CachedAtUtc:u})");
+                Interlocked.Increment(ref run.RejectedMetadata);
+                return null;
+            }
+
+            batch.Log($"CACHE-HIT (cached {cached.CachedAtUtc:u})");
+            Interlocked.Increment(ref run.CacheHits);
+            return new ValidatedScanCandidate(
+                cached.SteamAppId, cached.GameName, cached.RawgId,
+                cached.ImportSource, cached.ExecutablePath, cached.FolderPath,
+                cached.LaunchScriptPath, cached.IgdbId, cached.EpicAppId,
+                batch, cached.MetadataLookupName);
+        }
+
+        /// <summary>The file that starts the game, empty where a launcher does, and what it says about its copyright.</summary>
+        private sealed record LocalProgram(string Path, GameNameService.ExeCopyrightInfo Copyright);
+
+        private async Task<LocalProgram> FindProgramAsync(GameCandidate candidate, ScanRun run, CancellationToken cancellationToken)
+        {
+            var stopwatch = Stopwatch.StartNew();
+            try
+            {
+                Task<LocalProgram> Find(CancellationToken ct) => Task.Run(
+                    () =>
+                    {
+                        string path = ShouldUseFullExecutableDetection(candidate)
+                            ? ExecutableDetector.ExecuteDetectionFunnel(candidate.FolderPath, candidate.Name)
+                            : TryGetExecutableHint(candidate);
+                        return new LocalProgram(path, path.Length > 0 ? _gameName.TryGetExeCopyrightInfo(path) : GameNameService.ExeCopyrightInfo.Empty);
+                    },
+                    ct);
+
+                return _resourceLimiter is null
+                    ? await Find(cancellationToken).ConfigureAwait(false)
+                    : await _resourceLimiter.RunDiskAsync(Find, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                Interlocked.Add(ref run.ExeDetectionTotalMs, stopwatch.ElapsedMilliseconds);
+                Interlocked.Increment(ref run.ExeDetectionCount);
+            }
+        }
+
+        private static async Task<IReadOnlySet<int>?> CopyrightYearsAsync(Task<LocalProgram> program) =>
+            (await program.ConfigureAwait(false)).Copyright.Years;
+
+        private static bool HasLaunchTarget(GameCandidate candidate) =>
+            CanTrustMissingExecutable(candidate) ||
+            (!string.IsNullOrWhiteSpace(candidate.LaunchScriptPath) && File.Exists(candidate.LaunchScriptPath));
 
         internal static void LogSession(string line)
         {
@@ -824,21 +576,28 @@ namespace Codec.Services.Scanning
             ScanLogFile.WriteSession(line);
         }
 
-        private static void LogSummary(string line)
+        private static void LogSummary(ScanRun run, TimeSpan elapsed)
         {
-            Debug.WriteLine(line);
-            ScanLogFile.WriteSummary(line);
-        }
+            Line($"Scanner time:     {elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)}s");
+            Line($"Candidates:       {run.Candidates}");
+            Line($"Games yielded:    {run.SteamGames + run.CacheHits + run.NewValidated} (Steam: {run.SteamGames}, cache: {run.CacheHits}, validated: {run.NewValidated})");
+            Line($"Rejected:         {run.RejectedNoExe + run.RejectedMetadata + run.SkippedUtility} (no-exe: {run.RejectedNoExe}, metadata: {run.RejectedMetadata}, IGDB-year: {run.RejectedIgdbYear}, utility: {run.SkippedUtility})");
+            Lookups("ExeDetect:     ", run.ExeDetectionTotalMs, run.ExeDetectionCount);
+            Lookups("IGDB lookup:   ", run.IgdbLookupTotalMs, run.IgdbLookupCount);
+            Lookups("Steam fallback:", run.SteamLookupTotalMs, run.SteamLookupCount);
+            Lookups("RAWG fallback: ", run.RawgFallbackTotalMs, run.RawgFallbackCount);
 
-        public async Task<List<ValidatedScanCandidate>> ScanAllGamesAsync(IProgress<string>? progress = null, CancellationToken cancellationToken = default)
-        {
-            var results = new List<ValidatedScanCandidate>();
-            await foreach (var candidate in ScanIncrementallyAsync(cancellationToken, progress).ConfigureAwait(false))
+            static void Lookups(string name, long totalMs, int count)
             {
-                results.Add(candidate);
+                if (count > 0)
+                    Line($"  {name} {totalMs}ms aggregate ({count} calls)");
             }
 
-            return results;
+            static void Line(string line)
+            {
+                Debug.WriteLine(line);
+                ScanLogFile.WriteSummary(line);
+            }
         }
 
         internal static bool ShouldUseFullExecutableDetection(GameCandidate candidate) =>

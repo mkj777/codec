@@ -8,10 +8,10 @@ namespace Codec.Tests
     public sealed class ScanConcurrencyTests
     {
         [Theory]
-        [InlineData(1, 2, 2, 2, 1, 1, 8)]
-        [InlineData(8, 4, 2, 2, 2, 1, 8)]
-        [InlineData(16, 6, 4, 4, 4, 2, 16)]
-        [InlineData(64, 6, 4, 4, 4, 2, 16)]
+        [InlineData(1, 4, 64, 24, 4, 1, 96)]
+        [InlineData(8, 8, 64, 24, 8, 1, 96)]
+        [InlineData(16, 16, 64, 24, 16, 2, 96)]
+        [InlineData(64, 16, 64, 24, 16, 2, 96)]
         public void AdaptiveOptions_AreClampedPerResource(
             int processors,
             int heuristic,

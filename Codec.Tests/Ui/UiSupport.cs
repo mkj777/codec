@@ -58,21 +58,40 @@ namespace Codec.Tests.Ui
             Reset = reset;
         }
 
-        public static void Run(Action<Screen> test, bool steamConnected = false, int width = 1280, int height = 800, int games = 0, IFilePickerService? picker = null) =>
-            Session.Value.Dispatch(() =>
+        /// <summary>
+        /// Between two sessions Avalonia's UI thread belongs to whoever asks for it first. When a leftover task of
+        /// the test before is faster, the session fails before the test has begun, and is started again.
+        /// </summary>
+        public static void Run(Action<Screen> test, bool steamConnected = false, int width = 1280, int height = 800, int games = 0, IFilePickerService? picker = null)
+        {
+            bool hasBegun = false;
+            for (int attempt = 1; ; attempt++)
             {
-                Screen screen = Open(steamConnected, width, height, games, picker);
                 try
                 {
-                    test(screen);
+                    Session.Value.Dispatch(() =>
+                    {
+                        hasBegun = true;
+                        Screen screen = Open(steamConnected, width, height, games, picker);
+                        try
+                        {
+                            test(screen);
+                        }
+                        finally
+                        {
+                            screen.Window.Close();
+                            Shelf.ClearStorage();
+                        }
+                        return 0;
+                    }, CancellationToken.None).GetAwaiter().GetResult();
+                    return;
                 }
-                finally
+                catch (InvalidOperationException) when (!hasBegun && attempt < 20)
                 {
-                    screen.Window.Close();
-                    Shelf.ClearStorage();
+                    Thread.Sleep(50);
                 }
-                return 0;
-            }, CancellationToken.None).GetAwaiter().GetResult();
+            }
+        }
 
         private static Screen Open(bool steamConnected, int width, int height, int games, IFilePickerService? picker)
         {
@@ -142,10 +161,13 @@ namespace Codec.Tests.Ui
             }
         }
 
+        /// <summary>How many times as long as on a player's PC something may take. The runners of CI are slow.</summary>
+        public static readonly int Patience = Environment.GetEnvironmentVariable("CI") == null ? 1 : 5;
+
         public bool PumpUntil(Func<bool> condition, int milliseconds = 4000)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            while (clock.ElapsedMilliseconds < milliseconds)
+            while (clock.ElapsedMilliseconds < milliseconds * Patience)
             {
                 Pump(2);
                 if (condition())

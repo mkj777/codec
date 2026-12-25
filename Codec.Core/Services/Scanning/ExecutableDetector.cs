@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
+using System.IO.Enumeration;
 using System.Linq;
 
 namespace Codec.Services.Scanning
@@ -12,57 +12,42 @@ namespace Codec.Services.Scanning
     /// </summary>
     internal static class ExecutableDetector
     {
+        private readonly record struct Program(string Path, long Size);
+
         /// <summary>
-        /// The Detection Funnel: A step-by-step algorithm prioritizing reliability.
+        /// The program that starts the game: the best rated of all programs in the folder, or empty
+        /// when there is none.
         /// </summary>
         public static string ExecuteDetectionFunnel(string gameFolderPath, string gameName)
         {
             if (!Directory.Exists(gameFolderPath))
-            {
-                Debug.WriteLine($"  ? Folder does not exist");
                 return "";
-            }
 
-            Debug.WriteLine($"  === HEURISTIC FUNNEL: {gameName} ===");
-
-            // Step 1: Recursive scan for all .exe files
-            var allExeFiles = Directory.GetFiles(gameFolderPath, "*.exe", SearchOption.AllDirectories).ToList();
-            Debug.WriteLine($"  [1/5] Recursive scan: {allExeFiles.Count} .exe files found");
-
-            // Step 2: Initial exclusion (negative heuristic)
-            var candidates = allExeFiles.Where(exe => !IsExcluded(exe)).ToList();
-            Debug.WriteLine($"  [2/5] After exclusion: {candidates.Count} candidates remain");
-
-            if (!candidates.Any())
-            {
-                Debug.WriteLine($"  ? No valid candidates");
+            List<Program> programs = FindPrograms(gameFolderPath).Where(program => !IsExcluded(program.Path)).ToList();
+            if (programs.Count == 0)
                 return "";
-            }
 
-            // Step 3: Score each candidate with weighted heuristic model
-            long maxCandidateSize = candidates.Select(TryGetFileSize).DefaultIfEmpty(0).Max();
-            var scoredCandidates = candidates
-                .Select(exe => new { Path = exe, Score = CalculateHeuristicScore(exe, gameName, gameFolderPath, maxCandidateSize) })
-                .OrderByDescending(c => c.Score)
+            long largestSize = programs.Max(program => program.Size);
+            List<string> best = programs
+                .OrderByDescending(program => CalculateHeuristicScore(program, gameName, gameFolderPath, largestSize))
+                .Take(3)
+                .Select(program => program.Path)
                 .ToList();
 
-            Debug.WriteLine($"  [3/5] Heuristic scoring complete");
-            Debug.WriteLine($"  --- TOP 5 CANDIDATES ---");
-            foreach (var candidate in scoredCandidates.Take(5))
-            {
-                Debug.WriteLine($"    [{candidate.Score:0000}] {Path.GetFileName(candidate.Path)}");
-            }
-
-            // Step 4: Advanced vector analysis (launcher detection, anti-cheat)
-            var topCandidates = scoredCandidates.Take(3).Select(c => (c.Path, c.Score)).ToList();
-            var finalCandidate = ApplyAdvancedVectorAnalysis(topCandidates, gameFolderPath);
-
-            Debug.WriteLine($"  [4/5] Advanced analysis applied");
-            Debug.WriteLine($"  ? SELECTED: {Path.GetFileName(finalCandidate.Path)} (Score: {finalCandidate.Score})");
-
-            // Step 5: Return (caching happens in caller)
-            return finalCandidate.Path;
+            // Anti-cheat only lets a game run that its launcher started.
+            string? launcher = best.Find(path => Path.GetFileNameWithoutExtension(path).Contains("launcher", StringComparison.OrdinalIgnoreCase));
+            return launcher != null && DetectAntiCheat(gameFolderPath) ? launcher : best[0];
         }
+
+        private static IEnumerable<Program> FindPrograms(string folder) =>
+            new FileSystemEnumerable<Program>(
+                folder,
+                (ref FileSystemEntry entry) => new Program(entry.ToFullPath(), entry.Length),
+                new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 32, AttributesToSkip = 0, BufferSize = 16 * 1024 })
+            {
+                ShouldIncludePredicate = (ref FileSystemEntry entry) =>
+                    !entry.IsDirectory && entry.FileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+            };
 
         private static bool IsExcluded(string exePath)
         {
@@ -87,9 +72,10 @@ namespace Codec.Services.Scanning
             return false;
         }
 
-        private static int CalculateHeuristicScore(string exePath, string gameName, string gameFolderPath, long maxCandidateSize)
+        private static int CalculateHeuristicScore(Program program, string gameName, string gameFolderPath, long largestSize)
         {
             int score = 0;
+            string exePath = program.Path;
             var fileName = Path.GetFileNameWithoutExtension(exePath);
             var fileNameLower = fileName.ToLowerInvariant();
             var gameNameLower = gameName.ToLowerInvariant();
@@ -142,14 +128,9 @@ namespace Codec.Services.Scanning
                 score += 40;
 
             // Largest File Size (+25)
-            try
-            {
-                var thisSize = new FileInfo(exePath).Length;
-                if (thisSize == maxCandidateSize) score += 25;
-                else if (thisSize > 50 * 1024 * 1024) score += 15;
-                else if (thisSize > 10 * 1024 * 1024) score += 10;
-            }
-            catch { }
+            if (program.Size == largestSize) score += 25;
+            else if (program.Size > 50 * 1024 * 1024) score += 15;
+            else if (program.Size > 10 * 1024 * 1024) score += 10;
 
             // === NEGATIVE FACTORS ===
 
@@ -174,31 +155,8 @@ namespace Codec.Services.Scanning
             return score;
         }
 
-        private static long TryGetFileSize(string path)
-        {
-            try { return new FileInfo(path).Length; }
-            catch { return 0; }
-        }
-
         private static double CalculateSimilarity(string source, string target)
             => Helpers.StringSimilarity.Calculate(source, target);
-
-        private static (string Path, int Score) ApplyAdvancedVectorAnalysis(List<(string Path, int Score)> topCandidates, string gameFolderPath)
-        {
-            var candidates = topCandidates.Select(c => (c.Path, c.Score)).ToList();
-
-            var launcherCandidate = candidates.FirstOrDefault(c => System.IO.Path.GetFileNameWithoutExtension(c.Path).ToLowerInvariant().Contains("launcher"));
-
-            bool hasAntiCheat = DetectAntiCheat(gameFolderPath);
-
-            if (hasAntiCheat && launcherCandidate != default)
-            {
-                Debug.WriteLine($"    ? Anti-cheat detected, prioritizing launcher");
-                return launcherCandidate;
-            }
-
-            return candidates.First();
-        }
 
         private static bool DetectAntiCheat(string gameFolderPath)
         {

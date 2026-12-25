@@ -17,7 +17,7 @@ namespace Codec.Services.Storage
         public int SelectedSortIndex { get; set; }
         public bool IsSidebarCollapsed { get; set; }
 
-        // The design's name ("Codec" or "Classic"); null or anything unknown means Codec.
+        // The design's name ("Classic" or "Codec"); null or anything unknown means the default.
         public string? Theme { get; set; }
         public string? SteamAccountName { get; set; }
         public DateTime? LastSteamSyncUtc { get; set; }
@@ -42,7 +42,7 @@ namespace Codec.Services.Storage
     {
         private const string SettingsFileName = "settings.json";
 
-        private readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
+        private readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true, TypeInfoResolver = CodecJson.Resolver };
         private readonly JsonFileStore _store;
 
         /// <param name="baseDirectory">Where settings.json lives. Defaults to the per-user app data folder.</param>

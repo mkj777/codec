@@ -219,6 +219,8 @@ namespace Codec.Models
         [NotifyPropertyChangedFor(nameof(HasControllerRecommendation))]
         private bool isControllerRecommended;
         [ObservableProperty] private bool isFullyImported;
+        /// <summary>Codec's server could not be reached when the details were loaded, so they have to be loaded once more.</summary>
+        [ObservableProperty] private bool lacksDetails;
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(DisplayedAssetsReady))]
         private bool hasHeroAssetSource;
@@ -1060,6 +1062,7 @@ namespace Codec.Models
                 ControllerSupport = ControllerSupport,
                 IsControllerRecommended = IsControllerRecommended,
                 IsFullyImported = IsFullyImported,
+                LacksDetails = LacksDetails,
                 HasHeroAssetSource = HasHeroAssetSource,
                 HasLogoAssetSource = HasLogoAssetSource,
                 LibraryCapsuleUrl = LibraryCapsuleUrl,
@@ -1157,6 +1160,7 @@ namespace Codec.Models
             UseLaunchScriptOverride = source.UseLaunchScriptOverride;
             UseExecutableOverride = source.UseExecutableOverride;
             IsFullyImported = source.IsFullyImported;
+            LacksDetails = source.LacksDetails;
         }
 
         public string FolderSizeDisplay

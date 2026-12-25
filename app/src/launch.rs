@@ -1,0 +1,211 @@
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+
+use serde_json::{Value, json};
+use windows::Win32::Foundation::{CloseHandle, HWND};
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree};
+use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
+use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+use windows::Win32::UI::Shell::{
+    FileOpenDialog, IFileOpenDialog, IShellItem, SHCreateItemFromParsingName, SIGDN_FILESYSPATH, ShellExecuteW,
+};
+use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+use windows::core::{HSTRING, PCWSTR, w};
+
+use crate::library::Fields;
+
+/// What starting a game means for it right now.
+#[derive(Debug, PartialEq)]
+pub enum Target {
+    Address { address: String, install: bool, steam: bool },
+    File(PathBuf),
+    Broken(PathBuf),
+    None,
+}
+
+fn existing(path: Option<&str>) -> Option<PathBuf> {
+    path.filter(|p| !p.trim().is_empty()).map(PathBuf::from).filter(|p| p.is_file())
+}
+
+fn escape(text: &str) -> String {
+    text.bytes()
+        .map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+        .collect()
+}
+
+pub fn target(game: &Fields) -> Target {
+    let text = |name: &str| game.get(name).and_then(Value::as_str);
+    let is = |name: &str| game.get(name).and_then(Value::as_bool).unwrap_or(false);
+    let source = text("ImportedFrom").unwrap_or_default().to_lowercase();
+    let steam = game.get("SteamID").and_then(Value::as_u64).filter(|_| source.starts_with("steam"));
+    let epic = text("EpicAppId").filter(|id| !id.is_empty() && source.starts_with("epic"));
+    let riot = source == "riot games";
+    let (installed, script, program) = (is("IsInstalled"), text("LaunchScript"), text("Executable"));
+    let found = source.contains("heuristic");
+
+    if let Some(id) = steam.filter(|_| is("IsSteamOwned") && !installed) {
+        return Target::Address { address: format!("steam://install/{id}"), install: true, steam: true };
+    }
+    let missing = || match [script, program].into_iter().flatten().find(|p| !p.trim().is_empty()) {
+        Some(path) => Target::Broken(path.into()),
+        None => Target::None,
+    };
+    if found && !installed {
+        return missing();
+    }
+    let custom_script = is("UseLaunchScriptOverride") || !riot;
+    if let Some(file) = existing(script.filter(|_| custom_script)) {
+        return Target::File(file);
+    }
+    if let Some(file) = existing(program.filter(|_| is("UseExecutableOverride"))) {
+        return Target::File(file);
+    }
+    if installed && let Some(id) = steam {
+        return Target::Address { address: format!("steam://rungameid/{id}"), install: false, steam: true };
+    }
+    if installed && let Some(id) = epic {
+        let address = format!("com.epicgames.launcher://apps/{}?action=launch&silent=true", escape(id));
+        return Target::Address { address, install: false, steam: false };
+    }
+    existing(script.filter(|_| riot)).or_else(|| existing(program)).map_or_else(missing, Target::File)
+}
+
+/// How the play button should look.
+pub fn state(game: &Fields) -> &'static str {
+    match target(game) {
+        Target::Address { install: true, .. } => "install",
+        Target::Address { .. } | Target::File(_) => "play",
+        Target::Broken(_) => "broken",
+        Target::None => "none",
+    }
+}
+
+fn is_test() -> bool {
+    std::env::var_os("CODEC_SYNTHETIC_INPUT").is_some()
+}
+
+fn execute(what: &OsStr, arguments: Option<&str>, folder: Option<&Path>) -> bool {
+    if is_test() {
+        eprintln!("would open {}", what.display());
+        return true;
+    }
+    let what = HSTRING::from(what);
+    let arguments = arguments.map(HSTRING::from);
+    let folder = folder.map(|f| HSTRING::from(f));
+    let pointer = |text: &Option<HSTRING>| text.as_ref().map_or(PCWSTR::null(), |t| PCWSTR(t.as_ptr()));
+    let result = unsafe { ShellExecuteW(None, w!("open"), &what, pointer(&arguments), pointer(&folder), SW_SHOWNORMAL) };
+    result.0 as isize > 32
+}
+
+fn is_steam_running() -> bool {
+    let mut process = 0u32;
+    let mut size = 4u32;
+    unsafe {
+        let key = w!("Software\\Valve\\Steam\\ActiveProcess");
+        let read = RegGetValueW(HKEY_CURRENT_USER, key, w!("pid"), RRF_RT_REG_DWORD, None, Some(&mut process as *mut _ as _), Some(&mut size));
+        if read.is_err() || process == 0 {
+            return false;
+        }
+        OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process).is_ok_and(|handle| CloseHandle(handle).is_ok())
+    }
+}
+
+/// Starts or installs a game and says what the player should be told.
+pub fn play(game: Option<&Fields>, quiet_steam: Option<&str>) -> Value {
+    let failed = |title: String, detail: String| json!({ "state": "failed", "title": title, "detail": detail });
+    let Some(game) = game else {
+        return failed("Couldn't start that game".into(), "Codec could not read it from your library. Try again in a moment.".into());
+    };
+    let name = game.get("Name").and_then(Value::as_str).unwrap_or_default();
+    match target(game) {
+        Target::Address { address, install, steam } => {
+            if steam && !install && let Some(client) = quiet_steam.filter(|_| !is_steam_running()) {
+                execute(OsStr::new(client), Some("-silent"), None);
+            }
+            match (execute(OsStr::new(&address), None, None), install) {
+                (true, true) => json!({ "state": "install" }),
+                (true, false) => json!({ "state": "play" }),
+                (false, true) => failed(
+                    format!("Couldn't ask Steam to install {name}"),
+                    "Check that Steam is installed and signed in, then try again.".into(),
+                ),
+                (false, false) => failed(format!("Couldn't start {name}"), "Its launcher did not answer. Start it yourself, then try again.".into()),
+            }
+        }
+        Target::File(file) if execute(file.as_os_str(), None, file.parent()) => json!({ "state": "play" }),
+        Target::File(_) => failed(
+            format!("Couldn't start {name}"),
+            "Windows would not start it. Open its folder from Game Settings and start it from there, or choose another file.".into(),
+        ),
+        Target::Broken(file) => failed(
+            format!("Couldn't start {name}"),
+            format!("{} is missing. If the game moved, choose its new file in Game Settings.", file.file_name().unwrap_or_default().display()),
+        ),
+        Target::None => failed(format!("Couldn't start {name}"), "Codec has no file to start. Choose one in Game Settings.".into()),
+    }
+}
+
+/// Opens a web page or a folder; anything else is refused.
+pub fn open(what: &str) -> bool {
+    let is_page = what.starts_with("https://") || what.starts_with("http://");
+    (is_page || Path::new(what).is_dir()) && execute(OsStr::new(what), None, None)
+}
+
+/// The folder a game lies in: its own, or the one of its file.
+pub fn folder(game: &Fields) -> Option<PathBuf> {
+    let path = |name: &str| game.get(name).and_then(Value::as_str).filter(|p| !p.is_empty()).map(PathBuf::from);
+    path("FolderLocation").filter(|p| p.is_dir()).or_else(|| {
+        ["Executable", "LaunchScript"].into_iter().filter_map(path).filter_map(|p| p.parent().map(Path::to_owned)).find(|p| p.is_dir())
+    })
+}
+
+/// Lets the player choose a file. Blocks, so it belongs on its own thread.
+pub fn pick(owner: isize, title: &str, kind: &str, pattern: &str, folder: Option<&Path>) -> Option<PathBuf> {
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        let [title, kind, pattern] = [title, kind, pattern].map(HSTRING::from);
+        dialog.SetTitle(&title).ok()?;
+        dialog.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(kind.as_ptr()), pszSpec: PCWSTR(pattern.as_ptr()) }]).ok()?;
+        if let Some(folder) = folder
+            && let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(folder), None)
+        {
+            let _ = dialog.SetFolder(&item);
+        }
+        dialog.Show(Some(HWND(owner as _))).ok()?;
+        let name = dialog.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let path = name.to_string().ok().map(PathBuf::from);
+        CoTaskMemFree(Some(name.0 as _));
+        path
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn of(value: Value) -> Target {
+        target(value.as_object().unwrap())
+    }
+
+    #[test]
+    fn every_source_has_its_way_to_start() {
+        let program = std::env::current_exe().unwrap();
+        let steam = |address: &str, install| Target::Address { address: address.into(), install, steam: true };
+        assert_eq!(of(json!({ "ImportedFrom": "Steam", "SteamID": 620, "IsInstalled": true })), steam("steam://rungameid/620", false));
+        assert_eq!(of(json!({ "ImportedFrom": "Steam", "SteamID": 620, "IsSteamOwned": true })), steam("steam://install/620", true));
+        assert_eq!(
+            of(json!({ "ImportedFrom": "Epic Games", "EpicAppId": "a b", "IsInstalled": true })),
+            Target::Address { address: "com.epicgames.launcher://apps/a%20b?action=launch&silent=true".into(), install: false, steam: false }
+        );
+        assert_eq!(of(json!({ "ImportedFrom": "Riot Games", "LaunchScript": program, "IsInstalled": true })), Target::File(program.clone()));
+        assert_eq!(
+            of(json!({ "ImportedFrom": "Steam", "SteamID": 620, "IsInstalled": true, "UseExecutableOverride": true, "Executable": program })),
+            Target::File(program.clone())
+        );
+        assert_eq!(of(json!({ "ImportedFrom": "Heuristic Scan", "Executable": program, "IsInstalled": false })), Target::Broken(program));
+        assert_eq!(of(json!({ "ImportedFrom": "Manual", "Executable": "C:\\nicht\\da.exe" })), Target::Broken("C:\\nicht\\da.exe".into()));
+        assert_eq!(of(json!({ "ImportedFrom": "Manual" })), Target::None);
+    }
+}
