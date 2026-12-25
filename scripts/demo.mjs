@@ -65,7 +65,7 @@ async function stores(ids) {
     const url = (file) => file && `${host}/${assets.asset_url_format.replace("${FILENAME}", file)}`;
     // The interface does not name logos, but nearly every game has one at this address.
     const logo = `${host}/steam/apps/${appid}/logo.png`;
-    const icon = assets.community_icon && `https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/${appid}/${assets.community_icon}.jpg`;
+    const icon = assets.community_icon && `https://shared.akamai.steamstatic.com/community_assets/images/apps/${appid}/${assets.community_icon}.jpg`;
     return [appid, { name, cover: url(assets.library_capsule_2x), hero: url(assets.library_hero_2x ?? assets.library_hero), logo, icon }];
   }));
 }

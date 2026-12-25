@@ -21,8 +21,8 @@ namespace Codec.Services.Fetching
         private const string LogPrefix = "[SteamKit]";
         internal const string AssetCdnBase = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps";
 
-        // Icons live on the community image host; the store asset host answers 404 for them.
-        private const string IconCdnBase = "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps";
+        // Icons live beside the artwork, under a root of their own.
+        private const string IconCdnBase = "https://shared.akamai.steamstatic.com/community_assets/images/apps";
 
         // How many apps one PICS request asks for when a whole library is looked up at once.
         private const int ProductInfoBatchSize = 100;
@@ -287,7 +287,7 @@ namespace Codec.Services.Fetching
             return await job.ToTask().WaitAsync(TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false);
         }
 
-        /// <summary>The community CDN address of an app icon, by the hash PICS lists for it.</summary>
+        /// <summary>The address of an app icon, by the hash PICS lists for it.</summary>
         public static string BuildIconUrl(uint appId, string hash, string extension)
             => $"{IconCdnBase}/{appId}/{hash}.{extension}";
 

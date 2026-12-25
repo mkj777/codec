@@ -75,10 +75,10 @@ namespace Codec.Tests
         }
 
         [Fact]
-        public void SteamIconUrl_UsesTheCommunityHost()
+        public void SteamIconUrl_LeadsToTheHostThatAlsoHasNewIcons()
         {
             Assert.Equal(
-                "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/105600/abc.ico",
+                "https://shared.akamai.steamstatic.com/community_assets/images/apps/105600/abc.ico",
                 SteamKitService.BuildIconUrl(105600, "abc", "ico"));
         }
 
@@ -155,7 +155,7 @@ namespace Codec.Tests
             Assert.Contains(ClientIconHash[..12], Path.GetFileName(result.Path));
             Assert.StartsWith(IconsDir, result.Path);
             Assert.Single(_requests);
-            Assert.Contains("cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/105600/", _requests.Single());
+            Assert.Contains("shared.akamai.steamstatic.com/community_assets/images/apps/105600/", _requests.Single());
         }
 
         [Fact]
