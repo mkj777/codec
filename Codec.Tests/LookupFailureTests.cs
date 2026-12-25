@@ -178,6 +178,40 @@ namespace Codec.Tests
             Assert.Equal(new byte[] { 9, 9 }, File.ReadAllBytes(coverPath));
         }
 
+        [Theory]
+        [InlineData(3, -30, null, false)]
+        [InlineData(3, null, null, false)]
+        [InlineData(null, null, "public, max-age=31536000, immutable", false)]
+        [InlineData(4, -30, null, true)]
+        [InlineData(3, -1, null, true)]
+        public async Task ARefresh_LoadsAPictureAgain_OnlyWhenItChanged(int? size, int? changedDaysAgo, string? cacheControl, bool isLoaded)
+        {
+            string coverPath = SeedCover(123, new byte[] { 1, 2, 3 });
+            File.SetLastWriteTimeUtc(coverPath, DateTime.UtcNow.AddDays(-8));
+            int loaded = 0;
+            var assets = CreateAssetService(request =>
+            {
+                if (request.Method == HttpMethod.Get)
+                {
+                    loaded++;
+                    return Bytes(new byte[] { 9, 9, 9 });
+                }
+
+                var answer = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(Stream.Null) };
+                answer.Content.Headers.ContentLength = size;
+                answer.Content.Headers.LastModified = changedDaysAgo is int days ? DateTimeOffset.UtcNow.AddDays(days) : null;
+                if (cacheControl != null)
+                    answer.Headers.Add("Cache-Control", cacheControl);
+                return answer;
+            });
+
+            Assert.Equal(coverPath, await assets.DownloadSteamLibraryCoverAsync(123, force: true));
+
+            Assert.Equal(isLoaded ? 1 : 0, loaded);
+            Assert.Equal(isLoaded ? new byte[] { 9, 9, 9 } : new byte[] { 1, 2, 3 }, File.ReadAllBytes(coverPath));
+            Assert.True(DateTime.UtcNow - File.GetLastWriteTimeUtc(coverPath) < TimeSpan.FromMinutes(1));
+        }
+
         [Fact]
         public async Task ForcedCoverRefresh_DoesNotDeleteTheFile_WhenSteamAnswersThatTheImageIsGone()
         {

@@ -450,7 +450,8 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - [ ] Icons rank the game's own local files directly after Steam.
 - [x] HowLongToBeat times are fetched where available.
 - [x] Missing icons are backfilled in the background; their rows wait as skeletons until the lookup ends.
-- [x] Covers and artwork are refreshed silently in the background.
+- [x] Covers and artwork are refreshed silently in the background; only pictures that changed are loaded again.
+- [x] A game without a library cover of its own shows Steam's wide picture, on the first day and after every refresh, never the stand-in Steam draws on a blurred backdrop.
 - [ ] Covered by tests for each provider with fakes.
 
 ### Steam

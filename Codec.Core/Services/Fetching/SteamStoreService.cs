@@ -219,8 +219,15 @@ namespace Codec.Services.Fetching
                 ReleaseYear = Number(release, "steam_release_date") is int released
                     ? DateTimeOffset.FromUnixTimeSeconds(released).Year
                     : null,
-                CoverPath = Text(assets, "library_capsule_2x") ?? Text(assets, "library_capsule")
+                CoverPath = CoverOf(assets)
             };
+        }
+
+        /// <summary>For a game without a library cover the store names Steam's own stand-in; its wide picture is the real one.</summary>
+        private static string? CoverOf(JsonElement assets)
+        {
+            string? cover = Text(assets, "library_capsule_2x") ?? Text(assets, "library_capsule");
+            return cover == "portrait.png" ? Text(assets, "main_capsule") ?? Text(assets, "header") : cover;
         }
 
         private static string? Text(JsonElement node, string name) =>

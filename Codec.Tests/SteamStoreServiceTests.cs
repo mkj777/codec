@@ -66,6 +66,18 @@ public sealed class SteamStoreServiceTests
         Assert.Equal(620, await store.PickGameAsync(apps));
     }
 
+    [Theory]
+    [InlineData("""{"library_capsule":"portrait.png","main_capsule":"capsule_616x353.jpg","header":"header.jpg"}""", "capsule_616x353.jpg")]
+    [InlineData("""{"library_capsule":"portrait.png","header":"header.jpg"}""", "header.jpg")]
+    [InlineData("""{"main_capsule":"capsule_616x353.jpg","header":"header.jpg"}""", null)]
+    public async Task TheCoverIsTheWidePicture_WhereSteamOnlyDrewAStandIn(string assets, string? cover)
+    {
+        string answer = """{"response":{"store_items":[{"success":1,"appid":223710,"assets":""" + assets + "}]}}";
+        var store = new SteamStoreService(http: new HttpClient(new Handler { Body = answer }));
+
+        Assert.Equal(cover, (await store.GetAsync(223710))!.CoverPath);
+    }
+
     [Fact]
     public async Task PickGameAsync_ChoosesNothing_WhenSteamDoesNotAnswer()
     {
@@ -113,11 +125,12 @@ public sealed class SteamStoreServiceTests
     {
         public int Requests;
         public HttpStatusCode Status = HttpStatusCode.OK;
+        public string Body = Answer;
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref Requests);
-            return Task.FromResult(new HttpResponseMessage(Status) { Content = new StringContent(Answer) });
+            return Task.FromResult(new HttpResponseMessage(Status) { Content = new StringContent(Body) });
         }
     }
 }

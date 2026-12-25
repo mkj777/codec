@@ -223,6 +223,29 @@ namespace Codec.Tests
             Assert.Contains(_requests, url => url.EndsWith("/steam/apps/10/abc/library_capsule_2x.jpg", StringComparison.Ordinal));
         }
 
+        [Fact]
+        public async Task AGameWithoutACoverOfItsOwn_ShowsItsWidePicture_OnTheFirstDayAndAWeekLater()
+        {
+            string steam = Path.Combine(_root, "Steam");
+            string standIn = Path.Combine(steam, "appcache", "librarycache", "20", "library_600x900.jpg");
+            Directory.CreateDirectory(Path.GetDirectoryName(standIn)!);
+            File.WriteAllBytes(standIn, [0x89, 0x50, 0x4E, 0x47]);
+            var http = new StubHandler(Answer);
+            var assets = new GameAssetService(httpHandler: http, assetsRootDirectory: Path.Combine(_root, "Assets"));
+            var artwork = new DisplayedAssetService(
+                assets, new GridDbService(assets, httpHandler: http), new RawgDetailsService(new MetadataCache(null, Path.Combine(_root, "Cache"), http)),
+                new SteamStoreService(http: new HttpClient(http)), () => steam);
+            var game = new Game { Name = "Cry of Fear", SteamID = 20 };
+
+            Assert.True(await artwork.EnsureCoverAsync(game, TestContext.Current.CancellationToken));
+            var refreshed = await artwork.EnsureDisplayedAssetsAsync(game, force: true, TestContext.Current.CancellationToken);
+
+            Assert.Equal("image", File.ReadAllText(game.LibraryCapsuleCache!));
+            Assert.Equal(game.LibraryCapsuleCache, refreshed.CapsuleCachePath);
+            Assert.Equal(2, _requests.Count(url => url.EndsWith("/steam/apps/20/capsule_616x353.jpg", StringComparison.Ordinal)));
+            Assert.DoesNotContain(_requests, url => url.Contains("600x900", StringComparison.Ordinal) || url.Contains("portrait", StringComparison.Ordinal));
+        }
+
         private GameScanner CreateScanner(IReadOnlyList<PlatformScanner> launchers, string folders = "Games")
         {
             var http = new StubHandler(Answer);
@@ -276,7 +299,9 @@ namespace Codec.Tests
             {
                 return Json("""
                 {"response":{"store_items":[{"success":1,"appid":10,"name":"Portal","type":0,
-                  "assets":{"asset_url_format":"steam/apps/10/${FILENAME}","library_capsule_2x":"abc/library_capsule_2x.jpg"}}]}}
+                  "assets":{"asset_url_format":"steam/apps/10/${FILENAME}","library_capsule_2x":"abc/library_capsule_2x.jpg"}},
+                  {"success":1,"appid":20,"name":"Cry of Fear","type":0,
+                  "assets":{"library_capsule":"portrait.png","main_capsule":"capsule_616x353.jpg","header":"header.jpg"}}]}}
                 """);
             }
             if (request.Content?.ReadAsStringAsync().Result.Contains("Thing", StringComparison.Ordinal) == true)

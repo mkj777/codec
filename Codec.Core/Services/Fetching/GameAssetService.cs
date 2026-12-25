@@ -129,17 +129,55 @@ namespace Codec.Services.Fetching
         }
 
         /// <summary>
+        /// Whether the picture on disk can stay. A refresh asks the server only for size and date:
+        /// what is still the same counts as fresh from then on, and without an answer nothing changes.
+        /// </summary>
+        private async Task<bool> CanStayAsync(string filePath, string url, bool refresh, CancellationToken cancellationToken)
+        {
+            var file = new FileInfo(filePath);
+            if (!file.Exists || !refresh)
+            {
+                return file.Exists;
+            }
+
+            try
+            {
+                using var question = new HttpRequestMessage(HttpMethod.Head, url);
+                using var answer = await SendAsync(question, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+                if (!answer.IsSuccessStatusCode)
+                {
+                    return !IsDefinitelyUnavailable(answer.StatusCode);
+                }
+
+                var picture = answer.Content.Headers;
+                bool neverChanges = answer.Headers.CacheControl?.Extensions.Any(part => part.Name == "immutable") == true;
+                if (!neverChanges && (picture.ContentLength != file.Length || picture.LastModified > file.LastWriteTimeUtc))
+                {
+                    return false;
+                }
+
+                file.LastWriteTimeUtc = DateTime.UtcNow;
+                return true;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                Debug.WriteLine($"No answer about '{url}': {ex.Message}");
+                return true;
+            }
+        }
+
+        /// <summary>
         /// Downloads the Steam library cover for a given Steam App ID.
-        /// Attempts several known variants and returns the first successful local file path.
+        /// Attempts the path the store names, then several known variants, and returns the first successful local file path.
         /// If force is true, existing local files are overwritten.
         /// </summary>
-        public async Task<string?> DownloadSteamLibraryCoverAsync(int steamId, bool force = false, CancellationToken cancellationToken = default)
+        public async Task<string?> DownloadSteamLibraryCoverAsync(int steamId, bool force = false, string? storePath = null, CancellationToken cancellationToken = default)
         {
             var assetGate = _assetGates.GetOrAdd($"steam-cover:{steamId}", _ => new SemaphoreSlim(1, 1));
             await assetGate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                string? path = await DownloadSteamLibraryCoverCoreAsync(steamId, force, cancellationToken).ConfigureAwait(false);
+                string? path = await DownloadSteamLibraryCoverCoreAsync(steamId, force, storePath, cancellationToken).ConfigureAwait(false);
 
                 // A newer cover, or another variant, supersedes whatever this game had before.
                 if (path != null)
@@ -181,7 +219,7 @@ namespace Codec.Services.Fetching
                 string? source = File.Exists(flat)
                     ? flat
                     : Directory.EnumerateFiles(clientDir, "library_capsule.jpg", SearchOption.AllDirectories).FirstOrDefault();
-                if (source == null)
+                if (source == null || IsStandIn(source))
                 {
                     return null;
                 }
@@ -197,78 +235,69 @@ namespace Codec.Services.Fetching
             }
         }
 
-        /// <summary>The cover at the path the store and PICS both name for an app.</summary>
-        public async Task<string?> DownloadSteamCapsuleAsync(int steamId, string path, CancellationToken cancellationToken = default)
+        /// <summary>
+        /// Steam draws a cover for a game that never got one, its wide picture on a blurred backdrop,
+        /// and keeps it as a PNG under the name of a real one.
+        /// </summary>
+        private static bool IsStandIn(string file)
         {
-            string file = Path.Combine(GetCapsulesDir(), CapsuleFileName(steamId, path));
-            try
-            {
-                using var response = await GetAsync($"{SteamKitService.AssetCdnBase}/{steamId}/{path}", HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode)
-                {
-                    return null;
-                }
-
-                await using var remote = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-                await WriteStreamAtomicallyAsync(remote, file, cancellationToken).ConfigureAwait(false);
-                return file;
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-            {
-                Debug.WriteLine($"Capsule download failed for {steamId}: {ex.Message}");
-                return null;
-            }
+            using var picture = File.OpenRead(file);
+            return picture.ReadByte() == 0x89;
         }
 
         private static string CapsuleFileName(int steamId, string path) =>
             $"steam_{steamId}_library_capsule_{(path.Length > 12 ? path[..12] : path)}.jpg";
 
-        private async Task<string?> DownloadSteamLibraryCoverCoreAsync(int steamId, bool force, CancellationToken cancellationToken)
+        private async Task<string?> DownloadSteamLibraryCoverCoreAsync(int steamId, bool force, string? storePath, CancellationToken cancellationToken)
         {
             {
                 try
                 {
                     string dir = GetCapsulesDir();
 
-                // Preferred path: PICS-resolved library_capsule hash URL.
-                if (_steamKit != null)
+                // The store and PICS name the same path for an app; PICS also knows apps the store no longer lists.
+                string? named = storePath;
+                string? address = storePath == null ? null : $"{SteamKitService.AssetCdnBase}/{steamId}/{storePath}";
+                if (named == null && _steamKit != null)
                 {
                     var assets = await _steamKit.GetLibraryAssetsAsync((uint)steamId).ConfigureAwait(false);
-                    if (!string.IsNullOrEmpty(assets?.CapsuleUrl) && !string.IsNullOrEmpty(assets.CapsuleHash))
-                    {
-                        string filePath = Path.Combine(dir, CapsuleFileName(steamId, assets.CapsuleHash));
+                    (named, address) = (assets?.CapsuleHash, assets?.CapsuleUrl);
+                }
 
-                        if (File.Exists(filePath) && !force)
+                if (!string.IsNullOrEmpty(address) && !string.IsNullOrEmpty(named))
+                {
+                    string filePath = Path.Combine(dir, CapsuleFileName(steamId, named));
+
+                    if (await CanStayAsync(filePath, address, force, cancellationToken).ConfigureAwait(false))
+                    {
+                        return filePath;
+                    }
+
+                    try
+                    {
+                        using var response = await GetAsync(address, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+                        if (response.IsSuccessStatusCode)
                         {
+                            await using var remote = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+                            await WriteStreamAtomicallyAsync(remote, filePath, cancellationToken).ConfigureAwait(false);
                             return filePath;
                         }
 
-                        try
+                        if (!IsDefinitelyUnavailable(response.StatusCode) && File.Exists(filePath))
                         {
-                            using var picsResponse = await GetAsync(assets.CapsuleUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-                            if (picsResponse.IsSuccessStatusCode)
-                            {
-                                await using var remote = await picsResponse.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-                                await WriteStreamAtomicallyAsync(remote, filePath, cancellationToken).ConfigureAwait(false);
-                                return filePath;
-                            }
-
-                            if (!IsDefinitelyUnavailable(picsResponse.StatusCode) && File.Exists(filePath))
-                            {
-                                return filePath;
-                            }
+                            return filePath;
                         }
-                        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine($"Named cover download failed for {steamId}: {ex.Message}");
+                        if (File.Exists(filePath))
                         {
-                            throw;
-                        }
-                        catch (Exception picsEx)
-                        {
-                            Debug.WriteLine($"PICS capsule download failed for {steamId}: {picsEx.Message}");
-                            if (File.Exists(filePath))
-                            {
-                                return filePath;
-                            }
+                            return filePath;
                         }
                     }
                 }
@@ -286,7 +315,7 @@ namespace Codec.Services.Fetching
                     string filePath = Path.Combine(dir, fileName);
                     bool hadFile = File.Exists(filePath);
 
-                    if (hadFile && !force)
+                    if (await CanStayAsync(filePath, url, force, cancellationToken).ConfigureAwait(false))
                     {
                         return filePath;
                     }
@@ -398,7 +427,7 @@ namespace Codec.Services.Fetching
                 string fileName = gridImageId > 0 ? $"griddb_{gridDbId}_{gridImageId}{extension}" : $"griddb_{gridDbId}{extension}";
                 string filePath = Path.Combine(dir, fileName);
 
-                if (File.Exists(filePath) && !force)
+                if (await CanStayAsync(filePath, gridUrl, force, cancellationToken).ConfigureAwait(false))
                 {
                     PruneGridDbCovers(gridDbId, filePath);
                     return filePath;
@@ -531,7 +560,7 @@ namespace Codec.Services.Fetching
                 string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sourceUrl)))[..12].ToLowerInvariant();
                 filePath = Path.Combine(dir, $"{safeKey}_{hash}{extension}");
 
-                if (File.Exists(filePath) && !force)
+                if (await CanStayAsync(filePath, sourceUrl, force, cancellationToken).ConfigureAwait(false))
                 {
                     return new AssetFetchResult(AssetFetchOutcome.Cached, filePath);
                 }

@@ -83,10 +83,7 @@ namespace Codec.Services.Fetching
             {
                 game.LibraryCapsuleCache =
                     _gameAssets.FindLocalSteamCover(appId, _steamRoot?.Invoke()) ??
-                    (_store != null && (await _store.GetAsync(appId).ConfigureAwait(false))?.CoverPath is { } path
-                        ? await _gameAssets.DownloadSteamCapsuleAsync(appId, path, cancellationToken).ConfigureAwait(false)
-                        : null) ??
-                    await _gameAssets.DownloadSteamLibraryCoverAsync(appId, cancellationToken: cancellationToken).ConfigureAwait(false);
+                    await DownloadSteamCoverAsync(appId, cancellationToken: cancellationToken).ConfigureAwait(false);
             }
             else
             {
@@ -97,6 +94,12 @@ namespace Codec.Services.Fetching
             }
 
             return HasLocalFile(game.LibraryCapsuleCache);
+        }
+
+        public async Task<string?> DownloadSteamCoverAsync(int appId, bool force = false, CancellationToken cancellationToken = default)
+        {
+            var item = _store == null ? null : await _store.GetAsync(appId).ConfigureAwait(false);
+            return await _gameAssets.DownloadSteamLibraryCoverAsync(appId, force, item?.CoverPath, cancellationToken).ConfigureAwait(false);
         }
 
         public async Task<DisplayedAssetHydrationResult> EnsureDisplayedAssetsAsync(Game game, bool force = false, CancellationToken cancellationToken = default)
@@ -129,7 +132,7 @@ namespace Codec.Services.Fetching
 
             if (game.SteamID.HasValue)
             {
-                var coverPath = await _gameAssets.DownloadSteamLibraryCoverAsync(game.SteamID.Value, force, cancellationToken).ConfigureAwait(false);
+                var coverPath = await DownloadSteamCoverAsync(game.SteamID.Value, force, cancellationToken).ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(coverPath))
                 {
                     capsuleCachePath = coverPath;

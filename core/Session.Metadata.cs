@@ -165,7 +165,7 @@ internal sealed partial class Session
             }
             else if (copy.SteamID is int appId)
             {
-                cover = await _services.GameAssets.DownloadSteamLibraryCoverAsync(appId, force: true);
+                cover = await _services.DisplayedAssets.DownloadSteamCoverAsync(appId, force: true);
                 await Task.Delay(75);
             }
             else
