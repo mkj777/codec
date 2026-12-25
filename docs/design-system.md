@@ -199,3 +199,5 @@ Codec promises two things: it is the fastest game library there is, and the calm
 - **The voice** is short and warm, with a dry joke where there is room for one. It says a number rather than an adjective, and only numbers that were measured.
 
 The files are in `docs/brand/`: the animated head of the README, the wordmark, Shrimp in his three poses, the download button, the bars that show how long a first search took over the versions, and the picture that links to Codec show. Each head exists for dark and light pages; the animation plays three times, then he stays asleep, and with reduced motion he never wakes up.
+
+The screenshots in the README show game covers, so they are not in the repository but attached to pull request #226. Its text has to keep them, or GitHub no longer shows them to visitors.
