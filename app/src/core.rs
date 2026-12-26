@@ -8,6 +8,7 @@ use std::time::Duration;
 use serde_json::Value;
 use windows::Win32::System::Threading::{BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW};
 
+use crate::calm;
 use crate::library::{Library, listed};
 use crate::settings::Settings;
 
@@ -53,7 +54,17 @@ struct Line {
     waiting: Vec<String>,
     active: bool,
     stopped: bool,
+    /// How often work has come back by itself for what was left open, since somebody last asked for any.
+    returns: usize,
+    /// Counts the appointments, so that only the latest is kept.
+    appointment: usize,
 }
+
+/// How long to wait before asking again for what a busy server left open. After that it is up to the next start.
+const PAUSES: [Duration; 3] = match cfg!(test) {
+    true => [Duration::from_millis(30); 3],
+    false => [Duration::from_secs(30), Duration::from_secs(120), Duration::from_secs(300)],
+};
 
 /// Takes what the core process says, as JSON.
 pub type Listener = Arc<dyn Fn(String) + Send + Sync>;
@@ -80,6 +91,9 @@ impl Core {
         if line.stopped {
             return;
         }
+        if !matches!(command["do"].as_str(), Some("catch-up" | "patch")) {
+            line.returns = 0;
+        }
         let text = format!("{command}\n");
         if let Some(input) = &mut line.input
             && input.write_all(text.as_bytes()).and_then(|()| input.flush()).is_ok()
@@ -98,6 +112,23 @@ impl Core {
         if self.line.lock().unwrap().active {
             self.send(command);
         }
+    }
+
+    /// Sends the command later, when no process has to stay in memory for it and no game fills the screen.
+    fn return_later(&self, line: &mut Line, command: Value) {
+        let Some(&pause) = PAUSES.get(line.returns) else { return };
+        line.returns += 1;
+        line.appointment += 1;
+        let (core, appointment) = (self.clone(), line.appointment);
+        std::thread::spawn(move || {
+            std::thread::sleep(pause);
+            while calm::is_screen_taken() {
+                std::thread::sleep(Duration::from_secs(10));
+            }
+            if core.line.lock().unwrap().appointment == appointment {
+                core.send(&command);
+            }
+        });
     }
 
     /// Ends all work. Once this returns, nothing that the process still says changes the data.
@@ -225,6 +256,9 @@ impl Core {
             "rest" => {
                 // From here on new commands wait for the next process.
                 let input = line.input.take();
+                if let Some(later) = message.remove("later") {
+                    self.return_later(&mut line, later);
+                }
                 drop(line);
                 self.data.save();
                 if let Some(mut input) = input {
@@ -289,6 +323,31 @@ mod tests {
         assert_eq!(told.lock().unwrap().as_slice(), b"{\"do\":\"add\"}\n{\"do\":\"saved\"}\n");
         let line = core.line.lock().unwrap();
         assert_eq!((&line.returned[..], &line.waiting[..]), (&["{\"do\":\"add\"}\n".to_owned()][..], &["{\"do\":\"scan\"}\n".to_owned()][..]));
+    }
+
+    #[test]
+    fn what_a_busy_server_left_open_is_asked_for_again_a_few_times() {
+        let (core, ..) = pretend("later");
+        let rest = r#"{"on":"rest","later":{"do":"catch-up","scan":true}}"#;
+        let came_back = || {
+            std::thread::sleep(Duration::from_millis(200));
+            std::mem::take(&mut core.line.lock().unwrap().waiting).len()
+        };
+        core.receive(rest);
+        core.receive(rest);
+        assert_eq!(came_back(), 1);
+        core.receive(rest);
+        assert_eq!(came_back(), 1);
+        core.receive(rest);
+        assert_eq!(came_back(), 0);
+
+        core.send(&json!({ "do": "scan" }));
+        core.receive(rest);
+        assert_eq!(came_back(), 2);
+
+        core.receive(rest);
+        core.stop();
+        assert_eq!(came_back(), 0);
     }
 
     #[test]

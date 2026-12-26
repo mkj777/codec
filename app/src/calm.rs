@@ -39,7 +39,7 @@ fn processor_time() -> (u64, u64) {
     (ticks(idle), ticks(kernel) + ticks(user))
 }
 
-fn is_screen_taken() -> bool {
+pub fn is_screen_taken() -> bool {
     let state = unsafe { SHQueryUserNotificationState() }.unwrap_or_default();
     [QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE].contains(&state)
 }

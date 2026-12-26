@@ -191,6 +191,47 @@ namespace Codec.Tests
             Assert.False(found.Game.LacksDetails);
         }
 
+        [Fact]
+        public async Task WhatTheScanCouldNotAsk_IsAskedAgainWithTheDetails()
+        {
+            string folder = CreateGame("Haste", "Haste.exe");
+            GameScanner scanner = CreateScanner([new FakeLauncher("Epic Games", new GameCandidate("Haste", folder, "Epic Games", EpicAppId: "haste"))], folders: "Nothing");
+            _isOffline = true;
+            ValidatedScanCandidate found = Assert.Single(await ScanAsync(scanner));
+            Assert.True(found.IsLookupOpen);
+
+            _isOffline = false;
+            var request = new GameImportRequest(
+                found.ExecutablePath, found.FolderLocation, found.GameName, found.ImportSource, RawgId: 45821,
+                EpicAppId: found.EpicAppId, IsLookupOpen: found.IsLookupOpen);
+            var pipeline = CreatePipeline();
+            Game game = (await pipeline.IdentifyAsync(request, [], TestContext.Current.CancellationToken)).Game!;
+            Assert.True(game.LacksDetails);
+            await pipeline.CompleteAsync(game, TestContext.Current.CancellationToken);
+
+            Assert.Equal((1, false), (game.IgdbId, game.LacksDetails));
+        }
+
+        [Fact]
+        public async Task AGameOnlyRawgKnewWhileIgdbWasBusy_IsLookedUpAtIgdbAgain()
+        {
+            string folder = CreateGame("Haste", "Haste.exe");
+            var pipeline = CreatePipeline(wasServerSilentSince: _ => _isOffline);
+            var game = new Game
+            {
+                Name = "Haste", ImportedFrom = "Epic Games", Executable = Path.Combine(folder, "Haste.exe"),
+                FolderLocation = folder, RawgID = 45821, LacksDetails = true
+            };
+
+            _isOffline = true;
+            await pipeline.CompleteAsync(game, TestContext.Current.CancellationToken);
+            Assert.Equal((null, 45821), (game.IgdbId, game.RawgID));
+
+            _isOffline = false;
+            await pipeline.CompleteAsync(game, TestContext.Current.CancellationToken);
+            Assert.Equal(1, game.IgdbId);
+        }
+
         [Theory]
         [InlineData("library_600x900.jpg")]
         [InlineData(@"0123abc\library_capsule.jpg")]

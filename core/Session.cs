@@ -34,8 +34,10 @@ internal sealed partial class Session
     private readonly Channel<string?> _inbox = Channel.CreateUnbounded<string?>();
     private readonly SemaphoreSlim _installStates = new(1, 1);
     private readonly PriorityPause _artworkPause = new();
+    private readonly long _began = Environment.TickCount64;
     private byte[] _sentSettings;
     private int _running;
+    private volatile bool _hasScanned;
 
     private Session(ServiceHost services, Wire wire, List<Game> games, AppSettings settings)
     {
@@ -111,7 +113,15 @@ internal sealed partial class Session
                 Handle(line);
         }
 
-        _wire.Send("rest");
+        _wire.Send("rest", writer =>
+        {
+            if (!Connections.Shared.LeftOpenSince(_began) || (!_hasScanned && Unfinished().Count == 0))
+                return;
+            writer.WriteStartObject("later");
+            writer.WriteString("do", "catch-up");
+            writer.WriteBoolean("scan", _hasScanned);
+            writer.WriteEndObject();
+        });
         while (await _inbox.Reader.ReadAsync() is { } answer)
         {
             if (answer != "{\"do\":\"saved\"}")
@@ -144,11 +154,16 @@ internal sealed partial class Session
         using JsonDocument command = JsonDocument.Parse(line);
         JsonElement root = command.RootElement;
         string Text(string name) => root.GetProperty(name).GetString() ?? string.Empty;
+        bool Flag(string name) => root.TryGetProperty(name, out JsonElement value) && value.GetBoolean();
         switch (Text("do"))
         {
             case "maintain":
-                bool scan = root.TryGetProperty("scan", out JsonElement allowed) && allowed.GetBoolean();
+                bool scan = Flag("scan");
                 Start("maintenance", () => _services.ScanResources.RunAsBackgroundAsync(() => MaintainAsync(scan)), isAwaited: false);
+                break;
+            case "catch-up":
+                bool scanAgain = Flag("scan");
+                Start("catching up", () => _services.ScanResources.RunAsBackgroundAsync(() => CatchUpAsync(scanAgain)), isAwaited: false);
                 break;
             case "prepare":
                 Start("preparation", PrepareAsync);
@@ -167,7 +182,7 @@ internal sealed partial class Session
                 Start("covers", RefreshCoversAsync);
                 break;
             case "steam":
-                bool code = root.TryGetProperty("code", out JsonElement wanted) && wanted.GetBoolean();
+                bool code = Flag("code");
                 Start("Steam", () => SyncSteamAsync(code, background: false));
                 break;
             case "steam-cancel":
@@ -180,7 +195,7 @@ internal sealed partial class Session
                 Start("achievements", RefreshAchievementsAsync);
                 break;
             case "update":
-                bool asked = root.TryGetProperty("asked", out JsonElement byPlayer) && byPlayer.GetBoolean();
+                bool asked = Flag("asked");
                 Start("update", () => UpdateAsync(asked));
                 break;
             case "restart":
@@ -296,12 +311,12 @@ internal sealed partial class Session
 
     private async Task MaintainAsync(bool scan)
     {
-        List<Guid> unfinished = Unfinished();
         await StepAsync("icons", BackfillIconsAsync);
         await StepAsync("install states", RefreshInstallStatesAsync);
         if (scan)
             await StepAsync("startup scan", () => ScanAsync(background: true));
-        await StepAsync("details", () => CompleteAsync(unfinished));
+        else
+            await StepAsync("details", () => CompleteAsync(Unfinished()));
         if (IsSteamConnected)
             await StepAsync("Steam sync", () => SyncSteamAsync(useCode: false, background: true));
         await StepAsync("prices and reviews", RefreshStoreFactsAsync);

@@ -29,7 +29,8 @@ namespace Codec.Services.Scanning
         int? IgdbId = null,
         string? EpicAppId = null,
         ScanLogBatch? LogBatch = null,
-        string? MetadataLookupName = null);
+        string? MetadataLookupName = null,
+        bool IsLookupOpen = false);
 
     /// <summary>
     /// What the import coordinator needs from a scan. A seam so its outcome reporting can be
@@ -513,7 +514,7 @@ namespace Codec.Services.Scanning
             return new ValidatedScanCandidate(
                 steamId, candidate.Name, rawgId, candidate.Source, executablePath,
                 candidate.FolderPath, candidate.LaunchScriptPath, igdbId, candidate.EpicAppId,
-                batch, candidate.MetadataLookupName);
+                batch, candidate.MetadataLookupName, IsLookupOpen: lookupFailed);
         }
 
         private static ValidatedScanCandidate? UseCache(ScanCache.CachedScanResult cached, ScanLogBatch batch, ScanRun run)

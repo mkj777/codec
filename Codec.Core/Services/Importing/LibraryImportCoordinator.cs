@@ -423,7 +423,8 @@ namespace Codec.Services.Importing
                 candidate.IgdbId,
                 candidate.EpicAppId,
                 LogBatch: batch,
-                MetadataLookupName: candidate.MetadataLookupName);
+                MetadataLookupName: candidate.MetadataLookupName,
+                IsLookupOpen: candidate.IsLookupOpen);
             try
             {
                 await _queue.Writer.WriteAsync(

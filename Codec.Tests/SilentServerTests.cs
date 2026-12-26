@@ -107,6 +107,23 @@ public sealed class SilentServerTests
         Assert.True(server.LeftOpenSince(later));
     }
 
+    [Theory]
+    [InlineData(429, "/api/igdb/multiquery", true)]
+    [InlineData(502, "/api/igdb/multiquery", true)]
+    [InlineData(504, "/api/rawg/search?term=Hades", true)]
+    [InlineData(503, "/api/hltb/search?term=Hades", true)]
+    [InlineData(502, "/api/hltb/search?term=Hades", false)]
+    [InlineData(404, "/api/rawg/details?id=1", false)]
+    public async Task ABusyDatabase_LeavesTheQuestionOpen_AndARefusalDoesNot(int status, string path, bool isOpen)
+    {
+        var server = new SilentServer(new Network(_ => Task.FromResult(new HttpResponseMessage((HttpStatusCode)status))));
+        using var door = new HttpMessageInvoker(server);
+
+        await Ask(door, CodecServer.Url(path));
+
+        Assert.Equal(isOpen, server.LeftOpenSince(0));
+    }
+
     private HttpMessageInvoker Door(Func<HttpRequestMessage, HttpResponseMessage> answer, int pauseMs = 10_000) =>
         new(new SilentServer(new Network(request =>
         {

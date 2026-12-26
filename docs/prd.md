@@ -416,6 +416,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - [x] A scan starts from Find games on the Library page of Options.
 - [x] A scan that finds nothing says "No new games found".
 - [x] A Steam game is found as soon as its manifest and install folder exist, without waiting for Steam to list it in `libraryfolders.vdf`. (QA SCN-008)
+- [x] What a busy server or database left open during a scan is filled in within minutes, without the player doing anything. No game stays without its description or its cover because others were searching at the same time.
 - [ ] A game installed after the first scan appears on the next scan, with no restart. (QA SCN-008)
 - [ ] A game moved to another folder or library is followed: Steam and Epic through their manifests, a standalone game by the same metadata identity at a new executable. The old entry is updated, not duplicated, and it is installed again. (QA SCN-010)
 - [x] Paths and names with Unicode and special characters (`Ü`, `日本語`, `#`, `%`, `&`, `[ ]`) are scanned, looked up and launched like any other. (QA SCN-012)

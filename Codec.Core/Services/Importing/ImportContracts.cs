@@ -85,7 +85,8 @@ namespace Codec.Services.Importing
         int? IgdbId = null,
         string? EpicAppId = null,
         ScanLogBatch? LogBatch = null,
-        string? MetadataLookupName = null);
+        string? MetadataLookupName = null,
+        bool IsLookupOpen = false);
 
     public enum ImportNotificationSeverity
     {

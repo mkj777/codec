@@ -47,6 +47,7 @@ internal sealed partial class Session
     {
         using IDisposable pause = _artworkPause.Hold();
         _scanIsBackground = background;
+        _hasScanned = true;
         _scanBegan.TrySetResult();
         if (Read(() => _games.Count == 0))
             WarmUp();
@@ -57,9 +58,16 @@ internal sealed partial class Session
         await _imports.WaitForIdleAsync();
         await RefreshInstallStatesAsync();
         await Task.WhenAll(Read(() => _completions.ToArray()));
-        if (!background)
-            await CompleteAsync(unfinished);
+        // First, because it finds out more about a game nobody could name than its title does.
+        await CompleteAsync(unfinished);
         await CompleteMetadataAsync(CancellationToken.None);
+    }
+
+    /// <summary>Asks again for what Codec's server or a database was too busy to answer.</summary>
+    private async Task CatchUpAsync(bool scan)
+    {
+        CodecServer.AskAgain();
+        await (scan ? ScanAsync(background: true) : CompleteAsync(Unfinished()));
     }
 
     private void ReportImport(GameImportStatusSnapshot snapshot)

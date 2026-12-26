@@ -389,7 +389,7 @@ namespace Codec.Services.Importing
                     RawgID = rawgId,
                     IgdbId = igdbId,
                     MetadataLookupName = usesAlternateMetadataLookupName ? metadataLookupName : null,
-                    LacksDetails = WasServerSilentSince(begun),
+                    LacksDetails = request.IsLookupOpen || WasServerSilentSince(begun),
                     LaunchScript = hasLaunchScript
                         ? request.LaunchScriptPath
                         : null
@@ -446,7 +446,7 @@ namespace Codec.Services.Importing
                         batch.Log($"COMPLETE IGDB lookup failed: {ex.Message}");
                     }
                 }
-                else if (game is { SteamID: null, IgdbId: null, RawgID: null, LacksDetails: true })
+                else if (game is { SteamID: null, IgdbId: null, LacksDetails: true })
                 {
                     await IdentifyLaterAsync(game, cancellationToken).ConfigureAwait(false);
                 }
@@ -504,14 +504,14 @@ namespace Codec.Services.Importing
 
         private bool WasServerSilentSince(long moment) => _wasServerSilentSince?.Invoke(moment) == true;
 
-        /// <summary>Finds out which game it is that a launcher vouched for while nobody could be asked.</summary>
+        /// <summary>Finds out which game it is that a launcher or only RAWG vouched for while IGDB could not be asked.</summary>
         private async Task IdentifyLaterAsync(Game game, CancellationToken cancellationToken)
         {
             var request = new GameImportRequest(
                 game.Executable, game.FolderLocation, game.Name, game.ImportedFrom,
                 LaunchScriptPath: game.LaunchScript, EpicAppId: game.EpicAppId, MetadataLookupName: game.MetadataLookupName);
             GameImportResult found = await IdentifyAsync(request, [], withCover: false, cancellationToken).ConfigureAwait(false);
-            if (found.Game is { } known)
+            if (found.Game is { } known && (known.SteamID ?? known.IgdbId ?? known.RawgID) is not null)
                 (game.SteamID, game.IgdbId, game.RawgID) = (known.SteamID, known.IgdbId, known.RawgID);
         }
 

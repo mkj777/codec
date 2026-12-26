@@ -64,7 +64,7 @@ internal sealed class SilentServer(HttpMessageHandler network, int pauseMs = 10_
         {
             HttpResponseMessage answer = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
             Volatile.Write(ref _lastAnswer, Environment.TickCount64);
-            if (answer.StatusCode == HttpStatusCode.ServiceUnavailable)
+            if (IsForLater(request, answer.StatusCode))
                 Volatile.Write(ref _lastUnanswered, Environment.TickCount64);
             return answer;
         }
@@ -77,6 +77,14 @@ internal sealed class SilentServer(HttpMessageHandler network, int pauseMs = 10_
             throw;
         }
     }
+
+    /// <summary>
+    /// The server or a database behind it is too busy or away for the moment. HowLongToBeat has no official access and
+    /// can stay broken for weeks, so only its "too busy" counts, or every start would load every game again.
+    /// </summary>
+    private static bool IsForLater(HttpRequestMessage request, HttpStatusCode status) =>
+        status is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout ||
+        (status == HttpStatusCode.BadGateway && request.RequestUri?.AbsolutePath.StartsWith("/api/hltb", StringComparison.OrdinalIgnoreCase) != true);
 
     // SocketsHttpHandler reports its connect timeout as a cancellation caused by a TimeoutException.
     private static bool FoundNobody(Exception ex) =>
