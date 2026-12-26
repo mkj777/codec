@@ -79,6 +79,19 @@ impl Glide {
     }
 }
 
+/// How Windows is set to scroll.
+#[derive(Clone, Copy)]
+pub struct Habit {
+    lines_per_notch: f64,
+    is_animated: bool,
+}
+
+impl Habit {
+    pub fn of_windows() -> Self {
+        Self { lines_per_notch: lines_per_notch(), is_animated: are_animations_on() }
+    }
+}
+
 #[derive(Default)]
 pub struct Wheel {
     glide: Option<Glide>,
@@ -87,13 +100,11 @@ pub struct Wheel {
 
 impl Wheel {
     /// Takes a turn of the wheel, in lines as Windows counts them. Up is positive.
-    pub fn turn(&mut self, doc: &mut BaseDocument, lines: f64) {
-        let per_notch = lines_per_notch();
-        let notches = lines / per_notch;
-        let fine = notches.fract() != 0.0;
-        let way = -notches * per_notch / LINES * if fine { FINE_NOTCH } else { NOTCH };
+    pub fn turn(&mut self, doc: &mut BaseDocument, lines: f64, habit: Habit) {
+        let fine = (lines / habit.lines_per_notch).fract() != 0.0;
+        let way = -lines / LINES * if fine { FINE_NOTCH } else { NOTCH };
         let Some((scroller, at, room)) = doc.get_hover_node_id().and_then(|node| scroller(doc, node, way)) else { return };
-        if !are_animations_on() {
+        if !habit.is_animated {
             self.stop();
             doc.scroll_node_by(scroller, 0.0, -way);
             return;
@@ -191,6 +202,8 @@ mod tests {
 
     use super::*;
 
+    const HABIT: Habit = Habit { lines_per_notch: LINES, is_animated: true };
+
     /// How far a glide is after every frame until it rests, with a notch at each of the given times.
     fn ride(frames: f64, notches: &[f64]) -> Vec<f64> {
         let mut glide = Glide::new(NodeId::default(), 0.0);
@@ -260,12 +273,12 @@ mod tests {
     fn us_111_a_scroll_outlives_the_row_that_it_began_on() {
         let (mut doc, list) = list();
         let mut wheel = Wheel::default();
-        wheel.turn(&mut doc, -lines_per_notch());
+        wheel.turn(&mut doc, -LINES, HABIT);
         assert!(run(&mut wheel, &mut doc, list, 1..2) >= 1.0);
         let row = doc.get_hover_node_id().unwrap();
         doc.mutate().remove_and_drop_node(row);
         doc.resolve_frame(Timestamp::from_duration(Duration::from_millis(10)));
-        assert_eq!(run(&mut wheel, &mut doc, list, 2..200), NOTCH * lines_per_notch() / LINES);
+        assert_eq!(run(&mut wheel, &mut doc, list, 2..200), NOTCH);
     }
 
     #[test]
@@ -273,7 +286,7 @@ mod tests {
         let (mut doc, list) = list();
         let mut wheel = Wheel::default();
         for _ in 0..40 {
-            wheel.turn(&mut doc, -lines_per_notch());
+            wheel.turn(&mut doc, -LINES, HABIT);
         }
         let end = 30.0 * 100.0 - 300.0;
         let close = (1..400).map(|frame| run(&mut wheel, &mut doc, list, frame..frame + 1)).filter(|at| *at > end - 40.0).count();
@@ -281,10 +294,10 @@ mod tests {
         assert!(close > 10, "only {close} frames for the last 40 pixels");
 
         for _ in 0..3 {
-            wheel.turn(&mut doc, lines_per_notch());
+            wheel.turn(&mut doc, LINES, HABIT);
         }
         let before = run(&mut wheel, &mut doc, list, 400..410);
-        wheel.turn(&mut doc, -lines_per_notch());
+        wheel.turn(&mut doc, -LINES, HABIT);
         assert!(run(&mut wheel, &mut doc, list, 410..411) >= before);
     }
 
@@ -292,13 +305,13 @@ mod tests {
     fn us_111_only_a_flick_makes_things_rush_past() {
         let (mut doc, list) = list();
         let mut wheel = Wheel::default();
-        wheel.turn(&mut doc, -lines_per_notch());
+        wheel.turn(&mut doc, -LINES, HABIT);
         assert!((1..200).all(|frame| {
             run(&mut wheel, &mut doc, list, frame..frame + 1);
             !wheel.is_rushing()
         }));
         for _ in 0..4 {
-            wheel.turn(&mut doc, -lines_per_notch());
+            wheel.turn(&mut doc, -LINES, HABIT);
         }
         run(&mut wheel, &mut doc, list, 200..210);
         assert!(wheel.is_rushing());
@@ -307,15 +320,34 @@ mod tests {
     }
 
     #[test]
+    fn us_111_without_animations_a_notch_goes_there_at_once() {
+        let (mut doc, list) = list();
+        let mut wheel = Wheel::default();
+        wheel.turn(&mut doc, -LINES, Habit { is_animated: false, ..HABIT });
+        assert_eq!(offset(&doc, list), Some(NOTCH));
+        assert_eq!(run(&mut wheel, &mut doc, list, 1..20), NOTCH);
+    }
+
+    #[test]
+    fn us_111_the_lines_that_windows_is_set_to_count() {
+        let (mut doc, list) = list();
+        let mut wheel = Wheel::default();
+        wheel.turn(&mut doc, -6.0, Habit { lines_per_notch: 6.0, ..HABIT });
+        assert_eq!(run(&mut wheel, &mut doc, list, 1..200), NOTCH * 2.0);
+        wheel.turn(&mut doc, 1.0, HABIT);
+        assert_eq!(run(&mut wheel, &mut doc, list, 200..400), NOTCH * 2.0 - (FINE_NOTCH / LINES).round());
+    }
+
+    #[test]
     fn us_111_a_press_or_another_scroll_ends_it() {
         let (mut doc, list) = list();
         let mut wheel = Wheel::default();
-        wheel.turn(&mut doc, -lines_per_notch());
+        wheel.turn(&mut doc, -LINES, HABIT);
         let pressed = run(&mut wheel, &mut doc, list, 1..8);
         wheel.stop();
         assert_eq!(run(&mut wheel, &mut doc, list, 8..30), pressed);
 
-        wheel.turn(&mut doc, -lines_per_notch());
+        wheel.turn(&mut doc, -LINES, HABIT);
         run(&mut wheel, &mut doc, list, 30..35);
         doc.scroll_node_by(list, 0.0, -500.0);
         let moved = offset(&doc, list).unwrap();

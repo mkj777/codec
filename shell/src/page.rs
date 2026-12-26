@@ -9,7 +9,7 @@ use blitz_traits::events::{BlitzWheelSource, UiEvent, UiEventData};
 use blitz_traits::shell::Viewport;
 use blitz_traits::time::Timestamp;
 
-use crate::glide::Wheel;
+use crate::glide::{Habit, Wheel};
 use crate::picture::Pictures;
 use crate::video::Videos;
 use crate::script::{Invoke, Listeners, Script, attribute};
@@ -90,7 +90,7 @@ impl Document for Page {
         match &event.data {
             UiEventData::Wheel(wheel) if matches!(wheel.source, BlitzWheelSource::Wheel | BlitzWheelSource::Unknown) => {
                 let (_, lines) = wheel.delta.to_pixels(1.0);
-                return self.wheel.turn(&mut self.doc.borrow_mut(), lines);
+                return self.wheel.turn(&mut self.doc.borrow_mut(), lines, Habit::of_windows());
             }
             UiEventData::PointerDown(_) => self.wheel.stop(),
             _ => {}
