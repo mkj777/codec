@@ -13,6 +13,7 @@ use rquickjs::{CatchResultExt, Context, Ctx, Function, Object, Persistent, Runti
 use windows::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
 
 use crate::report::report;
+use crate::watch::watch;
 use crate::picture::{Picture, Pictures};
 use crate::video::{Video, Videos};
 
@@ -26,7 +27,7 @@ fn number(id: NodeId) -> f64 {
     id.as_u64() as f64
 }
 
-fn attribute(name: &str) -> QualName {
+pub fn attribute(name: &str) -> QualName {
     QualName::new(None, ns!(), LocalName::from(name))
 }
 
@@ -121,7 +122,7 @@ impl Host {
         match name {
             "window" => {}
             "kept" => return self.kept.clone(),
-            _ => return (self.invoke)(name, value),
+            _ => return watch(name, || (self.invoke)(name, value)),
         }
         let window = self.doc.borrow().shell_provider.clone();
         match value.trim_matches('"') {
@@ -223,7 +224,7 @@ fn describe<'js>(ctx: &Ctx<'js>, data: &DomEventData) -> rquickjs::Result<Object
         E::MouseLeave(e) | E::MouseOver(e) | E::MouseOut(e) => pointer(e)?,
         E::Click(e) | E::AuxClick(e) | E::ContextMenu(e) | E::DoubleClick(e) => pointer(e)?,
         E::Wheel(e) => {
-            let (x, y) = e.delta.to_pixels(crate::page::WHEEL_NOTCH);
+            let (x, y) = e.delta.to_pixels(100.0 / 3.0);
             object.set("deltaX", -x)?;
             object.set("deltaY", -y)?;
             object.set("clientX", e.coords.client_x)?;

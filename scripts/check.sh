@@ -14,7 +14,7 @@ ui() {
 }
 
 app() {
-  cargo test --locked --quiet --profile fast -p codec
+  cargo test --locked --quiet --profile fast -p codec -p shell
   cargo build --locked --quiet --profile fast -p codec
 }
 

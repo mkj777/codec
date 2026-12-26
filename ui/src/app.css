@@ -245,7 +245,7 @@ aside > div > button:focus-visible {
   &.away img {
     filter: grayscale(1);
   }
-  &:hover {
+  :root:not([data-rushing]) &:hover {
     transform: scale(1.055);
     box-shadow: 0 16px 38px -6px #0000008c;
     z-index: 1;

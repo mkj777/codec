@@ -29,6 +29,7 @@ use crate::picture::{Pictures, PicturesReady};
 use crate::video::{FrameReady, Videos};
 use crate::render::{D2dWindowRenderer, DRAWN};
 use crate::script::Invoke;
+use crate::watch::watch;
 
 pub enum Interface {
     Built { script: &'static str, style: &'static str },
@@ -381,6 +382,43 @@ impl ApplicationHandler for App {
     }
 
     fn window_event(&mut self, event_loop: &dyn ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        watch(name(&event), || self.take(event_loop, id, event));
+    }
+
+    fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
+        while let Ok(event) = self.blitz.event_queue.try_recv() {
+            watch("a message", || self.handle(event_loop, event));
+        }
+    }
+
+    fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.blitz.about_to_wait(event_loop);
+        for view in self.blitz.windows.values_mut() {
+            let script = view.downcast_doc_mut::<Page>().script.clone();
+            watch("a timer", || script.run_timers());
+            let Some(timer) = script.next_timer() else { continue };
+            let next = match event_loop.control_flow() {
+                ControlFlow::WaitUntil(other) => other.min(timer),
+                _ => timer,
+            };
+            event_loop.set_control_flow(ControlFlow::WaitUntil(next.max(Instant::now())));
+        }
+    }
+}
+
+fn name(event: &WindowEvent) -> &'static str {
+    match event {
+        WindowEvent::RedrawRequested => "a frame",
+        WindowEvent::PointerButton { .. } => "a click",
+        WindowEvent::KeyboardInput { .. } => "a key",
+        WindowEvent::SurfaceResized(_) => "a new size",
+        WindowEvent::CloseRequested => "closing",
+        _ => "a window message",
+    }
+}
+
+impl App {
+    fn take(&mut self, event_loop: &dyn ActiveEventLoop, id: WindowId, event: WindowEvent) {
         if matches!(event, WindowEvent::CloseRequested) {
             match (self.config.closing)() {
                 Closing::Quit => Messenger(self.blitz.proxy.clone()).wish(Wish::Quit),
@@ -431,26 +469,6 @@ impl ApplicationHandler for App {
         }
         if let (Some(pace), Some(start)) = (&mut self.pace, start) {
             pace.frame(start);
-        }
-    }
-
-    fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
-        while let Ok(event) = self.blitz.event_queue.try_recv() {
-            self.handle(event_loop, event);
-        }
-    }
-
-    fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
-        self.blitz.about_to_wait(event_loop);
-        for view in self.blitz.windows.values_mut() {
-            let script = view.downcast_doc_mut::<Page>().script.clone();
-            script.run_timers();
-            let Some(timer) = script.next_timer() else { continue };
-            let next = match event_loop.control_flow() {
-                ControlFlow::WaitUntil(other) => other.min(timer),
-                _ => timer,
-            };
-            event_loop.set_control_flow(ControlFlow::WaitUntil(next.max(Instant::now())));
         }
     }
 }

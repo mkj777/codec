@@ -696,6 +696,9 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 **Acceptance Criteria:**
 - [ ] Scrolling a library of 300+ games in a Release build without a debugger keeps every frame under 16 ms.
+- [ ] A notch of the wheel starts softly, goes half a row and rolls out within a second; quick notches add up and reach further.
+- [ ] The scroll goes on when the cover it began on has left the shelf, and lands softly at either end.
+- [ ] A press stops it and hits what is under the pointer. With Windows' animations off the shelf moves at once.
 - [ ] Verify in the running app.
 
 #### US-112: Memory stays modest

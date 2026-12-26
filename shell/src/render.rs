@@ -34,6 +34,7 @@ use windows_numerics::{Matrix3x2, Vector2};
 
 use crate::report::report;
 use crate::video::Frames;
+use crate::watch::watch;
 
 const LARGEST_SURFACE: u32 = 16384;
 const MICROSOFT: u32 = 0x1414;
@@ -1184,7 +1185,7 @@ impl D2dWindowRenderer {
 
     fn open(&mut self) {
         let Some(window) = self.window else { return };
-        match Active::new(window, self.size.0, self.size.1) {
+        match watch("opening the graphics card", || Active::new(window, self.size.0, self.size.1)) {
             Ok(active) => self.active = Some(active),
             Err(error) => {
                 report("display", error);
@@ -1307,7 +1308,7 @@ impl WindowRenderer for D2dWindowRenderer {
             let ended = context.dc.EndDraw(None, None);
             active.context = Some(context);
             DRAWN.set([begin, painted, Instant::now()]);
-            let shown = active.swap_chain.Present(0, DXGI_PRESENT(0)).ok();
+            let shown = watch("showing a frame", || active.swap_chain.Present(0, DXGI_PRESENT(0)).ok());
             if ended.is_err() || shown.is_err() {
                 report("display", format!("{ended:?} {shown:?}"));
             }
@@ -1315,7 +1316,7 @@ impl WindowRenderer for D2dWindowRenderer {
             if is_lost(&ended) || is_lost(&shown) || improved {
                 return self.close();
             }
-            active.beat.wait(&active.swap_chain);
+            watch("waiting for the display", || active.beat.wait(&active.swap_chain));
         }
         let frame = active.cache.frame;
         active.cache.images.retain(|_, (_, used)| frame - *used < IMAGE_IDLE_FRAMES);

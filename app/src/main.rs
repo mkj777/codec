@@ -17,8 +17,6 @@ use std::sync::{Arc, mpsc};
 use serde_json::{Value, json};
 use shell::{Closing, Interface, Messenger, Place, Shell};
 use windows::Win32::UI::Shell::IsUserAnAdmin;
-use windows::Win32::UI::WindowsAndMessaging::{SPI_GETCLIENTAREAANIMATION, SystemParametersInfoW};
-use windows::core::BOOL;
 
 use crate::autostart::Autostart;
 use crate::core::{Core, Data};
@@ -183,12 +181,6 @@ impl App {
     }
 }
 
-fn are_animations_on() -> bool {
-    let mut on = BOOL(1);
-    let _ = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some(&mut on as *mut _ as _), Default::default()) };
-    on.as_bool()
-}
-
 fn place(settings: &Settings) -> Option<Place> {
     let number = |name: &str| settings.values().get(name).and_then(Value::as_f64);
     Some(Place {
@@ -300,7 +292,7 @@ fn main() {
         "steam": token.exists(),
         "version": option_env!("CODEC_VERSION"),
         "quiet": std::env::var_os("CODEC_QUIET").is_some(),
-        "still": !are_animations_on(),
+        "still": !shell::are_animations_on(),
     });
 
     let shell = Shell::new();

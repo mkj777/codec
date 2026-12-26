@@ -24,6 +24,8 @@ Codec is a Windows app made of two programs. `codec.exe` is written in Rust: it 
 - When the graphics driver is updated or crashes, the renderer opens a new device and the pictures are loaded again.
 - A control shows its `data-tip` when the pointer rests on it.
 - Long lists only contain the rows near the viewport (`useWindowed`).
+- `shell/src/glide.rs` is how the mouse wheel feels. It follows the scroller and not the element under the pointer, which leaves a long list while it scrolls.
+- Whatever keeps the window from answering for 0.4 seconds is noted in `crash.log` with the piece of work that took so long (`shell/src/watch.rs`).
 
 What the engine does not do: `backdrop-filter`, `mix-blend-mode`, conic gradients, `drop-shadow` filters, colour emoji. `user-select` has to be set on every element. An absolutely positioned child needs a positioned parent, or it lies above its siblings. An element with `position: fixed` takes the pointer from everything else, whatever its `z-index`.
 
