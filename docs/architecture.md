@@ -25,7 +25,7 @@ Codec is a Windows app made of two programs. `codec.exe` is written in Rust: it 
 - A control shows its `data-tip` when the pointer rests on it.
 - Long lists only contain the rows near the viewport (`useWindowed`).
 - `shell/src/glide.rs` is how the mouse wheel feels. It follows the scroller and not the element under the pointer, which leaves a long list while it scrolls.
-- Whatever keeps the window from answering for 0.4 seconds is noted in `crash.log` with the piece of work that took so long (`shell/src/watch.rs`).
+- The window's thread never waits for the disk, and holds no lock that somebody else keeps while they wait for it. Whatever still keeps the window from answering for 0.4 seconds is noted in `crash.log` with the piece of work that took so long (`shell/src/watch.rs`).
 
 What the engine does not do: `backdrop-filter`, `mix-blend-mode`, conic gradients, `drop-shadow` filters, colour emoji. `user-select` has to be set on every element. An absolutely positioned child needs a positioned parent, or it lies above its siblings. An element with `position: fixed` takes the pointer from everything else, whatever its `z-index`.
 
@@ -87,7 +87,7 @@ A surface that fades out (Details, Game Settings, an overlay, Options, a notice)
 
 ### App data paths
 
-`--data-dir <folder>` decides where Codec stores things; without it that is `%LOCALAPPDATA%\Codec Game Library`. A file is written next to the old one and swapped in, with the previous version kept as `.bak`. A library that is damaged is set aside, never deleted; one that another program holds is waited for half a second and otherwise left alone. Problems and crashes of both programs are written to `crash.log`.
+`--data-dir <folder>` decides where Codec stores things; without it that is `%LOCALAPPDATA%\Codec Game Library`. A file is written next to the old one and swapped in, with the previous version kept as `.bak`. That happens in the background; when another program holds the file, Codec tries again for a while. A library that is damaged is set aside, never deleted; one that another program holds is waited for half a second and otherwise left alone. Problems and crashes of both programs are written to `crash.log`.
 
 ## Releases
 

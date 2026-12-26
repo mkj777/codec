@@ -108,6 +108,7 @@ impl App {
                     self.autostart.set(on);
                 }
                 self.data.settings.lock().unwrap().change(&set);
+                self.data.save_soon();
                 None
             }
             "core" => {

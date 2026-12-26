@@ -42,7 +42,10 @@ enum Read {
 pub type Stamp = Option<(u64, SystemTime)>;
 
 pub fn stamp(path: &Path) -> Stamp {
-    let file = fs::metadata(path).ok()?;
+    stamp_of(&fs::metadata(path).ok()?)
+}
+
+pub fn stamp_of(file: &fs::Metadata) -> Stamp {
     Some((file.len(), file.modified().ok()?))
 }
 
@@ -92,6 +95,7 @@ impl SafeFile {
         }
     }
 
+    /// Returns once the disk has it, which can take a while. Nobody may have to wait for that behind a lock.
     pub fn save(&self, content: &[u8]) -> io::Result<Stamp> {
         if !self.writable {
             return Err(io::Error::other("the file could not be read, so it is not overwritten"));

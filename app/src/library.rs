@@ -1,14 +1,15 @@
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{self, Read, Seek, SeekFrom};
 use std::ops::Range;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 use serde::Deserialize;
 use serde_json::value::RawValue;
 use serde_json::{Map, Value};
 
-use crate::file::{Outcome, SafeFile, Stamp, stamp, text};
+use crate::file::{Outcome, SafeFile, Stamp, found, stamp, stamp_of, text};
 
 pub type Fields = Map<String, Value>;
 
@@ -25,12 +26,20 @@ struct Entry {
 
 /// The player's games. They stay on disk; in memory is only where each one lies and what is not saved yet.
 pub struct Library {
-    file: SafeFile,
+    file: Arc<SafeFile>,
     /// The state of the file that the places belong to.
     stamp: Stamp,
     entries: Vec<Entry>,
     changes: HashMap<String, Fields>,
     added: Vec<String>,
+    gone: HashSet<String>,
+}
+
+/// The next state of the file, and what is saved once it is there.
+struct Draft {
+    content: Vec<u8>,
+    entries: Vec<Entry>,
+    changes: HashMap<String, Fields>,
     gone: HashSet<String>,
 }
 
@@ -75,30 +84,47 @@ impl Library {
             append_listed(&mut listed, source);
         }
         listed.push(']');
-        let library = Self { file, stamp, entries, changes: HashMap::new(), added: Vec::new(), gone: HashSet::new() };
+        let (file, changes) = (Arc::new(file), HashMap::new());
+        let library = Self { file, stamp, entries, changes, added: Vec::new(), gone: HashSet::new() };
         (library, outcome, listed)
     }
 
-    /// Looks for the games again when another program has written the file since.
-    fn follow(&mut self) -> std::io::Result<()> {
-        let now = stamp(&self.file.path);
-        if now == self.stamp {
-            return Ok(());
+    /// The file as it is now. Its games are looked for again when somebody has written it since.
+    fn follow(&mut self) -> io::Result<Option<File>> {
+        let Some(mut file) = found(File::open(&self.file.path))? else {
+            return if self.stamp.is_none() { Ok(None) } else { Err(io::ErrorKind::NotFound.into()) };
+        };
+        let now = stamp_of(&file.metadata()?);
+        if now != self.stamp {
+            let mut content = Vec::new();
+            file.read_to_end(&mut content)?;
+            let entries = places(&content)?.into_iter().map(|(entry, _)| entry).collect();
+            self.adopt(entries, now);
         }
-        let content = std::fs::read(&self.file.path)?;
-        self.entries = places(&content)?.into_iter().map(|(entry, _)| entry).collect();
-        self.stamp = now;
+        Ok(Some(file))
+    }
+
+    /// Takes over which games the file holds. One that it does not hold is still to be added when its whole record is
+    /// here; anything less is a late change to a game that is gone.
+    fn adopt(&mut self, entries: Vec<Entry>, stamp: Stamp) {
+        self.entries = entries;
+        self.stamp = stamp;
         let there: HashSet<&str> = self.entries.iter().map(|entry| entry.id.as_str()).collect();
         self.added.retain(|id| !there.contains(id.as_str()));
-        self.changes.retain(|id, _| there.contains(id.as_str()) || self.added.contains(id));
-        Ok(())
+        self.changes.retain(|id, set| {
+            let is_new = !there.contains(id.as_str()) && !self.added.contains(id);
+            if is_new && set.contains_key("Id") {
+                self.added.push(id.clone());
+            }
+            !is_new || set.contains_key("Id")
+        });
     }
 
     pub fn game(&mut self, id: &str) -> Option<Fields> {
-        self.follow().ok()?;
+        let file = self.follow().ok()?;
         let mut game = Fields::new();
         if let Some(entry) = self.entries.iter().find(|e| e.id == id) {
-            let mut file = File::open(&self.file.path).ok()?;
+            let mut file = file?;
             file.seek(SeekFrom::Start(entry.place.start as u64)).ok()?;
             let mut content = vec![0; entry.place.len()];
             file.read_exact(&mut content).ok()?;
@@ -127,12 +153,15 @@ impl Library {
         self.gone.insert(id.to_owned());
     }
 
-    pub fn save(&mut self) -> std::io::Result<()> {
+    fn draft(&mut self) -> io::Result<Option<Draft>> {
         if self.changes.is_empty() && self.gone.is_empty() {
-            return Ok(());
+            return Ok(None);
         }
-        self.follow()?;
-        let old = if self.entries.is_empty() { Vec::new() } else { std::fs::read(&self.file.path)? };
+        let mut old = Vec::new();
+        if let Some(mut file) = self.follow()? {
+            file.rewind()?;
+            file.read_to_end(&mut old)?;
+        }
         let mut new = Vec::with_capacity(old.len() + 64 * 1024);
         let mut entries = Vec::with_capacity(self.entries.len() + self.added.len());
         let known = self.entries.iter().map(|e| (&e.id, Some(e.place.clone())));
@@ -154,13 +183,32 @@ impl Library {
             entries.push(Entry { id: id.clone(), place: start..new.len() });
         }
         new.extend(if entries.is_empty() { &b"[]"[..] } else { &b"\n]"[..] });
-        self.stamp = self.file.save(&new)?;
-        self.entries = entries;
-        self.changes = HashMap::new();
-        self.added = Vec::new();
-        self.gone = HashSet::new();
-        Ok(())
+        Ok(Some(Draft { content: new, entries, changes: self.changes.clone(), gone: self.gone.clone() }))
     }
+
+    /// Leaves only what has changed since the draft to the next save.
+    fn settle(&mut self, draft: Draft, stamp: Stamp) {
+        self.gone.retain(|id| !draft.gone.contains(id));
+        self.changes.retain(|id, set| {
+            if let Some(saved) = draft.changes.get(id) {
+                set.retain(|name, value| saved.get(name) != Some(value));
+            }
+            !set.is_empty()
+        });
+        self.adopt(draft.entries, stamp);
+    }
+}
+
+/// Writes what has changed. The library stays free to use while the disk works. Only one may save at a time.
+pub fn save(library: &Mutex<Library>) -> io::Result<()> {
+    let (file, draft) = {
+        let mut library = library.lock().unwrap();
+        let Some(draft) = library.draft()? else { return Ok(()) };
+        (library.file.clone(), draft)
+    };
+    let stamp = file.save(&draft.content)?;
+    library.lock().unwrap().settle(draft, stamp);
+    Ok(())
 }
 
 /// Copies the listed fields of a game without looking into their values.
@@ -196,6 +244,12 @@ mod tests {
         value.as_object().unwrap().clone()
     }
 
+    fn save(library: &mut Library) {
+        let shared = Mutex::new(std::mem::replace(library, Library::open(Path::new("")).0));
+        super::save(&shared).unwrap();
+        *library = shared.into_inner().unwrap();
+    }
+
     #[test]
     fn changes_survive_a_restart_and_unknown_fields_stay() {
         let path = test_folder("changes").join("library.json");
@@ -209,9 +263,9 @@ mod tests {
         library.remove("b");
         assert_eq!(library.game("a").unwrap()["IsFavorite"], true);
         assert!(library.game("b").is_none());
-        library.save().unwrap();
+        save(&mut library);
         library.change("c", &fields(json!({ "Name": "Später" })));
-        library.save().unwrap();
+        save(&mut library);
 
         let (mut library, outcome, listed) = Library::open(&path);
         assert_eq!(outcome, Outcome::Loaded);
@@ -228,7 +282,7 @@ mod tests {
         assert_eq!(outcome, Outcome::Missing);
         for name in ["Eins", "Zwei"] {
             library.change("a", &fields(json!({ "Id": "a", "Name": name })));
-            library.save().unwrap();
+            save(&mut library);
         }
         std::fs::write(&path, "[{\"Id\":\"a\"").unwrap();
         let (mut library, outcome, _) = Library::open(&path);
@@ -248,15 +302,15 @@ mod tests {
         for (id, name) in [("a", "Portal"), ("b", "Haste")] {
             first.change(id, &fields(json!({ "Id": id, "Name": name })));
         }
-        first.save().unwrap();
+        save(&mut first);
         let (mut second, ..) = Library::open(&path);
         second.change("a", &fields(json!({ "Name": "Portal with a much longer name" })));
         second.change("c", &fields(json!({ "Id": "c", "Name": "Balatro" })));
-        second.save().unwrap();
+        save(&mut second);
 
         assert_eq!(first.game("b").unwrap()["Name"], "Haste");
         first.change("b", &fields(json!({ "IsFavorite": true })));
-        first.save().unwrap();
+        save(&mut first);
 
         let (_, outcome, listed) = Library::open(&path);
         assert_eq!(outcome, Outcome::Loaded);
@@ -271,15 +325,46 @@ mod tests {
         let path = test_folder("gone").join("library.json");
         let (mut library, ..) = Library::open(&path);
         library.change("a", &fields(json!({ "Id": "a", "Name": "Portal" })));
-        library.save().unwrap();
+        save(&mut library);
         library.remove("a");
         library.change("a", &fields(json!({ "LastPlayedUtc": "2026-12-24T18:00:00Z" })));
         library.change("never there", &fields(json!({ "IsFavorite": true })));
-        library.save().unwrap();
+        save(&mut library);
         assert_eq!(Library::open(&path).2, "[]");
 
         library.change("a", &fields(json!({ "Id": "a", "Name": "Portal" })));
-        library.save().unwrap();
+        save(&mut library);
         assert_eq!(Library::open(&path).2, r#"[{"Id":"a","Name":"Portal"}]"#);
+    }
+    #[test]
+    fn what_changes_while_the_disk_works_is_saved_next() {
+        let path = test_folder("meanwhile").join("library.json");
+        let (mut library, ..) = Library::open(&path);
+        for id in ["a", "b", "c"] {
+            library.change(id, &fields(json!({ "Id": id, "Name": "Portal" })));
+        }
+        save(&mut library);
+        library.change("a", &fields(json!({ "IsFavorite": true })));
+        library.remove("b");
+        library.change("d", &fields(json!({ "Id": "d", "Name": "Balatro" })));
+
+        let draft = library.draft().unwrap().unwrap();
+        library.change("a", &fields(json!({ "IsFavorite": false })));
+        library.change("b", &fields(json!({ "Id": "b", "Name": "Back" })));
+        library.change("c", &fields(json!({ "Name": "Haste" })));
+        library.remove("d");
+        let right = |library: &mut Library| {
+            assert_eq!(library.game("a").unwrap()["IsFavorite"], false);
+            assert_eq!(library.game("b").unwrap()["Name"], "Back");
+            assert_eq!(library.game("c").unwrap()["Name"], "Haste");
+            assert!(library.game("d").is_none());
+        };
+        let stamp = library.file.save(&draft.content).unwrap();
+        right(&mut library);
+        library.settle(draft, stamp);
+        right(&mut library);
+        save(&mut library);
+        assert!(library.changes.is_empty() && library.added.is_empty() && library.gone.is_empty());
+        right(&mut Library::open(&path).0);
     }
 }

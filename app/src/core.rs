@@ -9,38 +9,52 @@ use serde_json::Value;
 use windows::Win32::System::Threading::{BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW};
 
 use crate::calm;
-use crate::library::{Library, listed};
-use crate::settings::Settings;
+use crate::library::{self, Library, listed};
+use crate::settings::{self, Settings};
 
 /// Everything on disk that the interface and the core process both change.
 pub struct Data {
     pub folder: PathBuf,
     pub library: Mutex<Library>,
     pub settings: Mutex<Settings>,
-    saving: Mutex<bool>,
+    saving: Mutex<()>,
+    is_due: Mutex<bool>,
 }
 
 impl Data {
     pub fn new(folder: PathBuf, library: Library, settings: Settings) -> Arc<Self> {
-        Arc::new(Self { folder, library: Mutex::new(library), settings: Mutex::new(settings), saving: Mutex::new(false) })
+        let (library, settings) = (Mutex::new(library), Mutex::new(settings));
+        Arc::new(Self { folder, library, settings, saving: Mutex::default(), is_due: Mutex::default() })
     }
 
-    pub fn save(&self) {
-        if let Err(error) = self.library.lock().unwrap().save() {
-            shell::report("library", error);
-        }
+    /// Returns once everything is on the disk, or false when something could not be written.
+    pub fn save(&self) -> bool {
+        let _turn = self.saving.lock().unwrap();
+        let saved = [("settings", settings::save(&self.settings)), ("library", library::save(&self.library))];
+        saved.into_iter().fold(true, |all, (name, saved)| match saved {
+            Ok(()) => all,
+            Err(error) => {
+                shell::report(name, error);
+                false
+            }
+        })
     }
 
-    /// Saves what comes within the next moment in one go, off the calling thread.
+    /// Saves what comes within the next moment in one go, off the calling thread. When another program holds a file,
+    /// it tries again a few times.
     pub fn save_soon(self: &Arc<Self>) {
-        if std::mem::replace(&mut *self.saving.lock().unwrap(), true) {
+        if std::mem::replace(&mut *self.is_due.lock().unwrap(), true) {
             return;
         }
         let data = self.clone();
         std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(800));
-            *data.saving.lock().unwrap() = false;
-            data.save();
+            for pause in TRIES {
+                std::thread::sleep(pause);
+                *data.is_due.lock().unwrap() = false;
+                if data.save() {
+                    return;
+                }
+            }
         });
     }
 }
@@ -61,6 +75,18 @@ struct Line {
     /// True until the latest appointment has come.
     expected: bool,
 }
+
+/// How long to wait before saving, and then before each further try.
+const TRIES: [Duration; 5] = match cfg!(test) {
+    true => [Duration::from_millis(50); 5],
+    false => [
+        Duration::from_millis(800),
+        Duration::from_secs(2),
+        Duration::from_secs(5),
+        Duration::from_secs(15),
+        Duration::from_secs(60),
+    ],
+};
 
 /// How long to wait before asking again for what a busy server left open. After that it is up to the next start.
 const PAUSES: [Duration; 3] = match cfg!(test) {
@@ -259,6 +285,7 @@ impl Core {
             "settings" => {
                 if let Some(Value::Object(set)) = message.get("set") {
                     self.data.settings.lock().unwrap().change(set);
+                    self.data.save_soon();
                 }
                 (self.listener)(event.to_owned());
             }
@@ -283,7 +310,10 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
+    use std::fs::OpenOptions;
+    use std::os::windows::fs::OpenOptionsExt;
     use std::path::Path;
+    use std::time::Instant;
 
     use serde_json::json;
 
@@ -382,6 +412,38 @@ mod tests {
         assert!(core.data.settings.lock().unwrap().text("SteamAccountName").is_none());
         assert!(told.lock().unwrap().is_empty());
         assert_eq!(heard.lock().unwrap().len(), heard_before);
+    }
+
+    #[test]
+    fn a_click_does_not_wait_for_a_file_in_use_and_nothing_is_lost() {
+        let (core, ..) = pretend("disk");
+        let data = &core.data;
+        let settings = |set: Value| data.settings.lock().unwrap().change(set.as_object().unwrap());
+        core.receive(&game("a"));
+        settings(json!({ "Theme": "Classic" }));
+        data.save();
+
+        let held = ["library.json", "settings.json"]
+            .map(|name| OpenOptions::new().read(true).share_mode(0).open(data.folder.join(name)).unwrap());
+        settings(json!({ "OnboardingCompleted": true }));
+        data.save_soon();
+        std::thread::sleep(Duration::from_millis(200));
+        let begin = Instant::now();
+        settings(json!({ "ScanOnStartup": true }));
+        core.receive(&game("b"));
+        core.send(&json!({ "do": "scan" }));
+        assert!(begin.elapsed() < Duration::from_millis(50), "{:?}", begin.elapsed());
+
+        std::thread::sleep(Duration::from_millis(600));
+        drop(held);
+        let is_saved = || {
+            let kept = Settings::open(&data.folder.join("settings.json"));
+            kept.is("OnboardingCompleted") && kept.is("ScanOnStartup") && stored(&data.folder).contains("\"b\"")
+        };
+        assert!((0..30).any(|_| {
+            std::thread::sleep(Duration::from_millis(100));
+            is_saved()
+        }));
     }
 
     #[test]
