@@ -62,6 +62,11 @@ namespace Codec.Services.Importing
     {
         public string ReasonText => Describe(Reason);
 
+        /// <summary>The same line for when nobody could be asked and Codec does it again without the player.</summary>
+        public string ReasonTextWithRetry => Reason is ImportIssueReason.ArtworkMissing or ImportIssueReason.CouldNotCheckOnline
+            ? "Could not be loaded just now. Codec tries again by itself in a moment"
+            : ReasonText;
+
         /// <summary>One plain line per reason, for someone who does not care how Codec works.</summary>
         public static string Describe(ImportIssueReason reason) => reason switch
         {

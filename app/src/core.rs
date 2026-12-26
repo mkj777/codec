@@ -58,6 +58,8 @@ struct Line {
     returns: usize,
     /// Counts the appointments, so that only the latest is kept.
     appointment: usize,
+    /// True until the latest appointment has come.
+    expected: bool,
 }
 
 /// How long to wait before asking again for what a busy server left open. After that it is up to the next start.
@@ -119,16 +121,25 @@ impl Core {
         let Some(&pause) = PAUSES.get(line.returns) else { return };
         line.returns += 1;
         line.appointment += 1;
+        line.expected = true;
         let (core, appointment) = (self.clone(), line.appointment);
         std::thread::spawn(move || {
             std::thread::sleep(pause);
             while calm::is_screen_taken() {
                 std::thread::sleep(Duration::from_secs(10));
             }
-            if core.line.lock().unwrap().appointment == appointment {
+            let mut line = core.line.lock().unwrap();
+            if line.appointment == appointment {
+                line.expected = false;
+                drop(line);
                 core.send(&command);
             }
         });
+    }
+
+    /// True when the work is only interrupted, because a server was too busy for all of it.
+    pub fn comes_back(&self) -> bool {
+        self.line.lock().unwrap().expected
     }
 
     /// Ends all work. Once this returns, nothing that the process still says changes the data.
@@ -333,9 +344,12 @@ mod tests {
             std::thread::sleep(Duration::from_millis(200));
             std::mem::take(&mut core.line.lock().unwrap().waiting).len()
         };
+        assert!(!core.comes_back());
         core.receive(rest);
         core.receive(rest);
+        assert!(core.comes_back());
         assert_eq!(came_back(), 1);
+        assert!(!core.comes_back());
         core.receive(rest);
         assert_eq!(came_back(), 1);
         core.receive(rest);

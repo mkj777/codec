@@ -214,6 +214,13 @@ fn delete(path: &Path) -> std::io::Result<()> {
     file::retry(|| file::found(delete())).map(|_| ())
 }
 
+/// What ends the work without a window: it is done, or the player opened or quit Codec.
+#[derive(PartialEq)]
+enum Step {
+    Done,
+    Leave,
+}
+
 /// Does without a window what a start does: once the computer is calm it looks for new games and keeps the library
 /// up to date. True when the player opens Codec, false when they quit it.
 fn wait_in_background(folder: &Path, instance: u32) -> bool {
@@ -233,18 +240,18 @@ fn wait_in_background(folder: &Path, instance: u32) -> bool {
             let data = Data::new(folder, library, settings);
             let done = move |message: String| {
                 if message == core::IDLE {
-                    let _ = stop.send(());
+                    let _ = stop.send(Step::Done);
                 }
             };
             let core = Core::new(parts().1, data.clone(), Arc::new(done));
             core.send(&json!({ "do": "maintain", "scan": scan }));
-            let _ = stopped.recv();
+            while stopped.recv() == Ok(Step::Done) && core.comes_back() {}
             core.stop();
             data.save();
         }
     });
     let open = shell::wait_in_tray("Codec", instance);
-    let _ = stop.send(());
+    let _ = stop.send(Step::Leave);
     let _ = work.join();
     open
 }

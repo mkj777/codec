@@ -14,7 +14,7 @@ const BUSY: f64 = 0.3;
 /// Waits until the processor has little to do, as it has once Windows is done starting. A computer that is always
 /// busy is waited for ten minutes, and something that fills the screen, like a game, until it ends.
 /// False when a message came in the meantime.
-pub fn wait(stop: &Receiver<()>) -> bool {
+pub fn wait<T: PartialEq>(stop: &Receiver<T>) -> bool {
     let begin = Instant::now();
     let mut before = processor_time();
     loop {

@@ -166,6 +166,8 @@ namespace Codec.Tests
             Assert.Equal("Could not be checked online. Check your connection and scan again", ImportIssue.Describe(ImportIssueReason.CouldNotCheckOnline));
             Assert.Equal("This game could not be read. Check its folder and scan again", ImportIssue.Describe(ImportIssueReason.Unreadable));
             Assert.Equal("Something went wrong while adding it. Try scanning again", ImportIssue.Describe(ImportIssueReason.Unexpected));
+            Assert.Equal("Could not be loaded just now. Codec tries again by itself in a moment", new ImportIssue("Portal", ImportIssueReason.ArtworkMissing).ReasonTextWithRetry);
+            Assert.Equal("A file this game needs is missing. Check its folder and scan again", new ImportIssue("Portal", ImportIssueReason.FilesMissing).ReasonTextWithRetry);
 
             var lines = Enum.GetValues<ImportIssueReason>().Select(ImportIssue.Describe).ToList();
             Assert.Equal(lines.Count, lines.Distinct().Count());

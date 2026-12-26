@@ -93,12 +93,13 @@ internal sealed partial class Session
             writer.WriteNumber("skipped", snapshot.SkippedCount);
             writer.WriteNumber("failed", snapshot.FailedCount);
             writer.WriteString("outcome", snapshot.Outcome.ToString());
+            bool comesBack = Connections.Shared.LeftOpenSince(_began);
             writer.WriteStartArray("issues");
             foreach (ImportIssue issue in snapshot.Issues)
             {
                 writer.WriteStartObject();
                 writer.WriteString("name", issue.Name);
-                writer.WriteString("reason", issue.ReasonText);
+                writer.WriteString("reason", comesBack ? issue.ReasonTextWithRetry : issue.ReasonText);
                 writer.WriteEndObject();
             }
             writer.WriteEndArray();
