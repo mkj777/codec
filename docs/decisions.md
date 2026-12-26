@@ -69,3 +69,4 @@ One line per decision: `YYYY-MM-DD: decision — short reason`. Oldest first.
 2026-12-25: The native app is released as 0.10.0; 0.9.0 stays the name of the Avalonia build, which was never released — the QA report and the build itself already carry that number.
 2026-12-25: Steam's stand-in for a missing library cover, the wide picture on a blurred backdrop, does not count as a cover — the design letterboxes wide pictures, and a first search showed the stand-in until the refresh a week later replaced it.
 2026-12-25: A refresh asks for the size and date of a picture before it loads it — a library of 325 games loaded 315 MB every week, 312 of them pictures it already had; Steam's servers ignore If-Modified-Since, so the question is a HEAD request.
+2026-12-26: A game added by hand is looked up by its folder before its program — GoW.exe was turned away as no game, and Resident Evil 2 stood in the library as re2.

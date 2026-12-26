@@ -438,6 +438,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Acceptance Criteria:**
 - [x] Add games, in the Library section of Options, opens a file picker and imports the chosen executable.
 - [x] A non-game shows "That file is not a game"; a duplicate shows "Already in your library"; an import error shows "Could not add that game".
+- [x] The game gets the name and folder a scan would give it, however its program is called; the name of the program is only asked for when nobody knows the folder.
 - [ ] Adding a hidden game restores it instead.
 - [ ] Verify in the running app.
 

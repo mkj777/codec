@@ -2,6 +2,7 @@ using Codec.Models;
 using Codec.Helpers;
 using Codec.Services.Logging;
 using Codec.Services.Scanning;
+using Codec.Services.Scanning.Scanners;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -275,8 +276,9 @@ namespace Codec.Services.Importing
                 _queuedCount++;
             }
 
-            string folder = Path.GetDirectoryName(normalizedPath) ?? string.Empty;
-            string nameHint = Path.GetFileNameWithoutExtension(normalizedPath);
+            GameCandidate? game = await Task.Run(() => HeuristicScanner.FindGameOf(normalizedPath)).ConfigureAwait(false);
+            string folder = game?.FolderPath ?? Path.GetDirectoryName(normalizedPath) ?? string.Empty;
+            string nameHint = game?.Name ?? Path.GetFileNameWithoutExtension(normalizedPath);
             var manualBatch = new ScanLogBatch(nameHint, PlatformSourceNames.Manual);
             var request = new GameImportRequest(
                 normalizedPath,
@@ -470,6 +472,12 @@ namespace Codec.Services.Importing
                         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(item.CancellationToken, _disposeCts.Token);
                         var librarySnapshot = await _librarySnapshotProvider().ConfigureAwait(false);
                         var result = await _pipeline.ImportAsync(request, librarySnapshot, linkedCts.Token).ConfigureAwait(false);
+                        string fileName = Path.GetFileNameWithoutExtension(request.ExecutablePath);
+                        if (request.IsManual && result.Status == GameImportResultStatus.Invalid && !fileName.Equals(request.NameHint, StringComparison.OrdinalIgnoreCase))
+                        {
+                            request = request with { NameHint = fileName, LogBatch = new ScanLogBatch(fileName, PlatformSourceNames.Manual) };
+                            result = await _pipeline.ImportAsync(request, librarySnapshot, linkedCts.Token).ConfigureAwait(false);
+                        }
 
                         switch (result.Status)
                         {

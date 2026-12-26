@@ -241,6 +241,32 @@ namespace Codec.Tests
             return games;
         }
 
+        [Theory]
+        [InlineData(@"God of War", "GoW.exe")]
+        [InlineData(@"The Witcher 3\bin\x64", "witcher3.exe")]
+        [InlineData(@"Silent Hill 2\SHProto\Binaries\Win64", "SHProto-Win64-Shipping.exe")]
+        [InlineData(@"ELDEN RING\Game", "eldenring.exe")]
+        public void FindGameOf_NamesTheGameByItsFolder_NotByItsProgram(string folder, string program)
+        {
+            string name = folder.Split('\\')[0];
+            CreateFolder(name, "Start.exe", "steam_api64.dll");
+            CreateFolder(Path.Combine(name, "Engine"));
+            string programFolder = CreateFolder(folder, program, "steam_api64.dll");
+
+            GameCandidate? game = HeuristicScanner.FindGameOf(Path.Combine(programFolder, program));
+
+            Assert.Equal(name, game?.Name);
+            Assert.Equal(Path.Combine(_root, name), game?.FolderPath);
+        }
+
+        [Fact]
+        public void FindGameOf_DoesNotNameAGameAfterTheDownloadsFolder()
+        {
+            string folder = CreateFolder("Downloads", "Celeste.exe", "steam_api64.dll");
+
+            Assert.Null(HeuristicScanner.FindGameOf(Path.Combine(folder, "Celeste.exe")));
+        }
+
         private string CreateSimCity(string name)
         {
             string folder = CreateFolder(name, "SimCity.dll");

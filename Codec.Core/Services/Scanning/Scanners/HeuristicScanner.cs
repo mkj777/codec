@@ -123,6 +123,17 @@ namespace Codec.Services.Scanning.Scanners
             "GOG Games", "EA Games", "Origin Games", "XboxGames"
         };
 
+        /// <summary>Folders inside a game that hold its program and say nothing about its name.</summary>
+        private static readonly HashSet<string> ProgramFolderNames = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "Binaries", "Win64", "Win32", "WinGDK", "x64", "x86", "bin", "bin64", "bin32", "Game", "Release", "Retail", "Shipping"
+        };
+
+        private static readonly HashSet<string> CollectingFolderNames = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "Desktop", "Downloads", "Documents", "Temp"
+        };
+
         /// <param name="excluded">The folders a launcher answers for.</param>
         /// <param name="found">Called for every game as soon as its folder was judged, from any thread.</param>
         public Task ScanAsync(IReadOnlyCollection<string> excluded, Action<GameCandidate> found, CancellationToken cancellationToken = default) =>
@@ -201,6 +212,26 @@ namespace Codec.Services.Scanning.Scanners
 
         private static bool IsInUserGameFolder(FolderListing folder) =>
             Path.GetFileName(Path.GetDirectoryName(folder.FullPath)) is { } parent && UserGameContainerNames.Contains(parent);
+
+        /// <summary>The game a program belongs to, with the name and folder a scan would give it, or null.</summary>
+        internal static GameCandidate? FindGameOf(string executablePath)
+        {
+            string? folder = Path.GetDirectoryName(executablePath);
+            bool isUnreal = false;
+            while (folder != null && ProgramFolderNames.Contains(Path.GetFileName(folder)))
+            {
+                isUnreal |= Path.GetFileName(folder).Equals("Binaries", StringComparison.OrdinalIgnoreCase);
+                folder = Path.GetDirectoryName(folder);
+            }
+
+            // Unreal keeps the project in a folder of its own beside the engine.
+            if (isUnreal && Path.GetDirectoryName(folder) is { } around && Directory.Exists(Path.Combine(around, "Engine")))
+                folder = around;
+
+            return Path.GetFileName(folder) is { Length: > 0 } name && !CollectingFolderNames.Contains(name)
+                ? JudgeSafely(new FolderListing(folder!))
+                : null;
+        }
 
         private static GameCandidate? JudgeSafely(FolderListing folder)
         {

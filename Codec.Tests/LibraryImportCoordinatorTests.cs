@@ -125,6 +125,36 @@ namespace Codec.Tests
         }
 
         [Fact]
+        public async Task EnqueueManualExecutableAsync_AsksForTheFolderFirst_AndForTheProgramWhenNobodyKnowsThat()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), $"codec-manual-{Guid.NewGuid():N}", "My old copy");
+            Directory.CreateDirectory(folder);
+            string exePath = Path.Combine(folder, "Celeste.exe");
+            File.WriteAllText(exePath, "stub");
+            File.WriteAllText(Path.Combine(folder, "steam_api64.dll"), "stub");
+            var asked = new List<string>();
+
+            try
+            {
+                var pipeline = new FakePipeline(request =>
+                {
+                    asked.Add(request.NameHint);
+                    return GameImportResult.Invalid("unknown");
+                });
+                using var coordinator = CreateCoordinator(pipeline);
+
+                await coordinator.EnqueueManualExecutableAsync(exePath);
+                await coordinator.WaitForIdleAsync().WaitAsync(TimeSpan.FromSeconds(3));
+
+                Assert.Equal(["My old copy", "Celeste"], asked);
+            }
+            finally
+            {
+                Directory.Delete(Path.GetDirectoryName(folder)!, recursive: true);
+            }
+        }
+
+        [Fact]
         public async Task EnqueueManualExecutableAsync_SuppressesDuplicateWhileInFlight()
         {
             string exePath = CreateTempExe();
