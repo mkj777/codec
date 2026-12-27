@@ -4,7 +4,7 @@ using System.IO;
 namespace Codec.Services.Storage
 {
     /// <summary>
-    /// The one place that knows where Codec keeps its data. Everything that reads or writes the
+    /// The one place that knows where Sundown keeps its data. Everything that reads or writes the
     /// app data folder resolves it here, so a test host can redirect all of it at once.
     /// </summary>
     public static class AppDataPaths

@@ -128,7 +128,7 @@ public sealed class SteamAuthService
             {
                 var authSession = await client.Authentication.BeginAuthSessionViaQRAsync(new AuthSessionDetails
                 {
-                    DeviceFriendlyName = "Codec",
+                    DeviceFriendlyName = "Sundown",
                     IsPersistentSession = true
                 }).ConfigureAwait(false);
 

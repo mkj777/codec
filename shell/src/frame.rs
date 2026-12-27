@@ -39,7 +39,7 @@ pub fn ask_to_close() {
     let _ = unsafe { PostMessageW(Some(HWND(window() as _)), WM_CLOSE, WPARAM(0), LPARAM(0)) };
 }
 
-/// Marks the window that stands for an instance. Programs with fewer rights may reach it too, for when Codec runs as
+/// Marks the window that stands for an instance. Programs with fewer rights may reach it too, for when Sundown runs as
 /// administrator.
 pub fn mark(hwnd: HWND, instance: u32) {
     unsafe {

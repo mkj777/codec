@@ -39,7 +39,7 @@ namespace Codec.Tests.Prd
         {
             string xaml = Repo.Read("Codec.Avalonia/Views/SettingsView.axaml");
 
-            Assert.Matches("(?s)ColumnDefinitions=\"\\*,Auto\".*?Text=\"\\{Binding AppVersion\\}\".*?icon-quiet.*?https://github.com/mkj777/codec", xaml);
+            Assert.Matches("(?s)ColumnDefinitions=\"\\*,Auto\".*?Text=\"\\{Binding AppVersion\\}\".*?icon-quiet.*?https://github.com/mkj777/sundown", xaml);
             Assert.StartsWith("v", Shelf.CreateViewModel().AppVersion);
         }
 

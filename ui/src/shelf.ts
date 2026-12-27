@@ -63,6 +63,6 @@ export function history(games: Game[], now = new Date()): (string | Game)[] {
   });
 }
 
-/** Installed and never played, shortest first. Only Steam tells what was played without Codec, so only its games can be called unplayed. */
+/** Installed and never played, shortest first. Only Steam tells what was played without Sundown, so only its games can be called unplayed. */
 export const unplayed = (games: Game[], begun: string[] = []) =>
   games.some((g) => g.played) ? games.filter((g) => g.installed && (!g.played || begun.includes(g.id)) && g.source === "Steam").sort(shortest) : [];

@@ -24,8 +24,10 @@ use crate::file::Outcome;
 use crate::library::{Fields, Library};
 use crate::settings::Settings;
 
-const DATA_FOLDER: &str = "Codec Game Library";
-/// Everything Codec keeps in its data folder. A reset deletes exactly this, in this order.
+const DATA_FOLDER: &str = "Sundown Library";
+/// Where versions before 0.10.0 kept it. The library names its pictures by full path, so an existing folder stays in use.
+const FORMER_DATA_FOLDER: &str = "Codec Game Library";
+/// Everything Sundown keeps in its data folder. A reset deletes exactly this, in this order.
 const DATA_FOLDERS: [&str; 4] = ["Assets", "Cache", "Logs", "Pictures"];
 const LOG: &str = "crash.log";
 const DATA_FILES: [&str; 5] = [LOG, "scan-cache.json", "steam-token.dat", "settings.json", "library.json"];
@@ -37,7 +39,12 @@ struct Arguments {
 }
 
 fn default_folder() -> PathBuf {
-    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_default().join(DATA_FOLDER)
+    folder_in(&std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_default())
+}
+
+fn folder_in(local: &Path) -> PathBuf {
+    let former = local.join(FORMER_DATA_FOLDER);
+    if former.is_dir() { former } else { local.join(DATA_FOLDER) }
 }
 
 impl Arguments {
@@ -64,15 +71,15 @@ impl Arguments {
     }
 }
 
-/// The interface and the core program: next to Codec when it is installed, else where the repository builds them.
+/// The interface and the core program: next to Sundown when it is installed, else where the repository builds them.
 fn parts() -> (PathBuf, PathBuf) {
     let program = std::env::current_exe().unwrap_or_default();
     let beside = program.parent().unwrap_or(Path::new("."));
     if beside.join("ui/app.js").exists() {
-        return (beside.join("ui"), beside.join("codec-core.exe"));
+        return (beside.join("ui"), beside.join("sundown-core.exe"));
     }
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    (repository.join("ui/dist"), repository.join("target/core/codec-core.exe"))
+    (repository.join("ui/dist"), repository.join("target/core/sundown-core.exe"))
 }
 
 struct App {
@@ -220,7 +227,7 @@ fn place(settings: &Settings) -> Option<Place> {
     })
 }
 
-/// What Codec keeps in its data folder, and nothing else that may lie there. The library comes last, so Codec can go
+/// What Sundown keeps in its data folder, and nothing else that may lie there. The library comes last, so Sundown can go
 /// on with it when something before it cannot be deleted.
 fn stored(folder: &Path) -> Vec<PathBuf> {
     let files: Vec<_> = std::fs::read_dir(folder).into_iter().flatten().flatten().collect();
@@ -234,7 +241,7 @@ fn delete(path: &Path) -> std::io::Result<()> {
     file::retry(|| file::found(delete())).map(|_| ())
 }
 
-/// What ends the work without a window: it is done, or the player opened or quit Codec.
+/// What ends the work without a window: it is done, or the player opened or quit Sundown.
 #[derive(PartialEq)]
 enum Step {
     Done,
@@ -242,7 +249,7 @@ enum Step {
 }
 
 /// Does without a window what a start does: once the computer is calm it looks for new games and keeps the library
-/// up to date. True when the player opens Codec, false when they quit it.
+/// up to date. True when the player opens Sundown, false when they quit it.
 fn wait_in_background(folder: &Path, instance: u32) -> bool {
     let (stop, stopped) = mpsc::channel();
     let work = std::thread::spawn({
@@ -270,7 +277,7 @@ fn wait_in_background(folder: &Path, instance: u32) -> bool {
             data.save();
         }
     });
-    let open = shell::wait_in_tray("Codec", instance);
+    let open = shell::wait_in_tray("Sundown", instance);
     let _ = stop.send(Step::Leave);
     let _ = work.join();
     open
@@ -286,6 +293,8 @@ fn main() {
             for path in stored(&arguments.data) {
                 let _ = delete(&path);
             }
+            // Only goes when it is empty.
+            let _ = std::fs::remove_dir(&arguments.data);
         }
         return;
     }
@@ -334,7 +343,7 @@ fn main() {
     let (closing, leaving) = (app.clone(), app.clone());
 
     shell.run(shell::Config {
-        title: "Codec",
+        title: "Sundown",
         instance,
         size: (1280.0, 760.0),
         min_size: (980.0, 620.0),
@@ -400,6 +409,14 @@ mod tests {
         erase().unwrap();
         let left: Vec<_> = std::fs::read_dir(&folder).unwrap().map(|file| file.unwrap().file_name()).collect();
         assert_eq!(left, ["notes.txt"]);
+    }
+
+    #[test]
+    fn us_101_a_library_from_before_the_new_name_stays_in_use() {
+        let local = file::test_folder("former");
+        assert_eq!(folder_in(&local), local.join(DATA_FOLDER));
+        std::fs::create_dir_all(local.join(FORMER_DATA_FOLDER)).unwrap();
+        assert_eq!(folder_in(&local), local.join(FORMER_DATA_FOLDER));
     }
 
     #[test]

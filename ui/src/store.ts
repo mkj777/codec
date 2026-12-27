@@ -40,7 +40,7 @@ export type Settings = {
 
 export type Panel = "search" | "options" | null;
 export type Overlay = "settings" | "media" | "franchise" | null;
-/** What Codec asks before it goes on. Without `refuse` the second answer only takes the question back. */
+/** What Sundown asks before it goes on. Without `refuse` the second answer only takes the question back. */
 export type Question = {
   title: string;
   text: string;
@@ -66,7 +66,7 @@ type State = {
   query: string;
   /** What was picked in the search, by the id of the choice. */
   choice: string | null;
-  /** Games played for the first time since Codec opened. They keep their place, so no other game slides under the pointer. */
+  /** Games played for the first time since Sundown opened. They keep their place, so no other game slides under the pointer. */
   begun: string[];
   game: string | null;
   /** Counts the changes to stored games, so an open page reads its game again. */
@@ -147,7 +147,7 @@ export function begin(start: Start) {
   if (start.administrator)
     notify({ id: "admin", kind: "warning", text: "Running as Administrator", detail: "Some features may not work correctly.", closes: true });
   if (unreadable)
-    notify({ id: "library", kind: "error", text: "Library could not be read", detail: "Nothing was deleted. Restart Codec to try again.", closes: true });
+    notify({ id: "library", kind: "error", text: "Library could not be read", detail: "Nothing was deleted. Restart Sundown to try again.", closes: true });
   if (start.outcome === "recovered") notify({ id: "library", kind: "info", text: "Library restored from backup", closes: true });
   setInterval(() => !now().hidden && isConnected(now()) && tell("core", { do: "achievements" }), HALF_AN_HOUR);
 }
@@ -155,7 +155,7 @@ export function begin(start: Start) {
 const HALF_AN_HOUR = 30 * 60_000;
 let maintained = 0;
 
-/** Work that waits until the shelf is on screen. It is done again when Codec comes back from the tray after a while. */
+/** Work that waits until the shelf is on screen. It is done again when Sundown comes back from the tray after a while. */
 export function maintain() {
   const { quiet, settings, unreadable, welcome } = now();
   if (quiet || welcome || Date.now() - maintained < HALF_AN_HOUR) return;
@@ -302,7 +302,7 @@ export function receive(message: Message) {
       break;
     case "reset-failed":
       set({ resetting: false });
-      notify({ id: "reset", kind: "error", text: "Codec could not be reset", detail: "Another program may be using its files. Close it, then try again.", closes: true });
+      notify({ id: "reset", kind: "error", text: "Sundown could not be reset", detail: "Another program may be using its files. Close it, then try again.", closes: true });
       break;
     case "idle":
       settle();
@@ -310,10 +310,10 @@ export function receive(message: Message) {
 }
 
 const closing: Question = {
-  title: "Keep Codec open?",
-  text: "Codec can stay in the tray when you close the window, so it opens at once the next time.",
+  title: "Keep Sundown open?",
+  text: "Sundown can stay in the tray when you close the window, so it opens at once the next time.",
   yes: "Keep open",
-  no: "Close Codec",
+  no: "Close Sundown",
   answer: () => closeWith(true),
   refuse: () => closeWith(false),
 };
@@ -383,7 +383,7 @@ function showUpdate({ status, percent: done, asked }: Extract<Message, { on: "up
     notify({ id, kind: "update", text: "Update ready", closes: true, action: { text: "Restart", run: () => tell("core", { do: "restart" }) } });
   } else if (!asked) dismiss(id);
   else if (status === "Checking") notify({ id, kind: "working", text: "Checking for updates" });
-  else if (status === "NoUpdateFound") notify({ id, kind: "done", text: "Codec is up to date", hides: true });
+  else if (status === "NoUpdateFound") notify({ id, kind: "done", text: "Sundown is up to date", hides: true });
   else if (status === "DevelopmentMode") notify({ id, kind: "info", text: "Dev mode", hides: true });
   else notify({ id, kind: "error", text: "Update failed", detail: "Check your connection, then check again in Options.", closes: true });
 }

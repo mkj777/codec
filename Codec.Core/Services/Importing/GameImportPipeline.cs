@@ -30,7 +30,7 @@ namespace Codec.Services.Importing
         private readonly Func<long, bool>? _wasServerSilentSince;
         private readonly MetadataLadder _ladder;
 
-        /// <param name="wasServerSilentSince">Tells whether Codec's server left a question unanswered since that moment.</param>
+        /// <param name="wasServerSilentSince">Tells whether Sundown's server left a question unanswered since that moment.</param>
         public GameImportPipeline(
             GameNameService gameName,
             GameDetailsService gameDetails,
@@ -132,7 +132,7 @@ namespace Codec.Services.Importing
                 if (!allowsMissingExecutable)
                 {
                     batch.Flush("✗ INVALID", $"utility path: '{normalizedExePath}'");
-                    return GameImportResult.Invalid("Codec rejected this executable because it looks like a launcher or utility.");
+                    return GameImportResult.Invalid("Sundown rejected this executable because it looks like a launcher or utility.");
                 }
                 batch.Log($"PIPELINE WARN (utility exe ignored due to launcher target): '{normalizedExePath}'");
                 normalizedExePath = string.Empty;
@@ -179,7 +179,7 @@ namespace Codec.Services.Importing
             if (GameContentHeuristics.NameMatchesUtility(detectedName))
             {
                 batch.Flush("✗ INVALID", $"utility name: '{detectedName}'");
-                return GameImportResult.Invalid($"Codec rejected '{detectedName}' because it looks like a launcher or utility.");
+                return GameImportResult.Invalid($"Sundown rejected '{detectedName}' because it looks like a launcher or utility.");
             }
 
             try
@@ -252,7 +252,7 @@ namespace Codec.Services.Importing
                         else if (!igdbId.HasValue && executableCopyrightYears.Count > 0 && !isRiotSource)
                         {
                             batch.Flush("✗ INVALID", $"no IGDB release-year match (exe©{string.Join("/", executableCopyrightYears.Order())})");
-                            return GameImportResult.Invalid($"Codec rejected '{detectedName}' because its executable copyright year did not match an IGDB release year.");
+                            return GameImportResult.Invalid($"Sundown rejected '{detectedName}' because its executable copyright year did not match an IGDB release year.");
                         }
                     }
                     catch (Exception ex)
@@ -416,7 +416,7 @@ namespace Codec.Services.Importing
                 batch.Log($"PIPELINE EXCEPTION {ex.GetType().Name}: {ex.Message}");
                 batch.Log(ex.StackTrace ?? string.Empty);
                 batch.Flush("✗ FAILED", $"exception: {ex.GetType().Name}: {ex.Message}");
-                return GameImportResult.Failed("Codec could not finish importing this game.", ClassifyFailure(ex));
+                return GameImportResult.Failed("Sundown could not finish importing this game.", ClassifyFailure(ex));
             }
         }
 
@@ -498,7 +498,7 @@ namespace Codec.Services.Importing
             {
                 batch.Log(ex.StackTrace ?? string.Empty);
                 batch.Flush("✗ INCOMPLETE", $"exception: {ex.GetType().Name}: {ex.Message}");
-                return GameImportResult.Failed("Codec could not finish importing this game.", ClassifyFailure(ex));
+                return GameImportResult.Failed("Sundown could not finish importing this game.", ClassifyFailure(ex));
             }
         }
 
@@ -516,7 +516,7 @@ namespace Codec.Services.Importing
         }
 
         private static GameImportResult MissingArtwork(Game game) =>
-            GameImportResult.Failed($"Codec could not finish downloading the required artwork for {game.Name}.", ImportIssueReason.ArtworkMissing);
+            GameImportResult.Failed($"Sundown could not finish downloading the required artwork for {game.Name}.", ImportIssueReason.ArtworkMissing);
 
         /// <summary>A launcher vouches for its games, so one of those counts even without its art.</summary>
         private static bool IsFromLauncher(Game game) =>

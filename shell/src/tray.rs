@@ -64,7 +64,7 @@ fn ask(hwnd: HWND) -> Option<Choice> {
     const QUIT: usize = 2;
     unsafe {
         let menu = CreatePopupMenu().ok()?;
-        let _ = AppendMenuW(menu, MF_STRING, OPEN, w!("Open Codec"));
+        let _ = AppendMenuW(menu, MF_STRING, OPEN, w!("Open Sundown"));
         let _ = AppendMenuW(menu, MF_STRING, QUIT, w!("Quit"));
         let _ = SetMenuDefaultItem(menu, OPEN as u32, 0);
         let mut at = POINT::default();

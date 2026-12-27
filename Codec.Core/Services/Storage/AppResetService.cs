@@ -18,10 +18,10 @@ public class AppResetService
     {
         string targetDirectory = GetValidatedAppDataDirectory();
         string executablePath = Environment.ProcessPath
-            ?? throw new InvalidOperationException("Codec could not locate its executable for restart.");
+            ?? throw new InvalidOperationException("Sundown could not locate its executable for restart.");
         executablePath = Path.GetFullPath(executablePath);
         if (!File.Exists(executablePath))
-            throw new FileNotFoundException("Codec could not locate its executable for restart.", executablePath);
+            throw new FileNotFoundException("Sundown could not locate its executable for restart.", executablePath);
 
         string powerShellPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.System),
@@ -62,7 +62,7 @@ public class AppResetService
         startInfo.ArgumentList.Add(encodedCommand);
 
         using Process helper = Process.Start(startInfo)
-            ?? throw new InvalidOperationException("Codec could not start the reset helper.");
+            ?? throw new InvalidOperationException("Sundown could not start the reset helper.");
 
         Environment.Exit(0);
     }
@@ -78,7 +78,7 @@ public class AppResetService
         if (AppDataPaths.IsRedirected)
         {
             if (Directory.GetParent(expected) is null || string.IsNullOrEmpty(Path.GetFileName(expected)))
-                throw new InvalidOperationException("Codec refused to reset because its data path was not valid.");
+                throw new InvalidOperationException("Sundown refused to reset because its data path was not valid.");
             return expected;
         }
 
@@ -87,7 +87,7 @@ public class AppResetService
         if (!string.Equals(parent, localAppData, StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(Path.GetFileName(expected), LibraryStorageService.AppDataFolderName, StringComparison.Ordinal))
         {
-            throw new InvalidOperationException("Codec refused to reset because its data path was not valid.");
+            throw new InvalidOperationException("Sundown refused to reset because its data path was not valid.");
         }
 
         return expected;
