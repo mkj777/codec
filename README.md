@@ -11,7 +11,7 @@ Codec finds the games on your Windows PC, wherever they came from, and puts them
 
 Free and open source, a 19 MB download, for Windows 10 and later. No account needed. There is more on [codeclibrary.dev](https://codeclibrary.dev), or read on: [how it got here](#how-it-got-here), [what it decided](#what-it-decided), [how to build it](#development).
 
-<img src="https://github.com/user-attachments/assets/1eddfad1-b2dc-4ee1-9794-fbfe4829f6d7" width="100%" alt="Codec's library: large covers on the right, the list of games on the left, and Shrimp asleep below it.">
+<img src="https://github.com/user-attachments/assets/30bc3232-82bb-4ef7-b911-bfa0946e9c39" width="100%" alt="Codec's library: on the left what you played and when, on the right the games you never played as large covers, with everything else below.">
 
 ## Fast when you ask
 
@@ -162,7 +162,7 @@ Then the search. Looking through the PC was never the problem, that takes 0.15 s
 |---|---|
 | <img src="https://github.com/user-attachments/assets/3c9519f1-42f4-43c6-b7be-0829cf5c970d" alt="The page of the game Hades in March 2026: artwork on top, a screenshot and small facts below."> | <img src="https://github.com/user-attachments/assets/2f8d4ff8-4b06-4b8b-8592-f43897c917c2" alt="The same page in April 2026, now with the list of games and Shrimp on the left and a large orange Play button."> |
 | **July 2026, 0.8.0** | **Today, 0.10.0** |
-| <img src="https://github.com/user-attachments/assets/469b33cf-7ccc-4b02-ad76-4f3c8f1d9979" alt="The same page in July 2026, with rounded buttons and a new font."> | <img src="https://github.com/user-attachments/assets/5d99c937-4940-4178-b434-eb2aa267513c" alt="The same page today, with icons in the list, achievements, controller support and more room."> |
+| <img src="https://github.com/user-attachments/assets/469b33cf-7ccc-4b02-ad76-4f3c8f1d9979" alt="The same page in July 2026, with rounded buttons and a new font."> | <img src="https://github.com/user-attachments/assets/fdd4c622-2483-4090-9d80-64175585809f" alt="The same page today: artwork across the top, a calm orange-red Play button, achievements, and on the left the games in the order they were played."> |
 
 ### What went wrong on the way
 

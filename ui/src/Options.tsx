@@ -129,7 +129,7 @@ function SteamPage() {
             {steam.busy && <Hairline share={steam.share} class="mx-3" />}
           </>
         ) : (
-          <Row name="Steam account" note={steam.waiting ? "Waiting for your phone" : "Adds the games you own, playtime and achievements."}>
+          <Row name="Steam account" note={steam.waiting ? "Waiting for your phone" : "Adds the games you own and your achievements."}>
             {steam.waiting ? (
               <Button onClick={() => tell("core", { do: "steam-cancel" })}>Cancel</Button>
             ) : (
