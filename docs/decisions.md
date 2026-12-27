@@ -95,3 +95,4 @@ One line per decision: `YYYY-MM-DD: decision — short reason`. Oldest first.
 2026-12-27: The app is called Sundown everywhere a player looks, with the mark of the website as its icon; the package id and the internal names stay Codec — a new id would put a second app beside an installed 0.8.0, and removing that one deletes the library of both.
 2026-12-27: Only new installations keep their data in `Sundown Library` — the library names its pictures by full path, and moving a folder that works is a risk without a gain.
 2026-12-27: The design called Codec reads "Warm" in Options — it was the last place where the old name showed.
+2026-12-28: Pictures whose file is gone come back first, before the startup search, and a named picture without its file counts as missing even when no source is noted — 0.8.0 kept the art of Riot games and the Fortnite logo in its program folder, and after the update they came back only at the end of all background work.

@@ -1,7 +1,11 @@
 using System.Collections.Concurrent;
+using System.IO.Pipelines;
 using System.Net;
 using System.Text;
+using System.Text.Json;
+using Codec.Host;
 using Codec.Models;
+using Codec.Services;
 using Codec.Services.Fetching;
 using Codec.Services.Storage;
 using Xunit;
@@ -108,6 +112,43 @@ public sealed class OfficialArtTests : IDisposable
 
         _isDown = false;
         Assert.NotNull(await official.FindCoverAsync(game, Ct));
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task PicturesFromTheFolderOf080_ComeBackBeforeAllOtherWork()
+    {
+        const string old = @"C:\Codec\current\Assets\";
+        var web = new OfficialArtService(new MetadataCache(httpHandler: Web()), new GameAssetService(httpHandler: Web()));
+        var riot = new Game
+        {
+            Name = "LoR", IsFullyImported = true, IsInstalled = true, IsFavorite = true, FolderLocation = Path.Combine(_root, "gone"),
+            LibraryCapsuleCache = old + @"Riot\lorCapsule.png", LibraryHeroCache = old + @"Riot\lorHero.jpg", LibraryLogoCache = old + @"Riot\lorLogo.png"
+        };
+        string here = Path.Combine(_root, "here.png");
+        File.WriteAllText(here, "here");
+        var epic = new Game { Name = "Fortnite", IsFullyImported = true, GridDbId = 7, LibraryCapsuleCache = here, LibraryHeroCache = here, LibraryIconCache = here, LibraryLogoCache = old + @"Epic\fortniteLogo.png" };
+        var whole = new Game { Name = "Whole", IsFullyImported = true, GridDbId = 8, LibraryCapsuleCache = here, LibraryHeroCache = here, LibraryIconCache = here, LibraryLogoCache = here };
+        string[] pictures = [(await web.FindCoverAsync(riot, Ct))!, (await web.FindHeroAsync(riot, Ct))!, (await web.FindLogoAsync(riot, Ct))!, (await web.FindIconAsync(riot, Ct))!.Path!];
+        string fortnite = (await web.FindLogoAsync(epic, Ct))!;
+
+        Pipe commands = new(), answers = new();
+        Task work = new Session(new ServiceHost(), new Wire(answers.Writer.AsStream()), [riot, epic, whole], new AppSettings()).RunAsync(commands.Reader.AsStream());
+        await commands.Writer.WriteAsync("{\"do\":\"maintain\"}\n"u8.ToArray(), Ct);
+        using var heard = new StreamReader(answers.Reader.AsStream());
+        var changed = new Dictionary<(Guid, string), string?>();
+        while (!changed.ContainsKey((riot.Id, "IsInstalled")))
+        {
+            using JsonDocument message = JsonDocument.Parse((await heard.ReadLineAsync(Ct))!);
+            Assert.Equal("game", message.RootElement.GetProperty("on").GetString());
+            foreach (JsonProperty property in message.RootElement.GetProperty("set").EnumerateObject())
+                changed[(message.RootElement.GetProperty("id").GetGuid(), property.Name)] = property.Value.ToString();
+        }
+        await commands.Writer.CompleteAsync();
+        await work.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+
+        Assert.Equal(pictures, new[] { "LibCapsuleCache", "LibHeroCache", "LibLogoCache", "LibIconCache" }.Select(name => changed.GetValueOrDefault((riot.Id, name))));
+        Assert.Equal(fortnite, changed.GetValueOrDefault((epic.Id, "LibLogoCache")));
+        Assert.DoesNotContain(changed.Keys, key => key.Item1 == whole.Id || key.Item2 == "IsFavorite");
     }
 
     private OfficialArtService Official() => new(new MetadataCache(null, Path.Combine(_root, "Cache"), Web()), Assets());

@@ -39,7 +39,7 @@ internal sealed partial class Session
     private int _running;
     private volatile bool _hasScanned;
 
-    private Session(ServiceHost services, Wire wire, List<Game> games, AppSettings settings)
+    internal Session(ServiceHost services, Wire wire, List<Game> games, AppSettings settings)
     {
         _services = services;
         _wire = wire;
@@ -311,7 +311,11 @@ internal sealed partial class Session
 
     private async Task MaintainAsync(bool scan)
     {
-        await StepAsync("icons", BackfillIconsAsync);
+        HashSet<Guid> lost = Read(() => _games.Where(game => !game.IsHidden && HasLostArtwork(game)).Select(game => game.Id).ToHashSet());
+        await Task.WhenAll(
+            StepAsync("lost artwork", () => RefreshArtworkAsync(lost, force: false)),
+            StepAsync("icons of games with lost artwork", () => BackfillIconsAsync(game => lost.Contains(game.Id))),
+            StepAsync("icons", () => BackfillIconsAsync(game => !lost.Contains(game.Id))));
         await StepAsync("install states", RefreshInstallStatesAsync);
         if (scan)
             await StepAsync("startup scan", () => ScanAsync(background: true));
