@@ -39,7 +39,7 @@ internal sealed partial class Session
     private async Task<bool> IsAnotherLaunchersGameAsync(Game found)
     {
         if (found is not { SteamID: int appId, SteamMetadataAppId: null, IgdbId: null, ImportedFrom: PlatformSourceNames.Steam } ||
-            !Read(() => _games.All(game => game.SteamID != appId) && _games.Any(game => game.IsFullyImported && game.IgdbId != null)))
+            !Read(() => _games.All(game => game.SteamID != appId) && _games.Any(game => game.IsFullyImported && game.IgdbId != null && !game.IsSteamLaunchTarget)))
         {
             return false;
         }

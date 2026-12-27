@@ -51,7 +51,8 @@ function PlayButton({ game }: { game: Detail }) {
   const [pulse, answer] = usePulse();
   const [feedback, setFeedback] = useState<keyof typeof answers | null>(null);
   const failed = useApp((s) => s.failed === game.Id);
-  const launch = useApp((s) => s.launches[game.Id]) ?? game.Launch;
+  // Until the drive has answered, which takes a while when it sleeps, an installed game counts as ready to play.
+  const launch = useApp((s) => s.launches[game.Id]) ?? game.Launch ?? (game.IsInstalled ? "play" : undefined);
   useEffect(() => {
     if (failed && feedback) setFeedback("failed");
   }, [failed]);

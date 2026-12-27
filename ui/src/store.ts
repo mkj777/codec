@@ -143,7 +143,7 @@ export function begin(start: Start) {
     steam: { token: start.steam, busy: false, waiting: false, share: null, code: null },
   });
   // Games on the shelf mean the first start is over, even when it was cut off before its last click.
-  if (games.length && !start.settings.OnboardingCompleted && !unreadable) configure({ OnboardingCompleted: true });
+  if (games.length && !start.settings.OnboardingCompleted && !unreadable) configure({ OnboardingCompleted: true, ScanOnStartup: true });
   if (start.administrator)
     notify({ id: "admin", kind: "warning", text: "Running as Administrator", detail: "Some features may not work correctly.", closes: true });
   if (unreadable)
