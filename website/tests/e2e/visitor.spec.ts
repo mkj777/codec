@@ -124,11 +124,11 @@ test('US-132 every download link leads to the installer, and the page says what 
   await page.goto('/');
   const links = page.getByRole('link', { name: 'Download for Windows' });
   expect(await links.count()).toBeGreaterThanOrEqual(2);
-  for (const link of await links.all()) await expect(link).toHaveAttribute('href', 'https://github.com/mkj777/codec/releases/latest/download/Codec-win-Setup.exe');
+  for (const link of await links.all()) await expect(link).toHaveAttribute('href', 'https://github.com/mkj777/sundown/releases/latest/download/Sundown-win-Setup.exe');
   const section = page.locator('#download');
-  await expect(section).toContainText('0.8.0');
-  await expect(section).toContainText('82 MB');
-  await expect(section).toContainText('old name');
+  await expect(section).toContainText('0.10.0');
+  await expect(section).toContainText('19 MB');
+  await expect(page.locator('body')).not.toContainText(/codec/i);
 });
 
 test('US-133 the search runs at its real speed and can be run again', async ({ page }) => {

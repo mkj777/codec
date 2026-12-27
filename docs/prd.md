@@ -759,7 +759,7 @@ The website lives in `website/` and presents the app under its new name, Sundown
 **Acceptance Criteria:**
 - [x] Under the pointer fireflies rise from the button and its icon glows; a click answers at once that the download starts.
 - [x] Every download link leads to the installer of the latest release.
-- [x] The page names version and size, and says so while the released version still carries the old name.
+- [x] The page names version and size, and the old name appears nowhere.
 
 #### US-133: Run a search on the page
 **Status:** Verified
@@ -782,7 +782,7 @@ The website lives in `website/` and presents the app under its new name, Sundown
 **Description:** As a visitor, I want my doubts answered, so that I can download without asking around.
 
 **Acceptance Criteria:**
-- [x] Launchers, price, account, Playnite, data, systems and the old name are answered.
+- [x] Launchers, price, account, Playnite, data and systems are answered.
 - [x] Each question opens and closes with the keyboard; the answers are in the HTML also while closed.
 
 #### US-136: Search engines read everything

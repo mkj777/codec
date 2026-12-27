@@ -4,7 +4,7 @@
 
 Sundown finds the games on your Windows PC, wherever they came from, and puts them all on one shelf. A first search takes 1.2 seconds. Then Sundown goes to sleep, and so does Shrimp, the red panda up there.
 
-<a href="https://github.com/mkj777/sundown/releases/latest"><img src="docs/brand/download.svg" width="260" alt="Download for Windows"></a>
+<a href="https://github.com/mkj777/sundown/releases/latest/download/Sundown-win-Setup.exe"><img src="docs/brand/download.svg" width="260" alt="Download for Windows"></a>
 
 Free and open source, a 19 MB download, for Windows 10 and later. No account needed. There is more on [the website](https://sundown.maximiliankielholz.de), or read on: [how it got here](#how-it-got-here), [what it decided](#what-it-decided), [how to build it](#development).
 
@@ -209,7 +209,7 @@ No dates and no promises, but this is what the list says:
 
 ## Installation
 
-Download the file ending in `-win-Setup.exe` from [the latest release](https://github.com/mkj777/sundown/releases/latest) and run it. From then on Sundown updates itself. You need Windows 10 or later, x64.
+[Download the installer](https://github.com/mkj777/sundown/releases/latest/download/Sundown-win-Setup.exe) and run it. From then on Sundown updates itself. You need Windows 10 or later, x64.
 
 The installer is not signed yet, so Windows may stop it once: choose "More info", then "Run anyway".
 
