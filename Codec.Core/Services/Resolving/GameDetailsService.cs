@@ -34,17 +34,21 @@ namespace Codec.Services.Resolving
         /// <summary>
         /// Validates if a game name exists in RAWG database with strict filtering and scoring.
         /// </summary>
-        public async Task<int?> ValidateGameAsync(string gameName, CancellationToken cancellationToken = default)
+        public async Task<int?> ValidateGameAsync(string gameName, CancellationToken cancellationToken = default) =>
+            (await LookupGameAsync(gameName, cancellationToken).ConfigureAwait(false)).Id;
+
+        /// <summary>Tells "RAWG knows no such game" apart from "RAWG could not be asked".</summary>
+        public async Task<(int? Id, bool Failed)> LookupGameAsync(string gameName, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(gameName))
             {
-                return null;
+                return (null, false);
             }
 
             string cleanedName = GameNameCleaner.RemoveTrailingDomainTag(gameName);
             if (string.IsNullOrWhiteSpace(cleanedName))
             {
-                return null;
+                return (null, false);
             }
 
             string searchName = ApplyGameNameOverrides(cleanedName);
@@ -58,13 +62,13 @@ namespace Codec.Services.Resolving
 
                 if (!doc.RootElement.TryGetProperty("results", out var resultsElement) || resultsElement.ValueKind != JsonValueKind.Array)
                 {
-                    return null;
+                    return (null, false);
                 }
 
                 var scoredResults = ScoreRawgResults(resultsElement, searchName, settings).OrderByDescending(r => r.Score).ToList();
                 if (scoredResults.Count == 0)
                 {
-                    return null;
+                    return (null, false);
                 }
 
                 var best = scoredResults[0];
@@ -73,17 +77,17 @@ namespace Codec.Services.Resolving
                 if (best.Score < settings.MinimumScore)
                 {
                     Debug.WriteLine($"  ✗ RAWG reject: '{searchName}' best score {best.Score:F2} below threshold {settings.MinimumScore:F2}");
-                    return null;
+                    return (null, false);
                 }
 
                 if (runnerUp != null && best.Score - runnerUp.Score < settings.MinimumDelta)
                 {
                     Debug.WriteLine($"  ✗ RAWG reject: '{searchName}' ambiguous match (Δ {best.Score - runnerUp.Score:F2})");
-                    return null;
+                    return (null, false);
                 }
 
                 Debug.WriteLine($"  ✓ RAWG validated '{searchName}' -> '{best.Name}' ({best.Score:F2}) ID {best.RawgId}");
-                return best.RawgId;
+                return (best.RawgId, false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -92,7 +96,7 @@ namespace Codec.Services.Resolving
             catch (Exception ex)
             {
                 Debug.WriteLine($"  ✗ RAWG validation error for '{gameName}': {ex.Message}");
-                return null;
+                return (null, true);
             }
         }
 

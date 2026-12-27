@@ -101,7 +101,12 @@ function Trailer({ address }: { address: string }) {
             setDragging(true);
             seek(e, e.currentTarget);
           }}
-          onMouseMove={(e) => dragging && seek(e, e.currentTarget)}
+          onMouseMove={(e) => {
+            if (!dragging) return;
+            // The button may have been let go outside the trailer.
+            if (e.buttons & 1) seek(e, e.currentTarget);
+            else setDragging(false);
+          }}
         >
           <div class="h-1 w-full rounded-full bg-[#ffffff40]">
             <div class="h-full rounded-full bg-white" style={{ width: share }} />

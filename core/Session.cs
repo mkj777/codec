@@ -49,7 +49,7 @@ internal sealed partial class Session
         _sentSettings = Serialize(settings);
         _completing = new SemaphoreSlim(services.ScanConcurrency.ValidationWorkers);
         _imports = new LibraryImportCoordinator(
-            new FirstStage(services.GameImportPipeline),
+            new FirstStage(this, services.GameImportPipeline),
             new GameScanner(services.GameName, services.Igdb, services.ScanResources),
             () => Task.FromResult<IReadOnlyCollection<Game>>(Read(() => _games.Where(game => !IsPendingSteamRecord(game)).ToList())),
             CommitAsync,

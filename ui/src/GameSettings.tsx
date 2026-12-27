@@ -1,7 +1,7 @@
 import { Library, Wrench, X } from "lucide-preact";
 import type { ComponentChildren } from "preact";
 import { useState } from "react";
-import { ask, tell } from "./native";
+import { tell } from "./native";
 import { IconButton, MenuItem, Reveal } from "./parts";
 import { type Detail, hide, patch, set } from "./store";
 import { size } from "./text";
@@ -23,6 +23,11 @@ export function GameSettings({ game }: { game: Detail }) {
   const [sure, setSure] = useState(false);
   const changed = !!game.UseLaunchScriptOverride || !!game.UseExecutableOverride;
   const source = String(game.ImportedFrom ?? "");
+  const reset = () => {
+    // Riot's imported shortcut comes back; see where a choice keeps it.
+    const own = /^riot/i.test(source) && !game.UseLaunchScriptOverride ? game.LaunchScript : null;
+    patch(game.Id, { LaunchScript: game.ImportedLaunchScript ?? own ?? null, UseLaunchScriptOverride: false, UseExecutableOverride: false });
+  };
   const pick = (what: string) => {
     setChanging(false);
     tell("pick", { what, game: game.Id });
@@ -60,7 +65,7 @@ export function GameSettings({ game }: { game: Detail }) {
             <p class="text-[12px] leading-[17px] font-semibold break-all">{launchTarget(game)}</p>
             <div class="relative mt-2 flex gap-2">
               <Act onClick={() => setChanging(!changing)}>Change</Act>
-              {changed && <Act onClick={() => patch(game.Id, { LaunchScript: null, UseLaunchScriptOverride: false, UseExecutableOverride: false })}>Reset</Act>}
+              {changed && <Act onClick={reset}>Reset</Act>}
               <Reveal open={changing} rise class="popup menu absolute top-9 left-0 z-1 w-[180px] rounded-medium p-[6px]">
                 <MenuItem onClick={() => pick("script")}>Launch script</MenuItem>
                 <MenuItem onClick={() => pick("executable")}>Executable</MenuItem>
@@ -71,7 +76,7 @@ export function GameSettings({ game }: { game: Detail }) {
         <div class="relative mt-auto">
           <Label>LIBRARY</Label>
           <div class="mt-2 grid grid-cols-2 gap-2">
-            <Act wide disabled={!game.FolderLocation} onClick={() => ask("folder", game.Id)}>Open Folder</Act>
+            <Act wide disabled={!game.FolderLocation} onClick={() => tell("folder", game.Id)}>Open Folder</Act>
             <Act wide strong onClick={() => setSure(true)}>Hide and ignore</Act>
           </div>
           <Reveal open={sure} rise class="popup menu absolute right-0 bottom-0 left-0 z-1 rounded-medium p-3">

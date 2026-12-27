@@ -100,12 +100,13 @@ namespace Codec.Services.Fetching
             return null;
         }
 
-        public async Task PopulateFromSteamAsync(Game game)
+        /// <summary>False when Steam could not be asked for the details, so that they are asked for again.</summary>
+        public async Task<bool> PopulateFromSteamAsync(Game game)
         {
             int? steamMetadataId = game.EffectiveSteamMetadataAppId;
             if (!steamMetadataId.HasValue)
             {
-                return;
+                return true;
             }
 
             void AddRating(JsonElement root, string key, string label, List<string> ratingList)
@@ -139,17 +140,17 @@ namespace Codec.Services.Fetching
 
                 if (!doc.RootElement.TryGetProperty(steamId.ToString(), out var appNode))
                 {
-                    return;
+                    return true;
                 }
 
                 if (appNode.TryGetProperty("success", out var successNode) && successNode.ValueKind == JsonValueKind.False)
                 {
-                    return;
+                    return true;
                 }
 
                 if (!appNode.TryGetProperty("data", out var data))
                 {
-                    return;
+                    return true;
                 }
 
                 // Description
@@ -287,12 +288,23 @@ namespace Codec.Services.Fetching
                 }
                 game.SteamPageUrl = $"https://store.steampowered.com/app/{steamId}";
             }
+            catch (Exception ex) when (IsNoAnswer(ex))
+            {
+                return false;
+            }
             catch
             {
                 // Ignore fetch errors; leave existing data
             }
 
+            return true;
         }
+
+        /// <summary>Unreachable, too slow, too busy or broken for the moment.</summary>
+        private static bool IsNoAnswer(Exception ex) =>
+            ex is OperationCanceledException ||
+            ex is HttpRequestException failed &&
+            (failed.StatusCode is not { } status || status == HttpStatusCode.TooManyRequests || (int)status >= 500);
 
         public async Task<bool> PopulateControllerMetadataAsync(Game game)
         {

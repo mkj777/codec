@@ -824,8 +824,22 @@ namespace Codec.ViewModels
         [RelayCommand]
         private async Task OpenExternalLinkAsync(string? address)
         {
-            if (Uri.TryCreate(address, UriKind.Absolute, out Uri? uri))
+            // Addresses come unchecked from online databases, and the shell would start any kind.
+            if (!Uri.TryCreate(address, UriKind.Absolute, out Uri? uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            {
+                return;
+            }
+
+            try
+            {
                 await _windowService.OpenExternalUriAsync(uri);
+            }
+            catch (Exception exception)
+            {
+                Debug.WriteLine($"[Link] could not open '{uri}': {exception.Message}");
+                ShowActionResult("Could not open that page", "Check that a browser is installed, then try again.", failed: true);
+            }
         }
 
         // ---------------------------------------------------------------------------------

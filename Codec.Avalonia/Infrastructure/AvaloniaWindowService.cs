@@ -22,7 +22,8 @@ public sealed class AvaloniaWindowService(
             return;
 
         window.Show();
-        window.WindowState = WindowState.Normal;
+        if (window.WindowState == WindowState.Minimized)
+            window.WindowState = WindowState.Normal;
         window.Activate();
     }
 

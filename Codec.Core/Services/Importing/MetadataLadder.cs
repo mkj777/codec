@@ -24,13 +24,15 @@ namespace Codec.Services
             _rawg = rawg;
         }
 
-        public async Task PopulateAsync(Game game, CancellationToken cancellationToken)
+        /// <summary>False when Steam could not be asked.</summary>
+        public async Task<bool> PopulateAsync(Game game, CancellationToken cancellationToken)
         {
             int? steamMetadataId = game.EffectiveSteamMetadataAppId;
             if (steamMetadataId.HasValue)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                await _steam(game).ConfigureAwait(false);
+                Task steam = _steam(game);
+                await steam.ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
                 var hltbTask = _hltb(game);
                 var igdbIdTask = game.IgdbId.HasValue
@@ -44,7 +46,8 @@ namespace Codec.Services
                 if (game.IgdbId.HasValue)
                     await _igdb(game).ConfigureAwait(false);
 
-                return;
+                // The real lookup also says whether Steam answered.
+                return steam is not Task<bool> { Result: false };
             }
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -55,6 +58,8 @@ namespace Codec.Services
                 await _igdb(game).ConfigureAwait(false);
             else if (game.RawgID.HasValue)
                 await _rawg(game).ConfigureAwait(false);
+
+            return true;
         }
     }
 }

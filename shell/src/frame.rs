@@ -9,7 +9,8 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{
-    CreateSolidBrush, DeleteObject, FillRect, HDC, MONITOR_DEFAULTTONULL, MonitorFromPoint, ScreenToClient,
+    CreateSolidBrush, DeleteObject, FillRect, GetMonitorInfoW, HDC, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL,
+    MONITORINFO, MonitorFromPoint, MonitorFromRect, ScreenToClient,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
@@ -184,9 +185,12 @@ impl Frame {
             let scale = GetDpiForWindow(self.hwnd) as f64 / 96.0;
             let (rect, edge) = (state.rcNormalPosition, border(self.hwnd));
             let maximized = state.showCmd == SW_SHOWMAXIMIZED.0 as u32 || state.flags.contains(WPF_RESTORETOMAXIMIZED);
+            // The placement counts from the corner of the work area, the position is set from that of the screen.
+            let mut monitor = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+            let _ = GetMonitorInfoW(MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST), &mut monitor);
             Place {
-                x: rect.left,
-                y: rect.top,
+                x: rect.left + monitor.rcWork.left - monitor.rcMonitor.left,
+                y: rect.top + monitor.rcWork.top - monitor.rcMonitor.top,
                 width: ((rect.right - rect.left - 2 * edge) as f64 / scale).round(),
                 height: ((rect.bottom - rect.top - edge) as f64 / scale).round(),
                 maximized,

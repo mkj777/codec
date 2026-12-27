@@ -123,6 +123,12 @@ public sealed class MediaTypeConverter : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
         => throw new NotSupportedException();
 
+    /// <summary>IGDB's trailers are pages on YouTube, which only a browser can play.</summary>
+    public static bool IsYouTube(string? uri)
+        => Uri.TryCreate(uri, UriKind.Absolute, out Uri? address) &&
+           (address.Host.EndsWith("youtube.com", StringComparison.OrdinalIgnoreCase) ||
+            address.Host.Equals("youtu.be", StringComparison.OrdinalIgnoreCase));
+
     public static bool IsVideo(string? uri)
         => !string.IsNullOrWhiteSpace(uri) &&
            (uri.Contains(".mpd", StringComparison.OrdinalIgnoreCase) ||

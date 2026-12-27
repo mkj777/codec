@@ -291,7 +291,7 @@ namespace Codec.Tests
         {
             var http = new StubHandler(Answer);
             return new GameScanner(
-                new GameNameService(new GameDetailsService(new MetadataCache()), httpHandler: http, store: new SteamStoreService(http: new HttpClient(http))),
+                new GameNameService(new GameDetailsService(new MetadataCache(null, Path.Combine(_root, "Cache"), http)), httpHandler: http, store: new SteamStoreService(http: new HttpClient(http))),
                 new IgdbService(new HttpClient(http)),
                 launchers,
                 new HeuristicScanner(() => [Path.Combine(_root, folders)]));

@@ -53,9 +53,20 @@ struct Decoded {
 #[derive(Default)]
 struct Queue {
     copies: PathBuf,
-    jobs: Mutex<(Vec<Job>, usize)>,
+    jobs: Mutex<Jobs>,
     wake: Condvar,
-    finished: Mutex<Vec<(NodeId, Option<Decoded>)>>,
+    finished: Mutex<Vec<(NodeId, Arc<AtomicBool>, Option<Decoded>)>>,
+}
+
+#[derive(Default)]
+struct Jobs {
+    waiting: Vec<Job>,
+    workers: usize,
+    downloading: usize,
+}
+
+fn is_remote(job: &Job) -> bool {
+    job.path.to_str().is_some_and(|path| path.starts_with("https://"))
 }
 
 /// Decodes pictures on a few short-lived threads, newest request first.
@@ -84,9 +95,9 @@ impl Pictures {
 
     fn request(&self, job: Job) {
         let mut jobs = self.queue.jobs.lock().unwrap();
-        jobs.0.push(job);
-        if jobs.1 < WORKERS {
-            jobs.1 += 1;
+        jobs.waiting.push(job);
+        if jobs.workers < WORKERS {
+            jobs.workers += 1;
             let (queue, proxy) = (self.queue.clone(), self.proxy.clone());
             std::thread::spawn(move || work(&queue, &proxy));
         }
@@ -99,7 +110,11 @@ impl Pictures {
         let mut ready = self.ready.borrow_mut();
         finished
             .into_iter()
-            .filter_map(|(node, decoded)| {
+            .filter_map(|(node, cancelled, decoded)| {
+                // Another source or size was asked for while this one was decoded, or the element is gone.
+                if cancelled.load(Ordering::Relaxed) {
+                    return None;
+                }
                 let Decoded { image, tones, .. } = decoded?;
                 let json = tones.json(image.width, image.height);
                 ready.insert(node, image);
@@ -125,33 +140,42 @@ fn work(queue: &Queue, proxy: &BlitzShellProxy) {
             CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok();
         loop {
             let mut jobs = queue.jobs.lock().unwrap();
+            let mut timed_out = false;
             let job = loop {
-                if let Some(job) = jobs.0.pop() {
-                    break Some(job);
+                // A download can take long, so one worker always stays free for the files at hand.
+                let may_download = jobs.downloading + 1 < WORKERS;
+                if let Some(at) = jobs.waiting.iter().rposition(|job| may_download || !is_remote(job)) {
+                    break Some(jobs.waiting.remove(at));
+                }
+                if timed_out {
+                    break None;
                 }
                 let (guard, timeout) = queue.wake.wait_timeout(jobs, IDLE).unwrap();
                 jobs = guard;
-                if timeout.timed_out() && jobs.0.is_empty() {
-                    break None;
-                }
+                timed_out = timeout.timed_out();
             };
             let Some(job) = job else {
-                jobs.1 -= 1;
+                jobs.workers -= 1;
                 break;
             };
+            let remote = is_remote(&job) && !job.cancelled.load(Ordering::Relaxed);
+            jobs.downloading += remote as usize;
             drop(jobs);
-            if job.cancelled.load(Ordering::Relaxed) {
+            if !remote && job.cancelled.load(Ordering::Relaxed) {
                 continue;
             }
-            let Some(factory) = &factory else { continue };
-            let Some(job) = fetched(job) else { continue };
+            let job = fetched(job);
+            if remote {
+                queue.jobs.lock().unwrap().downloading -= 1;
+            }
+            let (Some(factory), Some(job)) = (&factory, job) else { continue };
             let copy = copy_of(&queue.copies, &job);
             let kept = copy.as_ref().and_then(|copy| decode(factory, copy, &Job { trim: false, ..job.clone() }).ok());
             let new = kept.is_none();
             let decoded = kept.or_else(|| decode(factory, &job.path, &job).ok());
             let keep = decoded.as_ref().filter(|d| new && d.reduced).map(|d| d.image.clone());
             let mut finished = queue.finished.lock().unwrap();
-            finished.push((job.node, decoded));
+            finished.push((job.node, job.cancelled.clone(), decoded));
             if finished.len() == 1 {
                 proxy.send_event(BlitzShellEvent::embedder_event(PicturesReady));
             }
@@ -413,6 +437,9 @@ impl Widget for Picture {
         if let Some(path) = &self.source {
             let grown = |had: (u32, u32)| width > had.0 + had.0 / 8 || height > had.1 + had.1 / 8;
             if self.requested.as_ref().is_none_or(|(had, _)| grown(*had)) {
+                if let Some((_, earlier)) = self.requested.take() {
+                    earlier.store(true, Ordering::Relaxed);
+                }
                 let cancelled = Arc::new(AtomicBool::new(false));
                 self.pictures.request(Job {
                     node: self.node,

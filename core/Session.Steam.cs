@@ -112,7 +112,19 @@ internal sealed partial class Session
         {
             _steamProgressEnded = true;
             bool cancelled = error is OperationCanceledException;
-            ReportSteam(cancelled ? "cancelled" : "stopped", background, cancelled ? null : error.Message);
+            if (!cancelled)
+            {
+                _wire.Send("fault", writer =>
+                {
+                    writer.WriteString("step", "Steam");
+                    writer.WriteString("error", error.ToString());
+                });
+            }
+            string? advice = cancelled ? null
+                : error is HttpRequestException or IOException or TimeoutException or System.Net.WebSockets.WebSocketException
+                    ? "Check your connection, then sync again in Options."
+                    : "Try again in Options. If it fails again, disconnect Steam and connect it again.";
+            ReportSteam(cancelled ? "cancelled" : "stopped", background, advice);
             if (background && !(cancelled && cancellation.IsCancellationRequested))
             {
                 signOut = ++_settings.SteamBackgroundSyncFailures >= MaxBackgroundSyncFailures;

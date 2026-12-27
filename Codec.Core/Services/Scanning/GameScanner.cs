@@ -658,7 +658,10 @@ namespace Codec.Services.Scanning
         {
             try
             {
-                return (await _gameName.FindRawgIdByNameAsync(gameName), false);
+                var found = await _gameName.FindRawgIdByNameAsync(gameName);
+                if (found.Failed)
+                    batch.Log("RAWG validation failed");
+                return found;
             }
             catch (Exception ex)
             {

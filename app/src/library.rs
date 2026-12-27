@@ -31,6 +31,8 @@ pub struct Library {
     /// The state of the file that the places belong to.
     stamp: Stamp,
     entries: Vec<Entry>,
+    /// The content of the backup, as long as it could not be written back.
+    recovered: Option<Vec<u8>>,
     changes: HashMap<String, Fields>,
     added: Vec<String>,
     gone: HashSet<String>,
@@ -72,8 +74,12 @@ impl Library {
         let mut stamp = stamp(path);
         let (outcome, content) = file.load(|content| serde_json::from_slice::<Vec<&RawValue>>(content).is_ok());
         let content = content.unwrap_or_default();
+        let mut recovered = None;
         if outcome == Outcome::Recovered {
-            stamp = file.save(&content).unwrap_or_default();
+            stamp = file.save(&content).unwrap_or_else(|_| {
+                recovered = Some(content.clone());
+                None
+            });
         }
         let mut entries = Vec::new();
         let mut listed = String::from("[");
@@ -86,7 +92,7 @@ impl Library {
         }
         listed.push(']');
         let (file, changes) = (Arc::new(file), HashMap::new());
-        let library = Self { file, stamp, entries, changes, added: Vec::new(), gone: HashSet::new() };
+        let library = Self { file, stamp, entries, recovered, changes, added: Vec::new(), gone: HashSet::new() };
         (library, outcome, listed)
     }
 
@@ -110,6 +116,7 @@ impl Library {
     fn adopt(&mut self, entries: Vec<Entry>, stamp: Stamp) {
         self.entries = entries;
         self.stamp = stamp;
+        self.recovered = None;
         let there: HashSet<&str> = self.entries.iter().map(|entry| entry.id.as_str()).collect();
         self.added.retain(|id| !there.contains(id.as_str()));
         self.changes.retain(|id, set| {
@@ -125,10 +132,15 @@ impl Library {
         let file = self.follow().ok()?;
         let mut game = Fields::new();
         if let Some(entry) = self.entries.iter().find(|e| e.id == id) {
-            let mut file = file?;
-            file.seek(SeekFrom::Start(entry.place.start as u64)).ok()?;
-            let mut content = vec![0; entry.place.len()];
-            file.read_exact(&mut content).ok()?;
+            let content = match file {
+                Some(mut file) => {
+                    file.seek(SeekFrom::Start(entry.place.start as u64)).ok()?;
+                    let mut content = vec![0; entry.place.len()];
+                    file.read_exact(&mut content).ok()?;
+                    content
+                }
+                None => self.recovered.as_ref()?.get(entry.place.clone())?.to_vec(),
+            };
             game = serde_json::from_slice(&content).ok()?;
         }
         game.extend(self.changes.get(id).cloned().unwrap_or_default());
@@ -159,9 +171,12 @@ impl Library {
             return Ok(None);
         }
         let mut old = Vec::new();
-        if let Some(mut file) = self.follow()? {
-            file.rewind()?;
-            file.read_to_end(&mut old)?;
+        match self.follow()? {
+            Some(mut file) => {
+                file.rewind()?;
+                file.read_to_end(&mut old)?;
+            }
+            None => old = self.recovered.clone().unwrap_or_default(),
         }
         let mut new = Vec::with_capacity(old.len() + 64 * 1024);
         let mut entries = Vec::with_capacity(self.entries.len() + self.added.len());
@@ -294,6 +309,24 @@ mod tests {
         std::fs::write(&path, "nichts").unwrap();
         std::fs::write(folder.join("library.json.bak"), "nichts").unwrap();
         assert_eq!(Library::open(&path).1, Outcome::Unreadable);
+    }
+
+    #[test]
+    fn a_recovered_library_that_cannot_be_written_yet_keeps_its_games() {
+        let folder = test_folder("unwritten");
+        let path = folder.join("library.json");
+        std::fs::write(&path, "nichts").unwrap();
+        std::fs::write(folder.join("library.json.bak"), r#"[{"Id":"a","Name":"Portal"}]"#).unwrap();
+        // A folder in the way of the new file stands in for a full disk.
+        std::fs::create_dir(folder.join("library.json.tmp")).unwrap();
+        let (mut library, outcome, _) = Library::open(&path);
+        assert_eq!(outcome, Outcome::Recovered);
+        assert_eq!(library.game("a").unwrap()["Name"], "Portal");
+
+        std::fs::remove_dir(folder.join("library.json.tmp")).unwrap();
+        library.change("a", &fields(json!({ "IsFavorite": true })));
+        save(&mut library);
+        assert_eq!(Library::open(&path).2, r#"[{"Id":"a","Name":"Portal","IsFavorite":true}]"#);
     }
 
     #[test]

@@ -12,6 +12,7 @@ internal sealed partial class Session
     private readonly TaskCompletionSource _scanBegan = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _isWarm;
     private bool _scanIsBackground;
+    private readonly object _scanStart = new();
     private volatile bool _importActive;
 
     private bool IsImporting => _importActive || Read(() => _completions.Count > 0);
@@ -20,10 +21,30 @@ internal sealed partial class Session
     /// Lets the coordinator add a game as soon as it is clear which one it is and its cover is there.
     /// The details follow in <see cref="CompleteAsync"/> and hold no other game up.
     /// </summary>
-    private sealed class FirstStage(GameImportPipeline pipeline) : IGameImportPipeline
+    private sealed class FirstStage(Session session, GameImportPipeline pipeline) : IGameImportPipeline
     {
-        public Task<GameImportResult> ImportAsync(GameImportRequest request, IReadOnlyCollection<Game> librarySnapshot, CancellationToken cancellationToken = default) =>
-            pipeline.IdentifyAsync(request, librarySnapshot, cancellationToken);
+        public async Task<GameImportResult> ImportAsync(GameImportRequest request, IReadOnlyCollection<Game> librarySnapshot, CancellationToken cancellationToken = default)
+        {
+            GameImportResult result = await pipeline.IdentifyAsync(request, librarySnapshot, cancellationToken);
+            return result.Game is { } game && await session.IsAnotherLaunchersGameAsync(game)
+                ? GameImportResult.Duplicate("This game is already in your library.")
+                : result;
+        }
+    }
+
+    /// <summary>
+    /// A Steam game has no IGDB id yet when it is identified. It is asked for here when the shelf could already hold the
+    /// same game from another launcher, which would otherwise take it off again after every scan.
+    /// </summary>
+    private async Task<bool> IsAnotherLaunchersGameAsync(Game found)
+    {
+        if (found is not { SteamID: int appId, SteamMetadataAppId: null, IgdbId: null, ImportedFrom: PlatformSourceNames.Steam } ||
+            !Read(() => _games.All(game => game.SteamID != appId) && _games.Any(game => game.IsFullyImported && game.IgdbId != null)))
+        {
+            return false;
+        }
+        found.IgdbId = await _services.Igdb.FindIgdbIdBySteamIdAsync(appId);
+        return Read(() => LibraryImportCoordinator.IsAnyTheSameGame(found, _games.Where(game => game.IsFullyImported)));
     }
 
     /// <summary>Gets everything ready for the first scan while the greeting is on screen, then waits for the scan.</summary>
@@ -46,7 +67,6 @@ internal sealed partial class Session
     private async Task ScanAsync(bool background)
     {
         using IDisposable pause = _artworkPause.Hold();
-        _scanIsBackground = background;
         _hasScanned = true;
         _scanBegan.TrySetResult();
         if (Read(() => _games.Count == 0))
@@ -54,7 +74,15 @@ internal sealed partial class Session
         if (!background)
             CodecServer.AskAgain();
         List<Guid> unfinished = Unfinished();
-        await _imports.StartScanAsync();
+        Task started;
+        lock (_scanStart)
+        {
+            // Work that already runs stays in front; only the player's own click may bring it there.
+            if (!_importActive || !background)
+                _scanIsBackground = background;
+            started = _imports.StartScanAsync();
+        }
+        await started;
         await _imports.WaitForIdleAsync();
         await RefreshInstallStatesAsync();
         await Task.WhenAll(Read(() => _completions.ToArray()));

@@ -94,6 +94,8 @@ fn execute(what: &OsStr, arguments: Option<&str>, folder: Option<&Path>) -> bool
     let arguments = arguments.map(HSTRING::from);
     let folder = folder.map(|f| HSTRING::from(f));
     let pointer = |text: &Option<HSTRING>| text.as_ref().map_or(PCWSTR::null(), |t| PCWSTR(t.as_ptr()));
+    // Some of what Windows starts through needs COM on the calling thread.
+    let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
     let result = unsafe { ShellExecuteW(None, w!("open"), &what, pointer(&arguments), pointer(&folder), SW_SHOWNORMAL) };
     result.0 as isize > 32
 }

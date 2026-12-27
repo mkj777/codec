@@ -269,7 +269,11 @@ public partial class MainViewModel
         else if (IsUpdateCheckingVisible)
             notices.Add(NoticeSpec.Working(NoticeIds.Update, "Checking for updates"));
 
-        if (IsSteamSyncProgressVisible)
+        if (IsSteamSyncProgressVisible && SteamSyncEnd == SteamSyncEnd.Stopped)
+            notices.Add(NoticeSpec.Standing(NoticeIds.SteamSync, NoticeKind.Error, SteamSyncProgressTitle, SteamSyncProgressMessage));
+        else if (IsSteamSyncProgressVisible && SteamSyncEnd == SteamSyncEnd.Cancelled)
+            notices.Add(NoticeSpec.Result(NoticeIds.SteamSync, NoticeKind.Info, SteamSyncProgressTitle, SteamSyncProgressMessage));
+        else if (IsSteamSyncProgressVisible)
         {
             double? progress = IsSteamSyncProgressIndeterminate || SteamSyncProgressMaximum <= 0
                 ? null
@@ -361,6 +365,7 @@ public partial class MainViewModel
                 break;
             case NoticeIds.ResetError: IsResetErrorVisible = false; break;
             case NoticeIds.LibraryUnreadable: IsLibraryUnreadableVisible = false; break;
+            case NoticeIds.SteamSync: IsSteamSyncProgressVisible = false; break;
             case NoticeIds.SteamSignIn: IsSteamSignInNeededVisible = false; break;
             case NoticeIds.LibraryRestored: IsLibraryRestoredVisible = false; break;
             case NoticeIds.ActionResult: IsActionResultVisible = false; break;
@@ -400,6 +405,8 @@ public partial class MainViewModel
         nameof(IsGameMissingToastVisible),
         nameof(IsSteamSyncProgressVisible),
         nameof(IsSteamSyncProgressIndeterminate),
+        nameof(SteamSyncEnd),
+        nameof(SteamSyncProgressMessage),
         nameof(SteamSyncProgressTitle),
         nameof(SteamSyncProgressValue),
         nameof(SteamSyncProgressMaximum),

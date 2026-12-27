@@ -69,6 +69,15 @@ public sealed partial class MainWindow : Window
         return null;
     }
 
+    /// <summary>A window that starts maximized is never seen in its normal state, so the saved place stands for it.</summary>
+    public void KeepPlacement(int? x, int? y, double? width, double? height)
+    {
+        if (x is { } left && y is { } top)
+            _normalPosition = new PixelPoint(left, top);
+        if (width is { } wide && height is { } high)
+            _normalSize = new Size(wide, high);
+    }
+
     public void ConfigureLifecycle(AvaloniaWindowService windowService, TrayService trayService)
     {
         _windowService = windowService;
@@ -399,10 +408,16 @@ public sealed partial class MainWindow : Window
         if (viewModel.HasCloseBehaviorChoice && !viewModel.CloseToTray)
             return;
 
+        // Windows is shutting down or signing out, which nothing may hold up.
+        if (e.CloseReason == WindowCloseReason.OSShutdown)
+            return;
+
         e.Cancel = true;
         if (viewModel.HasCloseBehaviorChoice)
         {
             _trayService?.Show();
+            // A trailer would go on sounding from the hidden window.
+            DetailsHost.CloseMediaOverlay();
             Hide();
             return;
         }
@@ -430,6 +445,7 @@ public sealed partial class MainWindow : Window
         viewModel.IsCloseChoiceVisible = false;
         await viewModel.SetCloseToTrayAsync(true);
         _trayService?.Show();
+        DetailsHost.CloseMediaOverlay();
         Hide();
     }
 

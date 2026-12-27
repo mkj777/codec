@@ -89,8 +89,11 @@ impl Document for Page {
     fn handle_ui_event(&mut self, event: UiEvent) {
         match &event.data {
             UiEventData::Wheel(wheel) if matches!(wheel.source, BlitzWheelSource::Wheel | BlitzWheelSource::Unknown) => {
-                let (_, lines) = wheel.delta.to_pixels(1.0);
-                return self.wheel.turn(&mut self.doc.borrow_mut(), lines, Habit::of_windows());
+                let (across, lines) = wheel.delta.to_pixels(1.0);
+                // The glide only goes up and down; a turn to the side is left to the usual scrolling.
+                if across == 0.0 {
+                    return self.wheel.turn(&mut self.doc.borrow_mut(), lines, Habit::of_windows());
+                }
             }
             UiEventData::PointerDown(_) => self.wheel.stop(),
             _ => {}

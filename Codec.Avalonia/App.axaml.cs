@@ -42,6 +42,7 @@ public sealed partial class App : Application
             CodecThemes.Apply(settings.Theme);
             var window = new MainWindow();
             WindowChrome.RestorePlacement(window, settings);
+            window.KeepPlacement(settings.WindowX, settings.WindowY, settings.WindowWidth, settings.WindowHeight);
 
             var dispatcher = new AvaloniaUiDispatcher();
             var filePicker = new AvaloniaFilePickerService(() => window);

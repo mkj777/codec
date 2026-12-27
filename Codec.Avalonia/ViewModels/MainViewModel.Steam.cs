@@ -13,6 +13,9 @@ using System.Threading.Tasks;
 
 namespace Codec.ViewModels;
 
+/// <summary>How a Steam sync ended, when it did not end well.</summary>
+public enum SteamSyncEnd { None, Cancelled, Stopped }
+
 public partial class MainViewModel
 {
     private const int MaxBackgroundSyncFailures = 3;
@@ -56,6 +59,7 @@ public partial class MainViewModel
     [NotifyPropertyChangedFor(nameof(HasSteamStatusCaption))]
     private bool _isSteamSyncProgressVisible;
     [ObservableProperty] private bool _isSteamSyncProgressIndeterminate = true;
+    [ObservableProperty] private SteamSyncEnd _steamSyncEnd;
     [ObservableProperty] private string _steamSyncProgressTitle = "Syncing Steam library";
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SteamStatusCaption))]
@@ -119,6 +123,7 @@ public partial class MainViewModel
         int syncGeneration = Interlocked.Increment(ref _steamSyncGeneration);
         _steamProgressFinalized = false;
         IsSteamSyncing = true;
+        SteamSyncEnd = SteamSyncEnd.None;
         IsSteamSyncProgressVisible = !isBackground;
         IsSteamSyncProgressIndeterminate = true;
         SteamSyncProgressTitle = "Syncing Steam library";
@@ -197,6 +202,7 @@ public partial class MainViewModel
             FinalizeSteamProgress();
             // Games and ownership changes published before the stop are only in memory.
             try { await _services.LibraryStorage.SaveAsync(Games.ToList()); } catch (Exception saveEx) { Debug.WriteLine($"[Steam] Saving after an interrupted sync failed: {saveEx.Message}"); }
+            SteamSyncEnd = SteamSyncEnd.Cancelled;
             SteamSyncProgressTitle = "Steam sync cancelled";
             SteamSyncProgressMessage = "No unfinished games were added";
             IsSteamSyncProgressIndeterminate = false;
@@ -213,12 +219,12 @@ public partial class MainViewModel
             try { await _services.LibraryStorage.SaveAsync(Games.ToList()); } catch (Exception saveEx) { Debug.WriteLine($"[Steam] Saving after an interrupted sync failed: {saveEx.Message}"); }
             Debug.WriteLine($"[Steam] Sync failed: {ex}");
             IsSteamQrVisible = false;
+            SteamSyncEnd = SteamSyncEnd.Stopped;
             SteamSyncProgressTitle = "Steam sync stopped";
-            SteamSyncProgressMessage = ex.Message;
+            SteamSyncProgressMessage = "Check your connection, then sync again in Settings.";
             IsSteamSyncProgressIndeterminate = false;
-            if (!isBackground)
-                _ = DismissSteamSyncProgressAsync(syncGeneration);
-            else
+            // A failure stays until it is closed.
+            if (isBackground)
                 signOutAfterSync = await RecordBackgroundSyncFailureAsync();
         }
         finally

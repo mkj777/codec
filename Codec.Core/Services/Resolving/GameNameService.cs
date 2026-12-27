@@ -1503,14 +1503,14 @@ namespace Codec.Services.Resolving
                 return null;
             }
 
-            return await FindRawgIdByNameAsync(bestName);
+            return (await FindRawgIdByNameAsync(bestName)).Id;
         }
 
-        public async Task<int?> FindRawgIdByNameAsync(string gameName)
+        public async Task<(int? Id, bool Failed)> FindRawgIdByNameAsync(string gameName)
         {
             string cleanedName = GameNameCleaner.RemoveTrailingDomainTag(gameName);
-            if (string.IsNullOrWhiteSpace(cleanedName)) return null;
-            return await _gameDetails.ValidateGameAsync(cleanedName);
+            if (string.IsNullOrWhiteSpace(cleanedName)) return (null, false);
+            return await _gameDetails.LookupGameAsync(cleanedName);
         }
 
         private bool TryParseRoman(string token, out int value)

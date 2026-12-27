@@ -50,25 +50,31 @@ const tips = { play: "Launch game", install: "Install through Steam", broken: "M
 function PlayButton({ game }: { game: Detail }) {
   const [pulse, answer] = usePulse();
   const [feedback, setFeedback] = useState<keyof typeof answers | null>(null);
+  const failed = useApp((s) => s.failed === game.Id);
+  const launch = useApp((s) => s.launches[game.Id]) ?? game.Launch;
+  useEffect(() => {
+    if (failed && feedback) setFeedback("failed");
+  }, [failed]);
   useEffect(() => {
     if (!feedback) return;
     const timer = setTimeout(() => setFeedback(null), answers[feedback][1]);
     return () => clearTimeout(timer);
   }, [feedback]);
-  if (game.Launch === "none") return null;
+  if (!launch || launch === "none") return null;
   const busy = feedback === "play" || feedback === "install";
   return (
     <button
       disabled={busy}
-      data-tip={feedback ? "" : tips[game.Launch]}
+      data-tip={feedback ? "" : tips[launch]}
       onClick={() => {
         answer();
-        setFeedback(play(game.Id));
+        setFeedback(launch === "install" ? "install" : "play");
+        play(game.Id);
       }}
       class={`${pulse} play absolute bottom-[22px] left-5 flex h-[58px] min-w-[170px] items-center justify-center gap-[10px] rounded-full bg-primary px-8 text-[17px] text-on-primary font-bold tracking-[1.2px]`}
     >
       {busy ? <LoaderCircle size={16} strokeWidth={1.75} class="spin" /> : <Play size={16} strokeWidth={1.75} />}
-      {feedback ? answers[feedback][0] : game.Launch === "install" ? "INSTALL" : "PLAY"}
+      {feedback ? answers[feedback][0] : launch === "install" ? "INSTALL" : "PLAY"}
     </button>
   );
 }

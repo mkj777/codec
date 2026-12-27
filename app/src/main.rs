@@ -90,10 +90,11 @@ impl App {
         match name {
             "start" => self.first.take(),
             "game" => {
-                let mut game = game(value.as_str()?)?;
-                let state = launch::state(&game);
-                game.insert("Launch".into(), state.into());
-                Some(Value::Object(game))
+                let id = value.as_str()?.to_owned();
+                let game = game(&id)?;
+                let answer = Value::Object(game.clone());
+                self.answer_later(move || Some(json!({ "on": "launch", "id": id, "state": launch::state(&game) })));
+                Some(answer)
             }
             "patch" => {
                 let set = value.get("set")?.as_object()?;
@@ -116,17 +117,32 @@ impl App {
                 None
             }
             "play" => {
-                let settings = self.data.settings.lock().unwrap();
-                let quiet = settings.text("SteamClientPath").filter(|_| settings.is("LaunchSteamSilent"));
-                Some(launch::play(game(value.as_str()?).as_ref(), quiet))
+                let id = value.as_str()?.to_owned();
+                let quiet = {
+                    let settings = self.data.settings.lock().unwrap();
+                    settings.text("SteamClientPath").filter(|_| settings.is("LaunchSteamSilent")).map(str::to_owned)
+                };
+                let game = game(&id);
+                self.answer_later(move || {
+                    let mut answer = launch::play(game.as_ref(), quiet.as_deref());
+                    answer["on"] = "played".into();
+                    answer["id"] = id.into();
+                    Some(answer)
+                });
+                None
             }
             "open" => Some(launch::open(value.as_str()?).into()),
             "folder" => {
-                let folder = game(value.as_str()?).and_then(|game| launch::folder(&game));
-                Some(folder.is_some_and(|folder| launch::open(&folder.to_string_lossy())).into())
+                let game = game(value.as_str()?);
+                self.answer_later(move || {
+                    let folder = game.and_then(|game| launch::folder(&game));
+                    let is_open = folder.is_some_and(|folder| launch::open(&folder.to_string_lossy()));
+                    (!is_open).then(|| json!({ "on": "no-folder" }))
+                });
+                None
             }
             "pick" => {
-                self.pick(text("what").to_owned(), game(text("game")).and_then(|game| launch::folder(&game)));
+                self.pick(text("what").to_owned(), game(text("game")));
                 None
             }
             "quit" => {
@@ -141,10 +157,21 @@ impl App {
         }
     }
 
+    /// Does off the window's thread what may wait for a game's drive or for Windows, and sends what it says.
+    fn answer_later(&self, work: impl FnOnce() -> Option<Value> + Send + 'static) {
+        let messenger = self.messenger.clone();
+        std::thread::spawn(move || {
+            if let Some(answer) = work() {
+                messenger.send(answer.to_string());
+            }
+        });
+    }
+
     /// Answers later with a `picked` message, because the dialog stays open as long as the player likes.
-    fn pick(&self, what: String, folder: Option<PathBuf>) {
+    fn pick(&self, what: String, game: Option<Fields>) {
         let (messenger, owner) = (self.messenger.clone(), shell::window());
         std::thread::spawn(move || {
+            let folder = game.and_then(|game| launch::folder(&game));
             let (title, kind, pattern) = match what.as_str() {
                 "script" => ("Choose a launch script", "Scripts and shortcuts", "*.bat;*.cmd;*.lnk;*.url;*.exe"),
                 _ => ("Choose a game", "Programs", "*.exe"),

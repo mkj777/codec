@@ -451,7 +451,7 @@ namespace Codec.Services.Importing
                     await IdentifyLaterAsync(game, cancellationToken).ConfigureAwait(false);
                 }
 
-                await _ladder.PopulateAsync(game, cancellationToken).ConfigureAwait(false);
+                bool steamAnswered = await _ladder.PopulateAsync(game, cancellationToken).ConfigureAwait(false);
 
                 if (folderSizeTask != null)
                 {
@@ -485,7 +485,7 @@ namespace Codec.Services.Importing
                 await ResolveIconAsync(game, batch, cancellationToken).ConfigureAwait(false);
 
                 game.IsFullyImported = true;
-                game.LacksDetails = WasServerSilentSince(begun);
+                game.LacksDetails = !steamAnswered || WasServerSilentSince(begun);
                 batch.Flush("✓ COMPLETE", $"steam={game.SteamID} epic={game.EpicAppId} igdb={game.IgdbId} rawg={game.RawgID}");
                 return GameImportResult.Added(game, $"{game.Name} was added to your library.");
             }

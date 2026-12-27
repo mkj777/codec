@@ -604,6 +604,16 @@
                                         ClearOnRebind="True" />
                     </Grid>
                   </DataTemplate>
+                  <!-- A trailer on YouTube is a web page, so the browser plays it. -->
+                  <DataTemplate x:Key="link">
+                    <Button Classes="d-link"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Command="{Binding $parent[UserControl].DataContext.OpenExternalLinkCommand}"
+                            CommandParameter="{Binding}">
+                      <TextBlock Text="Watch on YouTube" />
+                    </Button>
+                  </DataTemplate>
                   <!-- A trailer waits to be started, the way it did before. -->
                   <DataTemplate x:Key="video">
                     <media:CodecVideoView Source="{Binding Converter={StaticResource StringToUriConverter}}" />

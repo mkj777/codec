@@ -138,6 +138,10 @@ const ANSWER = 4000;
 /** Starts the game without a detour over its page. The keyboard has the page for that. */
 function Go({ game }: { game: Game }) {
   const [busy, setBusy] = useState(false);
+  const failed = useApp((s) => s.failed === game.id);
+  useEffect(() => {
+    if (failed) setBusy(false);
+  }, [failed]);
   useEffect(() => {
     if (!busy) return;
     const timer = setTimeout(() => setBusy(false), ANSWER);
@@ -150,7 +154,10 @@ function Go({ game }: { game: Game }) {
       tabIndex={-1}
       disabled={busy}
       class={`go ${busy ? "busy" : ""}`}
-      onClick={() => setBusy(play(game.id) !== "failed")}
+      onClick={() => {
+        setBusy(true);
+        play(game.id);
+      }}
     >
       <Icon size={17} strokeWidth={2} class={busy ? "spin" : ""} />
     </button>

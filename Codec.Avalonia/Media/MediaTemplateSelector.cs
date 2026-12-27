@@ -17,12 +17,15 @@ public sealed class MediaTemplateSelector : IDataTemplate
 {
     public const string ImageKey = "image";
     public const string VideoKey = "video";
+    public const string LinkKey = "link";
 
     [Content]
     public Dictionary<string, IDataTemplate> Templates { get; } = new();
 
     public Control? Build(object? param)
-        => Templates[MediaTypeConverter.IsVideo(param as string) ? VideoKey : ImageKey].Build(param);
+        => Templates[
+            MediaTypeConverter.IsYouTube(param as string) ? LinkKey :
+            MediaTypeConverter.IsVideo(param as string) ? VideoKey : ImageKey].Build(param);
 
     public bool Match(object? data) => data is string;
 }

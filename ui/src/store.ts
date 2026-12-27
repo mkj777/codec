@@ -51,7 +51,7 @@ export type Question = {
   refuse?: () => void;
 };
 /** What the page of a game shows: everything stored about it, and what its play button does. */
-export type Detail = GameRecord & { Id: string; Name: string; Launch: "play" | "install" | "broken" | "none" };
+export type Detail = GameRecord & { Id: string; Name: string; Launch?: "play" | "install" | "broken" | "none" };
 
 type State = {
   games: Game[];
@@ -79,6 +79,10 @@ type State = {
   importing: { active: boolean; scanning: boolean; added: number; left: number; outcome: string };
   /** Games on the shelf whose details and art are still on their way. */
   loading: string[];
+  /** What the play button of a game does, once its drive has answered. */
+  launches: Record<string, NonNullable<Detail["Launch"]>>;
+  /** The game that would not start just now. */
+  failed: string | null;
   welcome: "hello" | "scanning" | "done" | null;
   resetting: boolean;
 };
@@ -109,6 +113,8 @@ export const useApp = create<State>()(() => ({
   steam: { token: false, busy: false, waiting: false, share: null, code: null },
   importing: { active: false, scanning: false, added: 0, left: 0, outcome: "None" },
   loading: [],
+  launches: {},
+  failed: null,
   welcome: null,
   resetting: false,
 }));
@@ -136,6 +142,8 @@ export function begin(start: Start) {
     welcome: welcome ? "hello" : null,
     steam: { token: start.steam, busy: false, waiting: false, share: null, code: null },
   });
+  // Games on the shelf mean the first start is over, even when it was cut off before its last click.
+  if (games.length && !start.settings.OnboardingCompleted && !unreadable) configure({ OnboardingCompleted: true });
   if (start.administrator)
     notify({ id: "admin", kind: "warning", text: "Running as Administrator", detail: "Some features may not work correctly.", closes: true });
   if (unreadable)
@@ -261,6 +269,15 @@ export function receive(message: Message) {
     case "steam-code":
       set((s) => (s.steam.waiting ? { steam: { ...s.steam, code: message.rows } } : {}));
       break;
+    case "played":
+      showPlayed(message);
+      break;
+    case "launch":
+      set((s) => ({ launches: { ...s.launches, [message.id]: message.state } }));
+      break;
+    case "no-folder":
+      notify({ id: "action", kind: "error", text: "Couldn't open the folder", detail: "It may have moved. Choose the game's new file under Change.", closes: true });
+      break;
     case "picked":
       if (!message.path) break;
       if (message.what === "game") add(message.path);
@@ -342,6 +359,11 @@ function showImport(state: Extract<Message, { on: "import" }>) {
     notify({ id: "scan", kind: "error", text: "The scan failed", detail: "Scan again. Games already found were kept.", closes: true });
     return;
   }
+  // No scan ran: a game was added by hand, and when it was not, the answer to that already says why.
+  if (state.outcome === "None") {
+    if (state.added) notify({ id: "add", kind: "done", text: state.added === 1 ? "Game added" : `${state.added} games added`, hides: true });
+    return;
+  }
   if (state.background && !state.added) return;
   const count = state.issues.length;
   if (state.outcome === "Incomplete" && count && !state.background) {
@@ -392,24 +414,35 @@ function showSteam(state: Extract<Message, { on: "steam" }>) {
 function chooseLaunch(what: string, path: string, folder: string | null) {
   const { game } = now();
   if (!game) return;
+  const source = now().games.find((g) => g.id === game)?.source ?? "";
+  // Riot's own way to start is a shortcut that no later scan brings back, so it is kept for Reset.
+  const record = /^riot/i.test(source) ? ask("game", game) : undefined;
+  const imported = record?.ImportedLaunchScript ?? (record?.UseLaunchScriptOverride ? null : record?.LaunchScript) ?? null;
+  const kept = record ? { ImportedLaunchScript: imported } : {};
   if (what === "script") {
-    patch(game, { LaunchScript: path, UseLaunchScriptOverride: true, UseExecutableOverride: false });
+    patch(game, { ...kept, LaunchScript: path, UseLaunchScriptOverride: true, UseExecutableOverride: false });
     return;
   }
-  const source = now().games.find((g) => g.id === game)?.source ?? "";
   const launcher = /^(steam|epic|riot)/i.test(source);
-  patch(game, { Executable: path, FolderLocation: folder, LaunchScript: null, UseLaunchScriptOverride: false, UseExecutableOverride: launcher });
+  patch(game, { ...kept, Executable: path, FolderLocation: folder, LaunchScript: imported, UseLaunchScriptOverride: false, UseExecutableOverride: launcher });
 }
 
-/** Starts a game and reports a failure; answers what the play button should say. */
+/** Starts a game. How it went arrives later, as a `played` message. */
 export function play(id: string) {
-  const answer = ask("play", id) ?? { state: "play" as const };
-  if (answer.state === "failed") notify({ id: "action", kind: "error", text: answer.title ?? "", detail: answer.detail, closes: true });
-  if (answer.state === "play") {
+  set({ failed: null });
+  if (globalThis.native) tell("play", id);
+  else receive({ on: "played", id, state: "play" });
+}
+
+function showPlayed({ id, state, title, detail }: Extract<Message, { on: "played" }>) {
+  if (state === "failed") {
+    set({ failed: id });
+    notify({ id: "action", kind: "error", text: title ?? "", detail, closes: true });
+  }
+  if (state === "play") {
     if (now().games.some((g) => g.id === id && !g.played)) set((s) => ({ begun: [...s.begun, id] }));
     patch(id, { LastPlayedUtc: new Date().toISOString() });
   }
-  return answer.state;
 }
 
 /** Steps back by one layer; false when there is nothing to step back from. */
