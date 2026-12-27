@@ -79,6 +79,16 @@ It also has the official art that no database has right: Riot's games and Fortni
 
 Prices and reviews come from Steam's store API (`SteamStoreService`), which answers for fifty games at a time. They are brought up to date once a day.
 
+## The website
+
+`website/` is the page at sundown.maximiliankielholz.de: Vite, React, Base UI and Tailwind, its design tokens in `src/index.css`. The build renders the page once to HTML (`scripts/prerender.mjs`), so search engines read it without JavaScript; the browser takes it over from there.
+
+The code is split by topic, not by kind: `sunset` (the opening), `replay` (the search one can run), `product` (what the app does, questions), `distribution` (release and download) and `seo` (title, description, structured data). Each keeps its facts and rules in `domain`, which imports no library, and shows them in `ui`; `infrastructure` holds what talks to the outside, so far only three.js for the shelf. `shared/ui` has what several of them use. `tests/unit/architecture.test.ts` guards this.
+
+The shelf is loaded after the page and drawn only while something moves. After a release, the version, size and installer name in `distribution/domain/release.ts` change; from 0.10.0 on the note about the old name disappears by itself. `node scripts/pictures.mjs` takes the preview picture and the icon anew from the built page.
+
+`scripts/check.sh website` runs the types, the unit tests, the browser tests with Playwright and Lighthouse, all headless.
+
 ## Rules
 
 ### Closing keeps the data

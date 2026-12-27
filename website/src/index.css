@@ -1,0 +1,64 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/gabarito/wght.css';
+@import './product/ui/icons.css';
+
+@theme {
+  --color-*: initial;
+  --color-dusk: #26384a;
+  --color-night: #121a25;
+  --color-night-raised: #1c2735;
+  --color-line: #33404f;
+  --color-paper: #fff0dc;
+  --color-haze: #b3bcc6;
+  --color-sun: #ff6a3d;
+  --color-sun-warm: #ff8a5c;
+  --color-ink: #1f0d08;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --font-sans: 'Gabarito Variable', system-ui, sans-serif;
+
+  --text-fine: 0.9375rem;
+  --text-fine--line-height: 1.5;
+  --text-body: 1.1875rem;
+  --text-body--line-height: 1.55;
+  --text-name: 1.5rem;
+  --text-name--line-height: 1.2;
+  --text-claim: clamp(2rem, 4vw, 4rem);
+  --text-claim--line-height: 1.04;
+  --text-title: clamp(2.25rem, 5vw, 4.5rem);
+  --text-title--line-height: 1;
+  --text-word: 25.2vw;
+  --text-word--line-height: 0.8;
+
+  --radius-case: 3px;
+  --radius-window: 12px;
+
+  --ease-settle: cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-sunfall: sunfall 1.9s var(--ease-settle) both;
+
+  @keyframes sunfall {
+    from { transform: translateY(-62vh) scale(1.25); }
+  }
+}
+
+@layer base {
+  html { scroll-behavior: smooth; scroll-padding-top: 6rem; background: var(--color-night); }
+  body { font-family: var(--font-sans); font-size: var(--text-body); line-height: var(--text-body--line-height); color: var(--color-paper); overflow-x: clip; }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  ::selection { background: var(--color-sun); color: var(--color-ink); }
+  :focus-visible { outline: 3px solid var(--color-sun-warm); outline-offset: 4px; border-radius: 4px; }
+}
+
+@utility sky {
+  background: linear-gradient(#26384a 0%, #4c5a68 30%, #a07f78 54%, #e8a57c 72%, #ffd3a0 88%);
+  &::before, &::after { content: ''; position: absolute; inset: 0; }
+  &::before { background: linear-gradient(#17212e 0%, #263344 38%, #6b4c55 66%, #c4604a 90%); opacity: calc(var(--night, 0) * 2); }
+  &::after { background: linear-gradient(#0e151f 0%, #121a25 50%, #1d2a3a 100%); opacity: calc(var(--night, 0) * 2 - 1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+}

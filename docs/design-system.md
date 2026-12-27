@@ -189,6 +189,15 @@ Easing is `CodecEase`, spline `0.2, 0.7, 0.2, 1`. Nothing bounces.
 
 Launch: eight cover tiles, four across and two down so that the picture lies as wide as the window, 120x180 each, rise in from 120 ms (with fewer than eight games one row of up to four), 70 ms apart, 360 ms each; an orange line sweeps the mosaic from 450 ms (870 ms crossing, gone by 1320); the mosaic contracts to 0.84 at 1350 and settles to 0.28 opacity at 1450; the app icon, 96 px and without a word beside it, fades up at 1480. The overlay holds until both a 2.2 s floor and the library load are done, then leaves over 300 ms scaling to 1.035. A failed load still dismisses it. With Windows animations off it shows the resting composition for 450 ms and leaves without motion, and nothing else in the app moves either.
 
+## Website and the name Sundown
+
+The new name is Sundown; the app still says Codec until its own renaming, and the rules under "Brand" hold for it until then. The website shows the new identity:
+
+- **The sun is the o.** The wordmark is "Sundown" in Gabarito, and its o is a flat orange disc that sets behind a shelf of game cases. The mark is the same picture: a sun behind five cases. Every icon on the page has that sun in it.
+- **Colours** are tokens in `website/src/index.css`: dusk `#26384A`, night `#121A25`, paper `#FFF0DC`, haze `#B3BCC6` for quiet text and the sun `#FF6A3D`, which marks actions. Text on the sun is dark, `#1F0D08`.
+- **Motion** happens once: the sun falls into the word, the cases onto the shelf, an icon plays when it comes into view. After that only scrolling, the pointer and clicks move anything.
+- **Shrimp** sleeps at the very end of the page.
+
 ## Brand
 
 Codec promises two things: it is the fastest game library there is, and the calmest. The line for both is "Fast when you ask. Asleep when you don't."

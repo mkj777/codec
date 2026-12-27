@@ -732,87 +732,87 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 The website lives in `website/` and presents the app under its new name, Sundown. Its tests are in `website/tests` and carry the story in their name.
 
 #### US-130: The first screen says what Sundown is
-**Status:** Built, unverified
+**Status:** Verified
 **Description:** As a visitor, I want to know at once what Sundown is, so that I can decide whether to stay.
 
 **Acceptance Criteria:**
-- [ ] The page has one main heading: the name and "One shelf for every game on your PC".
-- [ ] What it is, that it is free, that it runs on Windows, and the download are visible without scrolling, on a desktop and on a phone.
+- [x] The page has one main heading: the name and "One shelf for every game on your PC".
+- [x] What it is, that it is free, that it runs on Windows, and the download are visible without scrolling, on a desktop and on a phone.
 
 #### US-131: The sun sets behind the shelf
-**Status:** Built, unverified
+**Status:** Verified
 **Description:** As a visitor, I want an opening I remember, so that I recognise Sundown again.
 
 **Acceptance Criteria:**
-- [ ] The o in the name is the sun. Behind a three-dimensional shelf of game cases it goes down as the page scrolls, the other letters follow, and it becomes night.
-- [ ] The shelf is the same on every visit and lowest where the sun sets; cases do not run into each other.
-- [ ] With reduced motion the shelf stands at once.
-- [ ] Without WebGL the page is complete, only without the shelf.
+- [x] The o in the name is the sun. Behind a three-dimensional shelf of game cases it goes down as the page scrolls, the other letters follow, and it becomes night.
+- [x] The shelf is the same on every visit and lowest where the sun sets; cases do not run into each other.
+- [x] With reduced motion the shelf stands at once.
+- [x] Without WebGL the page is complete, only without the shelf.
 
 #### US-132: Download
-**Status:** Built, unverified
+**Status:** Verified
 **Description:** As a visitor, I want to download Sundown and know what I get, so that nothing surprises me.
 
 **Acceptance Criteria:**
-- [ ] Every download link leads to the installer of the latest release.
-- [ ] The page names version and size, and says so while the released version still carries the old name.
+- [x] Every download link leads to the installer of the latest release.
+- [x] The page names version and size, and says so while the released version still carries the old name.
 
 #### US-133: Run a search on the page
-**Status:** Built, unverified
+**Status:** Verified
 **Description:** As a visitor, I want to see how fast a search is, so that I do not have to believe a number.
 
 **Acceptance Criteria:**
-- [ ] A button replays a first search at its measured speed: 40 games in 1.2 s, half of them after 0.1 s, beside 0.8.0 with 17 s.
-- [ ] Each clock stops at its own time, and the search can be run again at any moment.
+- [x] A button replays a first search at its measured speed: 40 games in 1.2 s, half of them after 0.1 s, beside 0.8.0 with 17 s.
+- [x] Each clock stops at its own time, and the search can be run again at any moment.
 
 #### US-134: Features with icons of their own
-**Status:** Built, unverified
+**Status:** Verified
 **Description:** As a visitor, I want to see what Sundown does at a glance, so that I need not read much.
 
 **Acceptance Criteria:**
-- [ ] Six features, only what is built, each with an icon drawn for Sundown.
-- [ ] An icon moves once when it comes into view, and again under the pointer.
+- [x] Six features, only what is built, each with an icon drawn for Sundown.
+- [x] An icon moves once when it comes into view, and again under the pointer.
 
 #### US-135: Questions
-**Status:** Built, unverified
+**Status:** Verified
 **Description:** As a visitor, I want my doubts answered, so that I can download without asking around.
 
 **Acceptance Criteria:**
-- [ ] Launchers, price, account, Playnite, data, systems and the old name are answered.
-- [ ] Each question opens and closes with the keyboard; the answers are in the HTML also while closed.
+- [x] Launchers, price, account, Playnite, data, systems and the old name are answered.
+- [x] Each question opens and closes with the keyboard; the answers are in the HTML also while closed.
 
 #### US-136: Search engines read everything
-**Status:** Built, unverified
+**Status:** Verified
 **Description:** As somebody looking for a game launcher, I want to find Sundown in a search, so that I learn it exists.
 
 **Acceptance Criteria:**
-- [ ] The complete text is in the delivered HTML.
-- [ ] Title up to 60 and description up to 155 characters, canonical address, structured data for the released version, sitemap, robots.txt, llms.txt and a preview picture.
-- [ ] The page for unknown addresses is not indexed.
+- [x] The complete text is in the delivered HTML.
+- [x] Title up to 60 and description up to 155 characters, canonical address, structured data for the released version, sitemap, robots.txt, llms.txt and a preview picture.
+- [x] The page for unknown addresses is not indexed.
 
 #### US-137: The page is quick and open to everybody
-**Status:** Built, unverified
+**Status:** Verified
 **Description:** As a visitor on any device, I want the page to work well, so that it proves what it promises.
 
 **Acceptance Criteria:**
-- [ ] Lighthouse on a phone: at least 90 for performance, 100 for accessibility, best practices and search.
-- [ ] No accessibility violations, no sideways scrolling, no errors in the console.
-- [ ] On a phone the sections are reached through a menu.
+- [x] Lighthouse on a phone: at least 90 for performance, 100 for accessibility, best practices and search.
+- [x] No accessibility violations, no sideways scrolling, no errors in the console.
+- [x] On a phone the sections are reached through a menu.
 
 #### US-138: The page rests as well
-**Status:** Built, unverified
+**Status:** Verified
 **Description:** As a visitor, I want the page to leave my PC alone, so that it behaves like the app.
 
 **Acceptance Criteria:**
-- [ ] The shelf is drawn only while something moves.
+- [x] The shelf is drawn only while something moves.
 
 #### US-139: The website keeps its layers apart
-**Status:** Built, unverified
+**Status:** Verified
 **Description:** As a developer, I want rules and facts separate from their display, so that both can change alone.
 
 **Acceptance Criteria:**
-- [ ] Each topic has its own folder with `domain`, `ui` and `infrastructure`; the domain imports neither of the others nor a library.
-- [ ] Only infrastructure uses three.js.
+- [x] Each topic has its own folder with `domain`, `ui` and `infrastructure`; the domain imports neither of the others nor a library.
+- [x] Only infrastructure uses three.js.
 
 ## 5. Functional requirements
 

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { features, questions } from '../../src/product/domain/product';
-import { currentRelease } from '../../src/release/domain/release';
+import { currentRelease } from '../../src/distribution/domain/release';
 import { page, structuredData } from '../../src/seo/domain/page';
 
 test('US-136 title and description fit into a search result', () => {
