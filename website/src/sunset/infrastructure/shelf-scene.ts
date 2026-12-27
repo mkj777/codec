@@ -86,7 +86,7 @@ export const createShelfScene = (canvas: HTMLCanvasElement, still: boolean): She
   let distance = 17;
   let sunShare = 0.5;
 
-  const place = () => {
+  const place = (step: number) => {
     const spot = new Vector3(now.pointerX, now.pointerY, 0.5).unproject(camera).sub(camera.position).normalize();
     const reach = (3.8 - camera.position.z) / spot.z;
     const atX = camera.position.x + spot.x * reach - shelf.position.x;
@@ -95,7 +95,7 @@ export const createShelfScene = (canvas: HTMLCanvasElement, still: boolean): She
     cases.forEach((c, i) => {
       const away = Math.hypot(c.x - atX, (c.y - atY) * 0.7);
       const wanted = goal.pointing && c.z > 2 ? Math.max(0, 1 - away / 1.5) ** 2 : 0;
-      lift[i] += (wanted - lift[i]) * 0.16;
+      lift[i] += (wanted - lift[i]) * (1 - Math.exp(-step * 10));
       if (Math.abs(wanted - lift[i]) > 0.004) busy = true;
       else lift[i] = wanted;
       const start = Math.min(0.75, Math.abs(c.x) * 0.045) + c.light * 0.2;
@@ -113,7 +113,7 @@ export const createShelfScene = (canvas: HTMLCanvasElement, still: boolean): She
 
   const draw = (time: number) => {
     request = 0;
-    const step = last ? Math.min(0.05, (time - last) / 1000) : 1 / 60;
+    const step = last ? (time - last) / 1000 : 1 / 60;
     last = time;
     elapsed += step;
     let busy = elapsed < INTRO;
@@ -130,7 +130,7 @@ export const createShelfScene = (canvas: HTMLCanvasElement, still: boolean): She
     camera.position.set(now.pointerX * 0.5, eye + now.pointerY * 0.15, back);
     camera.lookAt(now.pointerX * 0.15, eye, 0);
     camera.updateMatrixWorld();
-    if (place()) busy = true;
+    if (place(step)) busy = true;
     uniforms.uNight.value = now.night;
     fill.intensity = MathUtils.lerp(1.5, 0.75, now.night);
     sun.intensity = 5 * (1 - now.night);
