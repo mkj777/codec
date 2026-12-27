@@ -162,7 +162,7 @@ Then the search. Looking through the PC was never the problem, that takes 0.15 s
 |---|---|
 | <img src="https://github.com/user-attachments/assets/3c9519f1-42f4-43c6-b7be-0829cf5c970d" alt="The page of the game Hades in March 2026: artwork on top, a screenshot and small facts below."> | <img src="https://github.com/user-attachments/assets/2f8d4ff8-4b06-4b8b-8592-f43897c917c2" alt="The same page in April 2026, now with the list of games and Shrimp on the left and a large orange Play button."> |
 | **July 2026, 0.8.0** | **Today, 0.10.0** |
-| <img src="https://github.com/user-attachments/assets/469b33cf-7ccc-4b02-ad76-4f3c8f1d9979" alt="The same page in July 2026, with rounded buttons and a new font."> | <img src="https://github.com/user-attachments/assets/fdd4c622-2483-4090-9d80-64175585809f" alt="The same page today: artwork across the top, a calm orange-red Play button, achievements, and on the left the games in the order they were played."> |
+| <img src="https://github.com/user-attachments/assets/469b33cf-7ccc-4b02-ad76-4f3c8f1d9979" alt="The same page in July 2026, with rounded buttons and a new font."> | <img src="https://github.com/user-attachments/assets/33f9d2fe-0f67-4087-ae39-92a8a748b860" alt="The same page today: artwork across the top, a small dark Play button that leaves it alone, achievements, and on the left the games in the order they were played."> |
 
 ### What went wrong on the way
 

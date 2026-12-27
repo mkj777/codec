@@ -44,7 +44,7 @@ export function Details() {
 const shade = (light = 0, strongest: number) =>
   Math.min(1, Math.max(0, (light - 0.22) / 0.4)) * strongest;
 
-const answers = { play: ["LAUNCHING", 12_000], install: ["REQUESTING", 4000], failed: ["FAILED", 1400] } as const;
+const answers = { play: ["Launching", 12_000], install: ["Requesting", 4000], failed: ["Failed", 1400] } as const;
 const tips = { play: "Launch game", install: "Install through Steam", broken: "Missing launch target", none: "" };
 
 function PlayButton({ game }: { game: Detail }) {
@@ -72,10 +72,10 @@ function PlayButton({ game }: { game: Detail }) {
         setFeedback(launch === "install" ? "install" : "play");
         play(game.Id);
       }}
-      class={`${pulse} play absolute bottom-[22px] left-5 flex h-[58px] min-w-[170px] items-center justify-center gap-[10px] rounded-full bg-primary px-8 text-[17px] text-on-primary font-bold tracking-[1.2px]`}
+      class={`${pulse} play absolute bottom-5 left-5 flex h-11 min-w-[116px] items-center justify-center gap-[9px] rounded-full px-5 text-[15px] font-semibold`}
     >
       {busy ? <LoaderCircle size={16} strokeWidth={1.75} class="spin" /> : <Play size={16} strokeWidth={1.75} />}
-      {feedback ? answers[feedback][0] : launch === "install" ? "INSTALL" : "PLAY"}
+      {feedback ? answers[feedback][0] : launch === "install" ? "Install" : "Play"}
     </button>
   );
 }

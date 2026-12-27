@@ -30,7 +30,6 @@
   --row-hover: #ffffff12;
   --row-selected: #ffffff24;
   --primary-line: #d95f4352;
-  --play: #1e1e2086;
   --thumb: #ffffff26;
   --chrome: #2b2b2eeb;
   --skeleton: #ffffff17;
@@ -63,7 +62,6 @@
   --row-hover: #e76c2b12;
   --row-selected: #e76c2b2b;
   --primary-line: #e76c2b52;
-  --play: #1c1a1786;
   --thumb: #f3edc926;
   --chrome: #292622eb;
   --skeleton: #f3edc917;
@@ -103,7 +101,6 @@
   --color-row-selected: var(--row-selected);
   --color-primary-line: var(--primary-line);
   --color-scrim: var(--scrim);
-  --color-play: var(--play);
   --font-sans: Nunito, sans-serif;
   --ease-codec: cubic-bezier(0.2, 0.7, 0.2, 1);
   --radius-small: 6px;
@@ -279,6 +276,8 @@ aside > div > button:focus-visible {
   & .says,
   & .go {
     opacity: 0;
+  }
+  & .says {
     transition: opacity 0.18s var(--ease-codec);
   }
   & .says {
@@ -307,8 +306,6 @@ aside > div > button:focus-visible {
     width: 40px;
     height: 40px;
     border-radius: 999px;
-    background: var(--primary);
-    color: var(--on-primary);
     box-shadow: 0 6px 18px #00000080;
     &.busy {
       opacity: 1;
@@ -556,17 +553,28 @@ aside > div > button:focus-visible {
   }
 }
 
-.play {
+.play,
+.go {
+  background: var(--chrome);
+  color: var(--ink);
   transition:
+    opacity 0.18s var(--ease-codec),
     transform 0.18s var(--ease-codec),
     background-color 0.18s var(--ease-codec),
-    border-color 0.18s var(--ease-codec);
+    color 0.18s var(--ease-codec);
+  & svg {
+    color: var(--primary-text);
+  }
   &:hover {
-    transform: translateY(-1px) scale(1.02);
     background: var(--primary);
-    border-color: var(--primary);
     color: var(--on-primary);
   }
+  &:hover svg {
+    color: inherit;
+  }
+}
+
+.play {
   &:active {
     transform: scale(0.985);
   }
