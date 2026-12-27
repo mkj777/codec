@@ -282,7 +282,7 @@ namespace Codec.Services.Storage
 
             try
             {
-                // Nothing in Codec ever writes a bare null, so it can only be damage.
+                // Nothing in Sundown ever writes a bare null, so it can only be damage.
                 value = JsonSerializer.Deserialize<T>(bytes, options);
                 return value is null ? ReadResult.Corrupt : ReadResult.Ok;
             }

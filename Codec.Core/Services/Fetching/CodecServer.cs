@@ -3,7 +3,7 @@ using System.Net.Http;
 
 namespace Codec.Services.Fetching;
 
-/// <summary>Codec's own server. It asks the databases that want a key, and it has the art they lack.</summary>
+/// <summary>Sundown's own server. It asks the databases that want a key, and it has the art they lack.</summary>
 public static class CodecServer
 {
     private static readonly Uri Address = new(
@@ -33,7 +33,7 @@ internal static class Connections
 }
 
 /// <summary>
-/// When Codec's server cannot be reached, the questions of the next seconds fail at once.
+/// When Sundown's server cannot be reached, the questions of the next seconds fail at once.
 /// A search asks step by step and would otherwise wait for the silent server at every one of them.
 /// </summary>
 internal sealed class SilentServer(HttpMessageHandler network, int pauseMs = 10_000) : DelegatingHandler(network)
@@ -42,7 +42,7 @@ internal sealed class SilentServer(HttpMessageHandler network, int pauseMs = 10_
     private long _silentUntil = long.MinValue;
     private long _lastUnanswered = long.MinValue;
 
-    /// <summary>True when Codec's server left a question unanswered since that moment of <see cref="Environment.TickCount64"/>.</summary>
+    /// <summary>True when Sundown's server left a question unanswered since that moment of <see cref="Environment.TickCount64"/>.</summary>
     public bool LeftOpenSince(long moment) => Volatile.Read(ref _lastUnanswered) >= moment;
 
     /// <summary>Ends the pause: the next question goes out even when the server was silent a moment ago.</summary>

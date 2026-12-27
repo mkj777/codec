@@ -117,7 +117,7 @@ fn is_steam_running() -> bool {
 pub fn play(game: Option<&Fields>, quiet_steam: Option<&str>) -> Value {
     let failed = |title: String, detail: String| json!({ "state": "failed", "title": title, "detail": detail });
     let Some(game) = game else {
-        return failed("Couldn't start that game".into(), "Codec could not read it from your library. Try again in a moment.".into());
+        return failed("Couldn't start that game".into(), "Sundown could not read it from your library. Try again in a moment.".into());
     };
     let name = game.get("Name").and_then(Value::as_str).unwrap_or_default();
     match target(game) {
@@ -144,7 +144,7 @@ pub fn play(game: Option<&Fields>, quiet_steam: Option<&str>) -> Value {
             format!("Couldn't start {name}"),
             format!("{} is missing. If the game moved, choose its new file in Game Settings.", file.file_name().unwrap_or_default().display()),
         ),
-        Target::None => failed(format!("Couldn't start {name}"), "Codec has no file to start. Choose one in Game Settings.".into()),
+        Target::None => failed(format!("Couldn't start {name}"), "Sundown has no file to start. Choose one in Game Settings.".into()),
     }
 }
 

@@ -91,7 +91,7 @@ internal sealed partial class Session
         await CompleteMetadataAsync(CancellationToken.None);
     }
 
-    /// <summary>Asks again for what Codec's server or a database was too busy to answer.</summary>
+    /// <summary>Asks again for what Sundown's server or a database was too busy to answer.</summary>
     private async Task CatchUpAsync(bool scan)
     {
         CodecServer.AskAgain();

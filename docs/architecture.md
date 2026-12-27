@@ -1,6 +1,6 @@
 # Architecture
 
-Codec is a Windows app made of two programs. `codec.exe` is written in Rust: it owns the window, draws the interface on the graphics card and keeps the library. `codec-core.exe` is written in C# and compiled to native code: it finds games, fetches metadata and artwork and talks to Steam, and it only runs while there is such work. The interface is TypeScript, HTML and CSS. Why it is built this way is in `decisions.md`.
+Sundown is a Windows app made of two programs. `sundown.exe` is written in Rust: it owns the window, draws the interface on the graphics card and keeps the library. `sundown-core.exe` is written in C# and compiled to native code: it finds games, fetches metadata and artwork and talks to Steam, and it only runs while there is such work. The interface is TypeScript, HTML and CSS. Why it is built this way is in `decisions.md`.
 
 ## Layout
 
@@ -32,11 +32,11 @@ What the engine does not do: `backdrop-filter`, `mix-blend-mode`, conic gradient
 ## The core program
 
 - Both sides speak JSON, one object per line, over standard input and output. Commands carry `do`, reports carry `on`. The list of both is in `core/Session.cs` and `ui/src/native.ts`.
-- Only `codec.exe` writes `library.json` and `settings.json`. The core reads them when it starts and reports what changed; what the player changes meanwhile is sent to it as `patch`. When it cannot read them, it does not begin.
-- The library stays on disk. `codec.exe` keeps the few fields the shelf needs and where in the file each game lies, and reads the full record when a game is opened. When another program has written the file since, it looks for the places again.
-- One data folder has one Codec: the first start takes a named mutex and keeps it until the process ends, a later one brings the first to the front (`shell::claim`).
+- Only `sundown.exe` writes `library.json` and `settings.json`. The core reads them when it starts and reports what changed; what the player changes meanwhile is sent to it as `patch`. When it cannot read them, it does not begin.
+- The library stays on disk. `sundown.exe` keeps the few fields the shelf needs and where in the file each game lies, and reads the full record when a game is opened. When another program has written the file since, it looks for the places again.
+- One data folder has one Sundown: the first start takes a named mutex and keeps it until the process ends, a later one brings the first to the front (`shell::claim`).
 - `Pace` decides how much of the PC the core may take. Work somebody waits for runs at full speed, just below normal priority. Work nobody waits for (`maintain` and the details that follow a quiet scan) runs at idle priority, in Windows' efficiency mode and last in line for the disk. A click on Scan in the middle of it brings the core back to full speed at once.
-- The core ends two seconds after its last piece of work, or as soon as Codec closes. It says `rest`, the app saves and answers `saved`; a command that crossed that `rest` comes back as `again` and goes to the next process. When the core crashes or cannot start, the interface hears `idle` and stops showing its work as running, and the next command starts it again.
+- The core ends two seconds after its last piece of work, or as soon as Sundown closes. It says `rest`, the app saves and answers `saved`; a command that crossed that `rest` comes back as `again` and goes to the next process. When the core crashes or cannot start, the interface hears `idle` and stops showing its work as running, and the next command starts it again.
 - `Core::stop` is final: whatever the process still says after it is ignored, so whoever takes over the data folder is the only one to write it.
 - It is compiled ahead of time, so JSON goes through the generated contexts in `CodecJson` and COM through generated interfaces. Reflection-based serialization fails there.
 - Its heap is limited to 384 MB, which keeps artwork buffers from piling up during a scan.
@@ -57,7 +57,7 @@ While the greeting of a first start is on screen, the interface sends `prepare`:
 
 ## Starting with Windows
 
-`codec.exe --background` is what Windows runs when the player switched this on. It shows the icon in the tray and nothing else (`shell/src/tray.rs`): no window, no graphics device, no library, 2.5 MB of memory. Opening Codec goes on with the normal start in the same process.
+`sundown.exe --background` is what Windows runs when the player switched this on. It shows the icon in the tray and nothing else (`shell/src/tray.rs`): no window, no graphics device, no library, 2.5 MB of memory. Opening Sundown goes on with the normal start in the same process.
 
 Meanwhile `calm.rs` waits until the processor had little to do for ten seconds and no game fills the screen. Then the core does once what it does after every start, at its quiet pace.
 
@@ -65,13 +65,13 @@ The entry lies in the registry (`autostart.rs`) and only there, since the Task M
 
 ## Data sources
 
-Every kind of metadata or asset follows one quality ladder: Steam first; if Steam does not have it, IGDB; then RAWG; then SteamGridDB. SteamGridDB comes last because its content is fan uploads rather than official art, but it is a legitimate last step. For icons, official art from Codec's server and then the icon of the game's own executable rank directly after Steam. A new field or asset takes its source from this ladder.
+Every kind of metadata or asset follows one quality ladder: Steam first; if Steam does not have it, IGDB; then RAWG; then SteamGridDB. SteamGridDB comes last because its content is fan uploads rather than official art, but it is a legitimate last step. For icons, official art from Sundown's server and then the icon of the game's own executable rank directly after Steam. A new field or asset takes its source from this ladder.
 
 IGDB allows four requests within any second, and all players share them. `IgdbClient` therefore asks with as few as it can: the same question about many games goes out as one question, and up to ten different ones travel in one request. A search cannot be packed, so a game is looked up by its exact title first and only searched for when no game bears it.
 
-IGDB, RAWG and SteamGridDB want a key, and an app that everybody can open cannot keep one. So Codec asks them, and HowLongToBeat as well, through a server of its own (`CodecServer`): `https://api.codeclibrary.dev`, built from [codec-api-proxy](https://github.com/mkj777/codec-api-proxy). It remembers answers, so what another player asked lately costs nobody a request. It also keeps to the limits that all players share: four questions a second at IGDB, 60 a minute at HowLongToBeat. A play time that does not fit in answers 503, and the server asks for it later by itself. A question to IGDB waits for ten seconds at most, and when 40 are waiting already the next one gets its 503 at once. The variable `CODEC_API` names another server, a local one for example.
+IGDB, RAWG and SteamGridDB want a key, and an app that everybody can open cannot keep one. So Sundown asks them, and HowLongToBeat as well, through a server of its own (`CodecServer`): `https://api.codeclibrary.dev`, built from [codec-api-proxy](https://github.com/mkj777/codec-api-proxy). It remembers answers, so what another player asked lately costs nobody a request. It also keeps to the limits that all players share: four questions a second at IGDB, 60 a minute at HowLongToBeat. A play time that does not fit in answers 503, and the server asks for it later by itself. A question to IGDB waits for ten seconds at most, and when 40 are waiting already the next one gets its 503 at once. The variable `CODEC_API` names another server, a local one for example.
 
-It is a single server, so Codec has to get along without it. When nobody answers there, its questions fail at once for the next ten seconds (`SilentServer`), or a search would wait at every step. A player who starts a search ends that pause. Steam's games never ask it before they are on the shelf, for the others Steam's own search takes over. A game whose details were loaded while the server was silent, or while it or a database behind it was too busy, is marked (`Game.LacksDetails`), and the next search or the next start loads them again. If IGDB could not say which game it is, that question is asked again first.
+It is a single server, so Sundown has to get along without it. When nobody answers there, its questions fail at once for the next ten seconds (`SilentServer`), or a search would wait at every step. A player who starts a search ends that pause. Steam's games never ask it before they are on the shelf, for the others Steam's own search takes over. A game whose details were loaded while the server was silent, or while it or a database behind it was too busy, is marked (`Game.LacksDetails`), and the next search or the next start loads them again. If IGDB could not say which game it is, that question is asked again first.
 
 The player does not have to do any of that. The core then adds to its `rest` what it wants to be told `later`, and the app sends it `catch-up` after 30 seconds, after another two minutes and after another five, for as long as something is still open. In between no core is running. A running game is left in peace, and any other command starts the three pauses over.
 
@@ -97,13 +97,13 @@ A surface that fades out (Details, Game Settings, an overlay, Options, a notice)
 
 ### App data paths
 
-`--data-dir <folder>` decides where Codec stores things; without it that is `%LOCALAPPDATA%\Codec Game Library`. A file is written next to the old one and swapped in, with the previous version kept as `.bak`. That happens in the background; when another program holds the file, Codec tries again for a while. A library that is damaged is set aside, never deleted; one that another program holds is waited for half a second and otherwise left alone. Problems and crashes of both programs are written to `crash.log`.
+`--data-dir <folder>` decides where Sundown stores things; without it that is `%LOCALAPPDATA%\Sundown Library`, or `Codec Game Library` where a version before 0.10.0 made one: the library names its pictures by full path, so that folder is not moved. A file is written next to the old one and swapped in, with the previous version kept as `.bak`. That happens in the background; when another program holds the file, Sundown tries again for a while. A library that is damaged is set aside, never deleted; one that another program holds is waited for half a second and otherwise left alone. Problems and crashes of both programs are written to `crash.log`.
 
 ## Releases
 
-- A tag `v1.2.3` on `master` starts `.github/workflows/release.yml`. The version comes from the tag alone; the project files stay at 0.0.0. When Codec's server does not answer, the release stops right there.
+- A tag `v1.2.3` on `master` starts `.github/workflows/release.yml`. The version comes from the tag alone; the project files stay at 0.0.0. When Sundown's server does not answer, the release stops right there.
 - `package.yml` builds the package with `scripts/package.ps1` and tries it out with `scripts/try-package.ps1` on a runner: the published version updates to it, it starts, it updates itself, it is installed from scratch, waits in the tray and is removed. A pull request that changes the packaging runs the same once it is ready for review.
-- Then the release waits for the CI of that commit, publishes all files at once and checks that the latest release serves the new version. Every installed Codec and the download button of the website read from there, so the name `Codec-win-Setup.exe`, the package id `Codec` and the channel `win` must stay.
+- Then the release waits for the CI of that commit, publishes all files at once and checks that the latest release serves the new version. Every installed Sundown and the download button of the website read from there, so the name `Sundown-win-Setup.exe`, the package id `Codec` and the channel `win` must stay. The id is the one place where the old name lives on: with a new one, the installer would put a second app beside an installed 0.8.0, and removing that one deletes the library of both.
 - To take a release back, turn it into a draft on GitHub.
 - `vpk` is pinned in `.config/dotnet-tools.json` to the version of the Velopack package in `Codec.Core`.
 
@@ -111,4 +111,4 @@ A surface that fades out (Details, Game Settings, an overlay, Options, a notice)
 
 `scripts/check.sh` builds and tests everything. CI (`ci.yml`) runs it for every pull request that is ready for review (not for drafts) and for `master`, the interface and the app beside the core. Tests never touch real app data: every C# path resolves through `AppDataPaths.Root`, which `Codec.Tests` redirects to a temp folder and which throws in a test host without a redirect. Every story in `prd.md` needs a test: a C# test names it as `Trait("Story", "US-050")`, a Rust test in its own name, `us_084_…`.
 
-`scripts/drive.ps1` uses the running app like a player and saves pictures of the window; `.claude/skills/verify` explains it. It runs Codec on a desktop of its own that no screen shows and posts messages to the window, so it takes neither the pointer nor the focus from whoever works at the PC, and it works while the PC is locked. It moves the pointer the way Windows does: it asks the window what lies there first. With `CODEC_SYNTHETIC_INPUT` set, Play reports what it would start instead of starting it, and with `CODEC_QUIET` no background work starts by itself.
+`scripts/drive.ps1` uses the running app like a player and saves pictures of the window; `.claude/skills/verify` explains it. It runs Sundown on a desktop of its own that no screen shows and posts messages to the window, so it takes neither the pointer nor the focus from whoever works at the PC, and it works while the PC is locked. It moves the pointer the way Windows does: it asks the window what lies there first. With `CODEC_SYNTHETIC_INPUT` set, Play reports what it would start instead of starting it, and with `CODEC_QUIET` no background work starts by itself.

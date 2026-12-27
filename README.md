@@ -1,17 +1,14 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/hero-dark.svg">
-  <img src="docs/brand/hero-light.svg" width="100%" alt="The word codec. Shrimp, a red panda, runs along it, curls up at the end and falls asleep.">
-</picture>
+<a href="https://sundown.maximiliankielholz.de"><img src="website/public/og.png" width="100%" alt="The word Sundown sinking behind mountains and a lake at dusk. The o is the setting sun, and a red panda watches it. Above it: One library to rule them all."></a>
 
 # The fastest and calmest game library there is
 
-Codec finds the games on your Windows PC, wherever they came from, and puts them all on one shelf. Shrimp, the red panda up there, gets across in 1.2 seconds, because that is how long a first search takes. Then he goes to sleep, and so does Codec.
+Sundown finds the games on your Windows PC, wherever they came from, and puts them all on one shelf. A first search takes 1.2 seconds. Then Sundown goes to sleep, and so does Shrimp, the red panda up there.
 
-<a href="https://github.com/mkj777/codec/releases/latest/download/Codec-win-Setup.exe"><img src="docs/brand/download.svg" width="260" alt="Download for Windows"></a>
+<a href="https://github.com/mkj777/sundown/releases/latest"><img src="docs/brand/download.svg" width="260" alt="Download for Windows"></a>
 
-Free and open source, a 19 MB download, for Windows 10 and later. No account needed. There is more on [codeclibrary.dev](https://codeclibrary.dev), or read on: [how it got here](#how-it-got-here), [what it decided](#what-it-decided), [how to build it](#development).
+Free and open source, a 19 MB download, for Windows 10 and later. No account needed. There is more on [the website](https://sundown.maximiliankielholz.de), or read on: [how it got here](#how-it-got-here), [what it decided](#what-it-decided), [how to build it](#development).
 
-<img src="https://github.com/user-attachments/assets/30bc3232-82bb-4ef7-b911-bfa0946e9c39" width="100%" alt="Codec's library: on the left what you played and when, on the right the games you never played as large covers, with everything else below.">
+<img src="https://github.com/user-attachments/assets/30bc3232-82bb-4ef7-b911-bfa0946e9c39" width="100%" alt="Sundown's library: on the left what you played and when, on the right the games you never played as large covers, with everything else below.">
 
 ## Fast when you ask
 
@@ -38,21 +35,21 @@ It took a year to get there.
 | Download | **19 MB** | 82 MB | 78 MB | 36 MB |
 | Unpacked | **30 MB** | 180 MB | 176 MB | 143 MB |
 
-Until July, Codec got faster and heavier with every version. 0.10.0 is the first one that got faster and lighter.
+Until July, Sundown got faster and heavier with every version. 0.10.0 is the first one that got faster and lighter.
 
-<sub>Measured on 24 and 25 December 2026 on one PC (16 threads, 240 Hz). There were 40 games to find: 0.3.3 found 34 of them, 0.7.70 found 37, and 0.8.0 found 35 to 37, in 13 to 21 seconds. The 1.2 seconds are for games that Codec's server has met before; if yours are the first of their kind, it takes up to 2.4. Window and memory were measured in five starts each, the processor with all four running side by side, always with the same 325 games. 0.3.3 also needs .NET 9 on the PC.</sub>
+<sub>Measured on 24 and 25 December 2026 on one PC (16 threads, 240 Hz). There were 40 games to find: 0.3.3 found 34 of them, 0.7.70 found 37, and 0.8.0 found 35 to 37, in 13 to 21 seconds. The 1.2 seconds are for games that Sundown's server has met before; if yours are the first of their kind, it takes up to 2.4. Window and memory were measured in five starts each, the processor with all four running side by side, always with the same 325 games. 0.3.3 also needs .NET 9 on the PC.</sub>
 
-The opponents here are all called Codec. If you know another game library that is faster or calmer, [open an issue](https://github.com/mkj777/codec/issues/new) with your numbers.
+The opponents here are all older versions of Sundown. If you know another game library that is faster or calmer, [open an issue](https://github.com/mkj777/sundown/issues/new) with your numbers.
 
 ## Asleep when you don't
 
-Most of the time you are not looking at your game library, you are playing. So Codec is built to do nothing, and to do it well.
+Most of the time you are not looking at your game library, you are playing. So Sundown is built to do nothing, and to do it well.
 
 - It draws a picture only when something in it has changed. An open window that nobody touches costs next to no processor time.
 - The part that searches is a program of its own, and it ends two seconds after its last task.
 - Work you did not ask for runs at the lowest priority Windows has.
-- In the tray, Codec is an icon and 2.5 MB of memory. It can start with Windows if you like, and then waits until the PC is calm and no game fills the screen before it looks for anything new.
-- No ads, no shop, no news, no friends list, no telemetry. Codec goes online for game data and updates, and for nothing else. Its own server writes nothing down.
+- In the tray, Sundown is an icon and 2.5 MB of memory. It can start with Windows if you like, and then waits until the PC is calm and no game fills the screen before it looks for anything new.
+- No ads, no shop, no news, no friends list, no telemetry. Sundown goes online for game data and updates, and for nothing else. Its own server writes nothing down.
 
 ## What it does
 
@@ -65,7 +62,7 @@ Most of the time you are not looking at your game library, you are playing. So C
 
 ## How it got here
 
-Codec has been built three times in less than fifteen months: with WinUI, with Avalonia, and now in Rust, with a renderer of its own.
+Sundown has been built three times in less than fifteen months: with WinUI, with Avalonia, and now in Rust, with a renderer of its own.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/brand/trace-dark.svg">
@@ -76,11 +73,11 @@ Codec has been built three times in less than fifteen months: with WinUI, with A
 
 ### October 2025: add, start, remove
 
-The first commit is from 4 October 2025, 14:03. At 15:47 there is an app that can add a game, start it and remove it again. Eleven days later comes the question that has kept Codec busy ever since: a game folder is full of programs, and only one of them is the game. The commit calls its answer a "complex algorithm to find correct start .exe of games". It has been rewritten about five times since.
+The first commit is from 4 October 2025, 14:03. At 15:47 there is an app that can add a game, start it and remove it again. Eleven days later comes the question that has kept Sundown busy ever since: a game folder is full of programs, and only one of them is the game. The commit calls its answer a "complex algorithm to find correct start .exe of games". It has been rewritten about five times since.
 
 ### December 2025: one night, two installers
 
-Steam retires the list of apps the search was built on. The same night, Codec gets its first installer. From the commit log, shortened:
+Steam retires the list of apps the search was built on. The same night, Sundown gets its first installer. From the commit log, shortened:
 
 ```text
 19:07  changed gamescanservice (steam applist deprecated)
@@ -94,33 +91,33 @@ The first installer lasted 61 minutes. The second one went out four days later, 
 
 ### 22 December 2025: a roadmap at three in the morning
 
-At 3:08 the first issue is written, at 3:47 the twenty-second. That was the roadmap. Seventeen of them are closed, four more are answered by the version you are reading about. The last one is [#2](https://github.com/mkj777/codec/issues/2), "extreme detail mode on gamedetails". It has no description.
+At 3:08 the first issue is written, at 3:47 the twenty-second. That was the roadmap. Seventeen of them are closed, four more are answered by the version you are reading about. The last one is [#2](https://github.com/mkj777/sundown/issues/2), "extreme detail mode on gamedetails". It has no description.
 
 <details>
 <summary>All 22</summary>
 
-- [x] [#1](https://github.com/mkj777/codec/issues/1) A website
-- [ ] [#2](https://github.com/mkj777/codec/issues/2) Extreme detail mode
-- [x] [#3](https://github.com/mkj777/codec/issues/3) Steam achievements
-- [x] [#4](https://github.com/mkj777/codec/issues/4) Sorting
-- [x] [#5](https://github.com/mkj777/codec/issues/5) Last played
-- [x] [#6](https://github.com/mkj777/codec/issues/6) A settings button that works
-- [x] [#7](https://github.com/mkj777/codec/issues/7) A Play button that works
-- [x] [#8](https://github.com/mkj777/codec/issues/8) Screenshots and trailers in full size
-- [x] [#9](https://github.com/mkj777/codec/issues/9) A first-run guide
-- [x] [#10](https://github.com/mkj777/codec/issues/10) All Steam reviews, not some
-- [x] [#11](https://github.com/mkj777/codec/issues/11) Logos of one size
-- [x] [#12](https://github.com/mkj777/codec/issues/12) Covers that say which game they are
-- [x] [#13](https://github.com/mkj777/codec/issues/13) Screenshots for games outside Steam
-- [x] [#14](https://github.com/mkj777/codec/issues/14) Facts you can tell apart
-- [x] [#15](https://github.com/mkj777/codec/issues/15) A better game database
-- [x] [#16](https://github.com/mkj777/codec/issues/16) A better search
-- [x] [#17](https://github.com/mkj777/codec/issues/17) Covers that answer the mouse
-- [x] [#18](https://github.com/mkj777/codec/issues/18) A nicer empty library
-- [x] [#19](https://github.com/mkj777/codec/issues/19) A better place for the Add button
-- [x] [#20](https://github.com/mkj777/codec/issues/20) Searches after the first one
-- [x] [#21](https://github.com/mkj777/codec/issues/21) Code that is easier to change
-- [x] [#22](https://github.com/mkj777/codec/issues/22) A search field
+- [x] [#1](https://github.com/mkj777/sundown/issues/1) A website
+- [ ] [#2](https://github.com/mkj777/sundown/issues/2) Extreme detail mode
+- [x] [#3](https://github.com/mkj777/sundown/issues/3) Steam achievements
+- [x] [#4](https://github.com/mkj777/sundown/issues/4) Sorting
+- [x] [#5](https://github.com/mkj777/sundown/issues/5) Last played
+- [x] [#6](https://github.com/mkj777/sundown/issues/6) A settings button that works
+- [x] [#7](https://github.com/mkj777/sundown/issues/7) A Play button that works
+- [x] [#8](https://github.com/mkj777/sundown/issues/8) Screenshots and trailers in full size
+- [x] [#9](https://github.com/mkj777/sundown/issues/9) A first-run guide
+- [x] [#10](https://github.com/mkj777/sundown/issues/10) All Steam reviews, not some
+- [x] [#11](https://github.com/mkj777/sundown/issues/11) Logos of one size
+- [x] [#12](https://github.com/mkj777/sundown/issues/12) Covers that say which game they are
+- [x] [#13](https://github.com/mkj777/sundown/issues/13) Screenshots for games outside Steam
+- [x] [#14](https://github.com/mkj777/sundown/issues/14) Facts you can tell apart
+- [x] [#15](https://github.com/mkj777/sundown/issues/15) A better game database
+- [x] [#16](https://github.com/mkj777/sundown/issues/16) A better search
+- [x] [#17](https://github.com/mkj777/sundown/issues/17) Covers that answer the mouse
+- [x] [#18](https://github.com/mkj777/sundown/issues/18) A nicer empty library
+- [x] [#19](https://github.com/mkj777/sundown/issues/19) A better place for the Add button
+- [x] [#20](https://github.com/mkj777/sundown/issues/20) Searches after the first one
+- [x] [#21](https://github.com/mkj777/sundown/issues/21) Code that is easier to change
+- [x] [#22](https://github.com/mkj777/sundown/issues/22) A search field
 
 </details>
 
@@ -132,17 +129,17 @@ Version 0.5.0 introduces a mascot, a red panda named Shrimp. The same release no
 
 ### April 2026: the Play button
 
-Half a year after the first commit, 0.7.2 says it: "Play Button now implemented!" One day later, [Leon](https://github.com/LeMIT2427) tries Codec on another PC and reports two bugs. [The search crashes](https://github.com/mkj777/codec/issues/57) unless Codec runs as administrator. [Adding a game by hand fails](https://github.com/mkj777/codec/issues/58) if it does.
+Half a year after the first commit, 0.7.2 says it: "Play Button now implemented!" One day later, [Leon](https://github.com/LeMIT2427) tries Sundown on another PC and reports two bugs. [The search crashes](https://github.com/mkj777/sundown/issues/57) unless Sundown runs as administrator. [Adding a game by hand fails](https://github.com/mkj777/sundown/issues/58) if it does.
 
-It becomes the busiest month so far. A search used to show nothing until it was over. Now the games appear one by one, although you wait 14 minutes for the first. A better database replaces the old one, and by May that first game is there after five seconds. Riot's games are found. Codec learns to update itself, with a new installer that does not know the old one, and release notes that have to shout: "MAKE SURE you uninstall OLD instances of Codec!!"
+It becomes the busiest month so far. A search used to show nothing until it was over. Now the games appear one by one, although you wait 14 minutes for the first. A better database replaces the old one, and by May that first game is there after five seconds. Riot's games are found. Sundown learns to update itself, with a new installer that does not know the old one, and release notes that have to shout at everybody to uninstall the old one first.
 
 ### July 2026: 0.8.0
 
-Scan a QR code, and every game you own on Steam is there. There are filters, favourites, a new look and a line in the release notes that sounds relieved: "30+ Issues closed :)". It is the best Codec so far, and the last one built with WinUI.
+Scan a QR code, and every game you own on Steam is there. There are filters, favourites, a new look and a line in the release notes that sounds relieved: "30+ Issues closed :)". It is the best Sundown so far, and the last one built with WinUI.
 
 ### August 2026: 0.9.0, the version nobody got
 
-The wish is from 28 June, an [issue](https://github.com/mkj777/codec/issues/188) of four words: "switch to avalonia UI". On 11 August at 15:50, everything that is not interface moves out into a part of its own. At 16:39 WinUI is gone and Avalonia draws the window. The swap takes 49 minutes, the polish more than four months. The motion is rebuilt, the library learns to survive a crash, and the whole product is written down as 68 stories, each with its tests. No version before it took as much work: 30,000 new lines, nearly twice as many as any other, and four times the tests.
+The wish is from 28 June, an [issue](https://github.com/mkj777/sundown/issues/188) of four words: "switch to avalonia UI". On 11 August at 15:50, everything that is not interface moves out into a part of its own. At 16:39 WinUI is gone and Avalonia draws the window. The swap takes 49 minutes, the polish more than four months. The motion is rebuilt, the library learns to survive a crash, and the whole product is written down as 68 stories, each with its tests. No version before it took as much work: 30,000 new lines, nearly twice as many as any other, and four times the tests.
 
 It looked right. But a first search now took 42 seconds, an open window kept 240 MB of memory and up to 7&nbsp;% of a processor core, and building the interface never became fun. So 0.9.0 was never released.
 
@@ -156,19 +153,17 @@ So the window, the drawing and the library are written again, in Rust, directly 
 
 Then the search. Looking through the PC was never the problem, that takes 0.15 seconds. The time went into waiting for other people's servers. Now up to ten questions share one request, no game waits for another, and each one goes on the shelf as soon as it has a name and a cover. The first search went from 42 seconds to 10, and from there to 1.2.
 
-### One page, four times
+### One page, then and now
 
-| March 2026 | April 2026, 0.7.2 |
+| March 2026 | Today, 0.10.0 |
 |---|---|
-| <img src="https://github.com/user-attachments/assets/3c9519f1-42f4-43c6-b7be-0829cf5c970d" alt="The page of the game Hades in March 2026: artwork on top, a screenshot and small facts below."> | <img src="https://github.com/user-attachments/assets/2f8d4ff8-4b06-4b8b-8592-f43897c917c2" alt="The same page in April 2026, now with the list of games and Shrimp on the left and a large orange Play button."> |
-| **July 2026, 0.8.0** | **Today, 0.10.0** |
-| <img src="https://github.com/user-attachments/assets/469b33cf-7ccc-4b02-ad76-4f3c8f1d9979" alt="The same page in July 2026, with rounded buttons and a new font."> | <img src="https://github.com/user-attachments/assets/33f9d2fe-0f67-4087-ae39-92a8a748b860" alt="The same page today: artwork across the top, a small dark Play button that leaves it alone, achievements, and on the left the games in the order they were played."> |
+| <img src="https://github.com/user-attachments/assets/3c9519f1-42f4-43c6-b7be-0829cf5c970d" alt="The page of the game Hades in March 2026: artwork on top, a screenshot and small facts below."> | <img src="https://github.com/user-attachments/assets/33f9d2fe-0f67-4087-ae39-92a8a748b860" alt="The same page today: artwork across the top, a small dark Play button that leaves it alone, achievements, and on the left the games in the order they were played."> |
 
 ### What went wrong on the way
 
 | The problem | What became of it |
 |---|---|
-| Steam retired the list of apps that the search relied on. | Codec reads what the launchers leave on your disk, and asks Steam directly. |
+| Steam retired the list of apps that the search relied on. | Sundown reads what the launchers leave on your disk, and asks Steam directly. |
 | The first installer wanted a certificate, installed twice, by hand. | It lasted an hour. |
 | The app carried 500 MB of language files. | Gone the same night. |
 | The search crashed without administrator rights, adding a game failed with them. | Neither needs them any more. |
@@ -176,17 +171,17 @@ Then the search. Looking through the PC was never the problem, that takes 0.15 s
 | The first game database was out of date. | It is asked third now, after Steam and IGDB. |
 | Resident Evil 2 was found as Resident Evil 4, and SimCity as SimCity 4 Deluxe. | Both carry their own names. |
 | Too many programs counted as games. | Tools stay out. Those you have from Steam still get in, Godot for example, and leave with "Hide and ignore". |
-| Riot's games were added again with every search. | Codec recognises them by their folder. |
-| A new installer did not know the old one, so people had two Codecs. | Every release is installed, updated and removed by a machine before you get it. |
-| Codec froze at the start once Steam was connected. | The window is there after a tenth of a second and waits for nobody. |
+| Riot's games were added again with every search. | Sundown recognises them by their folder. |
+| A new installer did not know the old one, so people had the app twice. | Every release is installed, updated and removed by a machine before you get it. |
+| Sundown froze at the start once Steam was connected. | The window is there after a tenth of a second and waits for nobody. |
 | Trailers opened in a window of their own, and their player weighed 283 MB. | Windows plays them, on the page they belong to. |
-| Six quick clicks started six Codecs that wrote over each other's library. | One library has one Codec. |
+| Six quick clicks started the app six times, and all six wrote over each other's library. | One library has one Sundown. |
 
 ## What it decided
 
-Since August, decisions get one dated line each in [docs/decisions.md](docs/decisions.md). These made Codec what it is.
+Since August, decisions get one dated line each in [docs/decisions.md](docs/decisions.md). These made Sundown what it is.
 
-| Codec | because |
+| Sundown | because |
 |---|---|
 | draws its window itself, in Rust. | WinUI and Avalonia both took 240 MB and more to show a shelf of covers. |
 | has an interface made of TypeScript, HTML and CSS, without a browser. | That is the most pleasant way to build one, and a browser would have cost all the memory again. |
@@ -205,16 +200,16 @@ Since August, decisions get one dated line each in [docs/decisions.md](docs/deci
 
 No dates and no promises, but this is what the list says:
 
-- Searches of their own for [GOG](https://github.com/mkj777/codec/issues/119), [Battle.net](https://github.com/mkj777/codec/issues/120), [EA](https://github.com/mkj777/codec/issues/117), [Ubisoft](https://github.com/mkj777/codec/issues/118), [Xbox](https://github.com/mkj777/codec/issues/124), [Minecraft](https://github.com/mkj777/codec/issues/116) and [HoYoPlay](https://github.com/mkj777/codec/issues/121). Until then, Codec finds many of their games by their folders.
-- [Correct a game](https://github.com/mkj777/codec/issues/96) that was taken for another one.
-- A [big screen mode](https://github.com/mkj777/codec/issues/136) with [controller support](https://github.com/mkj777/codec/issues/44).
-- [Uninstall](https://github.com/mkj777/codec/issues/107) a game from its page.
-- [Designs made by others](https://github.com/mkj777/codec/issues/23).
-- [Petting Shrimp](https://github.com/mkj777/codec/issues/67).
+- Searches of their own for [GOG](https://github.com/mkj777/sundown/issues/119), [Battle.net](https://github.com/mkj777/sundown/issues/120), [EA](https://github.com/mkj777/sundown/issues/117), [Ubisoft](https://github.com/mkj777/sundown/issues/118), [Xbox](https://github.com/mkj777/sundown/issues/124), [Minecraft](https://github.com/mkj777/sundown/issues/116) and [HoYoPlay](https://github.com/mkj777/sundown/issues/121). Until then, Sundown finds many of their games by their folders.
+- [Correct a game](https://github.com/mkj777/sundown/issues/96) that was taken for another one.
+- A [big screen mode](https://github.com/mkj777/sundown/issues/136) with [controller support](https://github.com/mkj777/sundown/issues/44).
+- [Uninstall](https://github.com/mkj777/sundown/issues/107) a game from its page.
+- [Designs made by others](https://github.com/mkj777/sundown/issues/23).
+- [Petting Shrimp](https://github.com/mkj777/sundown/issues/67).
 
 ## Installation
 
-[Download the installer](https://github.com/mkj777/codec/releases/latest/download/Codec-win-Setup.exe) and run it. From then on Codec updates itself. You need Windows 10 or later, x64.
+Download the file ending in `-win-Setup.exe` from [the latest release](https://github.com/mkj777/sundown/releases/latest) and run it. From then on Sundown updates itself. You need Windows 10 or later, x64.
 
 The installer is not signed yet, so Windows may stop it once: choose "More info", then "Run anyway".
 
@@ -223,16 +218,16 @@ The installer is not signed yet, so Windows may stop it once: choose "More info"
 You need Windows 10 or later, [Rust](https://rustup.rs) 1.98, [Node](https://nodejs.org) 24, [pnpm](https://pnpm.io) 11, the [.NET SDK 10 or newer](https://dotnet.microsoft.com/download/dotnet/10.0) and the C++ workload of the Visual Studio Build Tools.
 
 ```bash
-git clone https://github.com/mkj777/codec.git
-cd codec
+git clone https://github.com/mkj777/sundown.git
+cd sundown
 scripts/check.sh                                         # builds and tests everything
 node scripts/demo.mjs                                    # makes a sample library in demo/
-cargo run --profile fast -p codec -- --data-dir demo     # starts Codec with it
+cargo run --profile fast -p codec -- --data-dir demo     # starts Sundown with it
 ```
 
 To work on the interface, run `pnpm exec vite build --watch` in `ui/`; the running app reloads by itself.
 
-How the parts fit together is in [docs/architecture.md](docs/architecture.md), how Codec should look and sound in [docs/design-system.md](docs/design-system.md).
+How the parts fit together is in [docs/architecture.md](docs/architecture.md), how Sundown should look and sound in [docs/design-system.md](docs/design-system.md).
 
 ### Build
 
@@ -249,6 +244,6 @@ A release is a tag on `master`: `v0.10.0` builds that version, tries it out and 
 - [Leon Terme](https://github.com/LeMIT2427) for the idea, help with the concept and the first bug reports
 - [SteamKit2](https://github.com/SteamRE/SteamKit) for the Steam integration
 - [Blitz](https://github.com/DioxusLabs/blitz) for style and layout without a browser
-- [Stefan Gabriel Craescu](https://github.com/Deadlock-too) for [howlongtobeat-ts](https://github.com/Deadlock-too/howlongtobeat-ts), which brought Codec its first HowLongToBeat times
+- [Stefan Gabriel Craescu](https://github.com/Deadlock-too) for [howlongtobeat-ts](https://github.com/Deadlock-too/howlongtobeat-ts), which brought Sundown its first HowLongToBeat times
 
-Codec is released under the [MIT License](LICENSE).
+Sundown is released under the [MIT License](LICENSE).

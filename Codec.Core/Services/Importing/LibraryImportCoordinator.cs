@@ -517,8 +517,8 @@ namespace Codec.Services.Importing
                                 RaiseNotification(new ImportNotification(
                                     "Library Import",
                                     request.IsManual
-                                        ? "Codec finished the metadata pass but the game is still missing required artwork, so it was not added."
-                                        : $"Codec skipped '{request.NameHint}' because required artwork was not ready.",
+                                        ? "Sundown finished the metadata pass but the game is still missing required artwork, so it was not added."
+                                        : $"Sundown skipped '{request.NameHint}' because required artwork was not ready.",
                                     ImportNotificationSeverity.Error,
                                     IsManual: request.IsManual,
                                     ResultStatus: GameImportResultStatus.Failed));
@@ -555,7 +555,7 @@ namespace Codec.Services.Importing
 
                                 RaiseNotification(new ImportNotification(
                                     "Library Import",
-                                    request.IsManual ? result.Message : $"Codec could not finish importing '{request.NameHint}'.",
+                                    request.IsManual ? result.Message : $"Sundown could not finish importing '{request.NameHint}'.",
                                     ImportNotificationSeverity.Error,
                                     IsManual: request.IsManual,
                                     ResultStatus: GameImportResultStatus.Failed));
@@ -578,7 +578,7 @@ namespace Codec.Services.Importing
 
                         RaiseNotification(new ImportNotification(
                             "Library Import",
-                            $"Codec could not finish committing '{request.NameHint}'.",
+                            $"Sundown could not finish committing '{request.NameHint}'.",
                             ImportNotificationSeverity.Error,
                             IsManual: request.IsManual,
                             ResultStatus: GameImportResultStatus.Failed));

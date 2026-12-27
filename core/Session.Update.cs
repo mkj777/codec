@@ -25,11 +25,11 @@ internal sealed partial class Session
         return updates.CheckAndDownloadAsync();
     }
 
-    /// <summary>Installs the downloaded version as soon as Codec has closed, and opens it again.</summary>
+    /// <summary>Installs the downloaded version as soon as Sundown has closed, and opens it again.</summary>
     private Task RestartAsync()
     {
         _ = Installer.Value;
-        UpdateManager manager = new(new GithubSource("https://github.com/mkj777/codec", null, false));
+        UpdateManager manager = new(new GithubSource("https://github.com/mkj777/sundown", null, false));
         if (manager.UpdatePendingRestart is { } ready)
         {
             manager.WaitExitThenApplyUpdates(ready, silent: false, restart: true);

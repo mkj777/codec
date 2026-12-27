@@ -150,7 +150,7 @@ const assets = path.join(root, "Codec.Avalonia/Assets");
 await cp(path.join(assets, "Platforms"), path.join(demo, "Platforms"), { recursive: true });
 await cp(path.join(assets, "shrimpSleep.png"), path.join(demo, "shrimpSleep.png"));
 
-// Riot's games are not on Steam; their art comes from Codec's server.
+// Riot's games are not on Steam; their art comes from Sundown's server.
 const server = process.env.CODEC_API ?? "https://api.codeclibrary.dev";
 const official = await fetch(new URL("/api/art", server))
   .then(async (answer) => (await answer.json()).games)

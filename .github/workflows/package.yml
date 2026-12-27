@@ -1,7 +1,7 @@
 name: Package
 
 # Builds the installer and tries it out on a machine that is thrown away afterwards. The release calls this;
-# a pull request that changes how Codec is packaged, installed or updated runs it too.
+# a pull request that changes how Sundown is packaged, installed or updated runs it too.
 on:
   workflow_call:
     inputs:
@@ -17,6 +17,7 @@ on:
       - .github/workflows/release.yml
       - scripts/package.ps1
       - scripts/try-package.ps1
+      - app/Cargo.toml
       - app/build.rs
       - app/src/main.rs
       - core/core.csproj
@@ -59,7 +60,8 @@ jobs:
         with:
           name: package
           path: |
-            target/releases/Codec-*
+            target/releases/Codec-*-full.nupkg
+            target/releases/Sundown-*
             target/releases/releases.win.json
           if-no-files-found: error
           retention-days: 7

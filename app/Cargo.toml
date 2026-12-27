@@ -4,6 +4,10 @@ version = "0.0.0"
 edition.workspace = true
 publish.workspace = true
 
+[[bin]]
+name = "sundown"
+path = "src/main.rs"
+
 [features]
 devtools = ["shell/devtools"]
 

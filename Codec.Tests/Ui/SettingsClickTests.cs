@@ -110,7 +110,7 @@ namespace Codec.Tests.Ui
                 screen.OpenSettings();
                 screen.Click(screen.All<Button>(button => Avalonia.Automation.AutomationProperties.GetName(button) == "GitHub").First());
 
-                Assert.Contains(screen.WindowService.OpenedUris, uri => uri.AbsoluteUri == "https://github.com/mkj777/codec");
+                Assert.Contains(screen.WindowService.OpenedUris, uri => uri.AbsoluteUri == "https://github.com/mkj777/sundown");
             });
         }
 
