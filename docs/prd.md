@@ -39,7 +39,7 @@ A ticked box means a passing test exercises that criterion: a headless Avalonia 
 **Description:** As a player, I want Codec to open on my own collection with a short branded intro, so that I never see an empty or half-built shelf.
 
 **Acceptance Criteria:**
-- [ ] The startup overlay shows nine cover tiles from the player's cached covers, the sweep and the wordmark, following the launch timings in `design-system.md`.
+- [ ] The startup overlay shows nine cover tiles from the player's cached covers, the sweep and the app icon, following the launch timings in `design-system.md`.
 - [ ] The overlay stays until both a 2.2 s floor and the library load are done, then leaves over 300 ms.
 - [ ] A failed library load still dismisses the overlay.
 - [ ] With Windows animations off, the resting composition shows for 450 ms and leaves without motion.
