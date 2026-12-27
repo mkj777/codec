@@ -60,12 +60,12 @@ export function App() {
         <Details />
       </main>
       {welcome && <Welcome />}
-      <Caption />
-      {!welcome && <Edge />}
       <Options />
-      <ContextMenu />
       {!welcome && <Notices inert={asked} />}
       <Question />
+      <Caption />
+      {!welcome && <Edge />}
+      <ContextMenu />
       <Resetting />
       <Launch />
       <Tip />
@@ -73,14 +73,17 @@ export function App() {
   );
 }
 
-/** What floats over the top edge: the way back on the left, everything about the window on the right. */
+/** What floats over the top edge, dialogs included: the way back on the left, everything about the window on the right. */
 function Caption() {
   const welcome = useApp((s) => s.welcome !== null);
   const inGame = useApp((s) => s.game !== null);
+  const covered = useApp(isModal);
+  const options = useApp((s) => s.panel === "options");
+  const asked = useApp((s) => s.question !== null);
   return (
     <div class={`absolute top-0 right-0 flex h-[42px] items-end ${welcome ? "left-0" : "left-(--sidebar)"}`} data-window="drag">
       {!welcome && inGame && (
-        <span class="capsule ml-3">
+        <span class="capsule ml-3" inert={covered}>
           <Chrome label="Back to the library" onClick={() => set({ game: null, overlay: null })}>
             <ChevronLeft size={17} strokeWidth={1.75} />
           </Chrome>
@@ -90,9 +93,11 @@ function Caption() {
       <div class="capsule mr-3">
         {!welcome && (
           <>
-            <Chrome label="Options" onClick={() => set({ panel: "options" })}>
-              <Settings size={15} strokeWidth={1.75} />
-            </Chrome>
+            <span class="flex" inert={asked}>
+              <Chrome label="Options" still={options} onClick={() => set({ panel: options ? null : "options" })}>
+                <Settings size={15} strokeWidth={1.75} />
+              </Chrome>
+            </span>
             <span class="mx-1 h-3 w-px bg-line-strong" />
           </>
         )}

@@ -78,8 +78,8 @@ export function Tip() {
   }, []);
   if (!tip) return null;
   return (
-    <div class="tip pointer-events-none absolute top-0 left-0" style={{ transform: `translate(${Math.round(tip.x)}px, ${Math.round(tip.y)}px)` }}>
-      <div class="popup menu -translate-x-1/2 rounded-small px-2 py-[3px] text-[12px] leading-4 whitespace-nowrap text-ink">{tip.text}</div>
+    <div class="pointer-events-none absolute top-0 left-0" style={{ transform: `translate(${Math.round(tip.x)}px, ${Math.round(tip.y)}px)` }}>
+      <div class="tip popup menu -translate-x-1/2 rounded-small px-2 py-[3px] text-[12px] leading-4 whitespace-nowrap text-ink">{tip.text}</div>
     </div>
   );
 }

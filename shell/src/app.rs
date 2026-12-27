@@ -6,7 +6,9 @@ use std::time::{Duration, Instant, SystemTime};
 
 use blitz_dom::FontContext;
 use blitz_traits::shell::{ColorScheme, Viewport};
-use blitz_shell::{BlitzApplication, BlitzShellEvent, BlitzShellProxy, WindowConfig, create_default_event_loop};
+use blitz_shell::{
+    BlitzApplication, BlitzShellEvent, BlitzShellProvider, BlitzShellProxy, WindowConfig, create_default_event_loop,
+};
 use parley::fontique::{Blob, Collection, CollectionOptions, SourceCache};
 use peniko::Color;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -343,7 +345,11 @@ impl App {
                 if let Some(frame) = self.frame {
                     frame.show(Rc::downgrade(page.document()));
                 }
+                let window = BlitzShellProvider::new(view.window.clone(), proxy.clone(), page.document().borrow().id());
                 view.replace_document(Box::new(page), false);
+                // The window would go on asking for frames of the page that is gone.
+                view.doc.inner_mut().set_shell_provider(Arc::new(window));
+                view.request_redraw();
             }
         }
     }

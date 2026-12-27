@@ -332,6 +332,8 @@ unsafe extern "system" fn procedure(
         // The page draws the maximize button, so it has to see the pointer although Windows owns that spot.
         WM_NCMOUSEMOVE if on_maximize => {
             frame.over_maximize.set(true);
+            let p = in_client(lparam);
+            forward(WM_MOUSEMOVE, WPARAM(0), LPARAM(((p.y << 16) | (p.x & 0xffff)) as isize));
             let mut track = TRACKMOUSEEVENT {
                 cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
                 dwFlags: TME_LEAVE | TME_NONCLIENT,
@@ -339,12 +341,13 @@ unsafe extern "system" fn procedure(
                 dwHoverTime: 0,
             };
             let _ = unsafe { TrackMouseEvent(&mut track) };
-            let p = in_client(lparam);
-            forward(WM_MOUSEMOVE, WPARAM(0), LPARAM(((p.y << 16) | (p.x & 0xffff)) as isize));
             LRESULT(0)
         }
-        WM_MOUSELEAVE if frame.over_maximize.get() || frame.synthetic_input => LRESULT(0),
-        WM_NCMOUSELEAVE | WM_NCMOUSEMOVE if frame.over_maximize.replace(false) => {
+        // Windows reports the real pointer, which is somewhere else during a test. The test marks its own reports.
+        WM_MOUSELEAVE | WM_NCMOUSELEAVE if frame.synthetic_input && wparam.0 == 0 => LRESULT(0),
+        WM_MOUSELEAVE if frame.over_maximize.get() => LRESULT(0),
+        // The button beside it may see the pointer before Windows says that it left this one.
+        WM_NCMOUSELEAVE | WM_NCMOUSEMOVE | WM_MOUSEMOVE if frame.over_maximize.replace(false) => {
             forward(WM_MOUSELEAVE, WPARAM(0), LPARAM(0));
             forward(message, wparam, lparam)
         }
