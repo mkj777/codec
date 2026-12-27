@@ -60,7 +60,7 @@ export const createShelfScene = async (canvas: HTMLCanvasElement, calm: boolean)
   const context = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'low-power' });
   if (!context) return;
   let still = calm;
-  let sharpness = 1;
+  let sharpness = matchMedia('(pointer: coarse)').matches ? 1.5 : 1.75;
   const renderer = new WebGLRenderer({ canvas, context });
   const scene = new Scene();
   const camera = new PerspectiveCamera(32, 1, 1, 60);
@@ -133,7 +133,8 @@ export const createShelfScene = async (canvas: HTMLCanvasElement, calm: boolean)
   };
   const soften = (step: number) => {
     pace += step;
-    if (++steps < 14) return;
+    if (++steps < 10) return;
+    if (pace / steps > 0.05) still = true;
     if (pace / steps > 0.022 && sharpness > 1.1) {
       sharpness = 1.1;
       renderer.setPixelRatio(Math.min(devicePixelRatio, sharpness));
@@ -147,7 +148,7 @@ export const createShelfScene = async (canvas: HTMLCanvasElement, calm: boolean)
     if (last) soften(step);
     last = time;
     elapsed += step;
-    let busy = elapsed < INTRO;
+    let busy = !still && elapsed < INTRO;
     for (const key of ['night', 'finale', 'pointerX', 'pointerY', 'pointing'] as const) {
       const gap = goal[key] - now[key];
       if (still || Math.abs(gap) < 0.0015) now[key] = goal[key];
@@ -194,15 +195,16 @@ export const createShelfScene = async (canvas: HTMLCanvasElement, calm: boolean)
   camera.position.set(0, 4, distance);
   camera.aspect = canvas.clientWidth / canvas.clientHeight;
   camera.updateProjectionMatrix();
-  renderer.setSize(canvas.clientWidth / 2, canvas.clientHeight / 2, false);
-  stock(4);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, sharpness));
+  renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+  stock(8);
   uniforms.uTime.value = INTRO;
   await renderer.compileAsync(scene, camera);
   await timeOneFrame();
-  if ((await timeOneFrame()) > SLOW_FRAME) {
+  if (Math.min(await timeOneFrame(), await timeOneFrame()) > SLOW_FRAME) {
     still = true;
     sharpness = 0.6;
-  } else sharpness = phone ? 1.5 : 1.75;
+  }
   canvas.dataset.pace = still ? 'still' : 'moving';
   elapsed = still ? INTRO : 0;
 
