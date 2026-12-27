@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { DownloadLink } from '../../distribution/ui/DownloadLink';
 import { sunsetAt, WORD } from '../domain/sunset';
+import { openShelf } from '../infrastructure/open-shelf';
 import type { ShelfScene } from '../infrastructure/shelf-scene';
 
 const whenIdle = (run: () => void) => {
@@ -73,13 +74,8 @@ export const Sunset = () => {
     const leave = () => scene?.leave();
 
     const start = async () => {
-      const { createShelfScene } = await import('../infrastructure/shelf-scene');
-      if (gone) return;
-      const created = await createShelfScene(surface, matchMedia('(prefers-reduced-motion: reduce)').matches);
-      if (!created) {
-        surface.dataset.shelf = 'unavailable';
-        return;
-      }
+      const created = await openShelf(surface, (state) => Object.assign(surface.dataset, state));
+      if (!created) return;
       if (gone) return created.dispose();
       scene = created;
       fit();

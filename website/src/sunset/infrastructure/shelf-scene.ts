@@ -1,11 +1,14 @@
 import { AmbientLight, BoxGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, InstancedBufferAttribute, InstancedMesh, MathUtils, Mesh, MeshLambertMaterial, MeshStandardMaterial, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import { planShelf } from '../domain/shelf-plan';
 
+export type Surface = { width: number; height: number; density: number; phone: boolean; calm: boolean };
+export type ShelfState = { shelf: 'moving' | 'resting' | 'unavailable'; frames: number; pace: 'moving' | 'still'; size: string };
+export type Screen = { width: number; height: number; top: number; sun: number };
 export type ShelfScene = {
   aim: (target: { night?: number; finale?: number }) => void;
   point: (x: number, y: number) => void;
   leave: () => void;
-  resize: (screen: { width: number; height: number; top: number; sun: number }) => void;
+  resize: (screen: Screen) => void;
   dispose: () => void;
 };
 
@@ -56,11 +59,14 @@ const caseShader = (material: MeshStandardMaterial | MeshLambertMaterial, unifor
   };
 };
 
-export const createShelfScene = async (canvas: HTMLCanvasElement, calm: boolean): Promise<ShelfScene | undefined> => {
-  const context = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'low-power' });
-  if (!context) return;
+export const createShelfScene = async (canvas: HTMLCanvasElement | OffscreenCanvas, { width: across, height: down, density, phone, calm }: Surface, report: (state: ShelfState) => void): Promise<ShelfScene | undefined> => {
+  const context = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'low-power' }) as WebGL2RenderingContext | null;
+  if (!context) {
+    report({ shelf: 'unavailable', frames: 0, pace: 'still', size: '' });
+    return;
+  }
   let still = calm;
-  let sharpness = matchMedia('(pointer: coarse)').matches ? 1.5 : 1.75;
+  let sharpness = phone ? 1.5 : 1.75;
   const renderer = new WebGLRenderer({ canvas, context });
   const scene = new Scene();
   const camera = new PerspectiveCamera(32, 1, 1, 60);
@@ -68,7 +74,6 @@ export const createShelfScene = async (canvas: HTMLCanvasElement, calm: boolean)
   scene.add(shelf);
 
   const uniforms = { uNight: { value: 0 }, uSunX: { value: 0 }, uTime: { value: 0 }, uFall: { value: 7 }, uGlow: { value: 0 }, uPointer: { value: new Vector3() } };
-  const phone = matchMedia('(pointer: coarse)').matches;
   const material = phone ? new MeshLambertMaterial() : new MeshStandardMaterial({ roughness: 0.62 });
   uniforms.uGlow.value = phone ? 1 : 0;
   caseShader(material, uniforms);
@@ -137,11 +142,12 @@ export const createShelfScene = async (canvas: HTMLCanvasElement, calm: boolean)
     if (pace / steps > 0.05) still = true;
     if (pace / steps > 0.022 && sharpness > 1.1) {
       sharpness = 1.1;
-      renderer.setPixelRatio(Math.min(devicePixelRatio, sharpness));
+      renderer.setPixelRatio(Math.min(density, sharpness));
     }
     pace = steps = 0;
   };
 
+  const tell = (shelf: 'moving' | 'resting') => report({ shelf, frames, pace: still ? 'still' : 'moving', size: `${canvas.width}x${canvas.height}` });
   const draw = (time: number) => {
     request = 0;
     const step = last ? (time - last) / 1000 : 1 / 60;
@@ -170,16 +176,16 @@ export const createShelfScene = async (canvas: HTMLCanvasElement, calm: boolean)
     sun.intensity = 5 * (1 - now.night);
     (scene.fog as Fog).color.copy(dusk).lerp(dark, now.night);
     renderer.render(scene, camera);
-    canvas.dataset.frames = String(++frames);
+    frames++;
     if (busy) request = requestAnimationFrame(draw);
     else {
       last = pace = steps = 0;
-      canvas.dataset.shelf = 'resting';
+      tell('resting');
     }
   };
   const wake = () => {
     if (request) return;
-    canvas.dataset.shelf = 'moving';
+    tell('moving');
     request = requestAnimationFrame(draw);
   };
 
@@ -193,10 +199,10 @@ export const createShelfScene = async (canvas: HTMLCanvasElement, calm: boolean)
     return performance.now() - start;
   };
   camera.position.set(0, 4, distance);
-  camera.aspect = canvas.clientWidth / canvas.clientHeight;
+  camera.aspect = across / down;
   camera.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.min(devicePixelRatio, sharpness));
-  renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+  renderer.setPixelRatio(Math.min(density, sharpness));
+  renderer.setSize(across, down, false);
   stock(8);
   uniforms.uTime.value = INTRO;
   await renderer.compileAsync(scene, camera);
@@ -205,7 +211,6 @@ export const createShelfScene = async (canvas: HTMLCanvasElement, calm: boolean)
     still = true;
     sharpness = 0.6;
   }
-  canvas.dataset.pace = still ? 'still' : 'moving';
   elapsed = still ? INTRO : 0;
 
   return {
@@ -225,10 +230,10 @@ export const createShelfScene = async (canvas: HTMLCanvasElement, calm: boolean)
       wake();
     },
     resize: ({ width, height, top, sun: share }) => {
-      renderer.setPixelRatio(Math.min(devicePixelRatio, sharpness));
-      renderer.setSize(width, canvas.clientHeight, false);
+      renderer.setPixelRatio(Math.min(density, sharpness));
+      renderer.setSize(width, height - top, false);
       camera.aspect = width / height;
-      camera.setViewOffset(width, height, 0, top, width, canvas.clientHeight);
+      camera.setViewOffset(width, height, 0, top, width, height - top);
       uniforms.uFall.value = top ? -2.6 : 7;
       distance = camera.aspect < 1 ? 21 : 17;
       camera.updateProjectionMatrix();

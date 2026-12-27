@@ -50,7 +50,7 @@ test('US-132 a click on the button says that the download starts', async ({ page
 test('US-138 the shelf keeps its size when the address bar of a phone comes and goes', async ({ page }) => {
   await page.goto('/');
   await settled(page);
-  const size = () => canvas(page).evaluate((c: HTMLCanvasElement) => [c.width, c.height]);
+  const size = () => canvas(page).getAttribute('data-size');
   const before = await size();
   const drawn = await frames(page);
   await expect(canvas(page)).toHaveClass(/lvh/);
@@ -79,12 +79,20 @@ test('US-131 without WebGL the page is complete', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(() => {
+    Reflect.deleteProperty(window, 'OffscreenCanvas');
     HTMLCanvasElement.prototype.getContext = () => null;
   });
   await page.goto('/');
   await expect(canvas(page)).toHaveAttribute('data-shelf', 'unavailable', { timeout: 20_000 });
   await expect(page.getByRole('main').getByRole('link', { name: 'Download for Windows' }).first()).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('US-131 without a thread for the shelf the page draws it itself', async ({ page }) => {
+  await page.addInitScript(() => Reflect.deleteProperty(window, 'OffscreenCanvas'));
+  await page.goto('/');
+  await settled(page);
+  expect(await frames(page)).toBeGreaterThan(0);
 });
 
 test('US-138 nothing is drawn while nobody does anything', async ({ page }) => {
