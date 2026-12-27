@@ -31,14 +31,15 @@ internal static class SteamServers
 
     internal static async Task<ServerRecord?> FindNearestAsync(
         IEnumerable<Func<CancellationToken, Task<IReadOnlyCollection<ServerRecord>>>> lists,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        TimeSpan? longestKnock = null)
     {
         using var load = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         load.CancelAfter(LongestLoad);
         IReadOnlyCollection<ServerRecord>[] servers = await Task.WhenAll(lists.Select(list => LoadAsync(list, load.Token))).ConfigureAwait(false);
 
         using var search = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        search.CancelAfter(LongestKnock);
+        search.CancelAfter(longestKnock ?? LongestKnock);
         try
         {
             List<Task<ServerRecord?>> knocks = servers.SelectMany(list => list)

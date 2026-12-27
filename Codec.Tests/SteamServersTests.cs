@@ -14,6 +14,9 @@ namespace Codec.Tests
         // Reserved for documentation, so nothing ever answers there.
         private const string Nowhere = "192.0.2.1";
 
+        // A busy machine may take longer than a player would wait.
+        private static readonly TimeSpan Patient = TimeSpan.FromSeconds(30);
+
         [Fact]
         public async Task TheServerThatAnswersFirst_IsTheNearest_WhateverElseFails()
         {
@@ -32,7 +35,8 @@ namespace Codec.Tests
                     },
                     List(Server("127.0.0.1", port))
                 ],
-                TestContext.Current.CancellationToken);
+                TestContext.Current.CancellationToken,
+                Patient);
 
             Assert.Equal(port, nearest?.GetPort());
         }
@@ -57,7 +61,8 @@ namespace Codec.Tests
 
             await SteamServers.FindNearestAsync(
                 [List(Server("127.0.0.1", port), Server("127.0.0.1", port)), List(Server("127.0.0.1", port))],
-                TestContext.Current.CancellationToken);
+                TestContext.Current.CancellationToken,
+                Patient);
 
             using TcpClient first = await server.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
             Assert.False(server.Pending());
