@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { create } from "zustand";
 import { ask, type GameRecord, type Message, type Start, searchable, tell, toGame, windowAction } from "./native";
 import { dismiss, dismissWork, notify, percent } from "./notices";
+import { choice, favouritesFirst } from "./shelf";
 
 /** What the shelf and the rail know about every game. */
 export type Game = {
@@ -21,6 +22,8 @@ export type Game = {
   played: string | null;
   added: string;
   size: number;
+  /** Seconds the main story takes; 0 when nobody knows. */
+  length: number;
   program: string;
 };
 
@@ -30,14 +33,12 @@ export type Settings = {
   StartWithWindows: boolean;
   LaunchSteamSilent: boolean;
   CloseToTray: boolean | null;
-  SelectedSortIndex: number;
   IsSidebarCollapsed: boolean;
   Theme: "Codec" | "Classic" | null;
   SteamAccountName: string | null;
 };
 
-export type View = "all" | "installed" | "recent";
-export type Panel = "filter" | "options" | null;
+export type Panel = "search" | "options" | null;
 export type Overlay = "settings" | "media" | "franchise" | null;
 /** What Codec asks before it goes on. Without `refuse` the second answer only takes the question back. */
 export type Question = {
@@ -62,9 +63,11 @@ type State = {
   version: string | null;
   /** The window is closed to the tray: nothing is drawn, so nothing is kept. */
   hidden: boolean;
-  view: View;
-  sources: string[];
   query: string;
+  /** What was picked in the search, by the id of the choice. */
+  choice: string | null;
+  /** Games played for the first time since Codec opened. They keep their place, so no other game slides under the pointer. */
+  begun: string[];
   game: string | null;
   /** Counts the changes to stored games, so an open page reads its game again. */
   revision: number;
@@ -82,7 +85,7 @@ type State = {
 
 const fresh: Omit<Game, "id" | "name" | "key" | "words"> = {
   source: "", installed: false, owned: false, favourite: false, hidden: false,
-  cover: null, icon: null, played: null, added: "", size: 0, program: "",
+  cover: null, icon: null, played: null, added: "", size: 0, length: 0, program: "",
 };
 
 export const useApp = create<State>()(() => ({
@@ -94,9 +97,9 @@ export const useApp = create<State>()(() => ({
   unreadable: false,
   version: null,
   hidden: false,
-  view: "installed",
-  sources: [],
   query: "",
+  choice: null,
+  begun: [],
   game: null,
   revision: 0,
   panel: null,
@@ -402,34 +405,25 @@ function chooseLaunch(what: string, path: string, folder: string | null) {
 export function play(id: string) {
   const answer = ask("play", id) ?? { state: "play" as const };
   if (answer.state === "failed") notify({ id: "action", kind: "error", text: answer.title ?? "", detail: answer.detail, closes: true });
-  if (answer.state === "play") patch(id, { LastPlayedUtc: new Date().toISOString() });
+  if (answer.state === "play") {
+    if (now().games.some((g) => g.id === id && !g.played)) set((s) => ({ begun: [...s.begun, id] }));
+    patch(id, { LastPlayedUtc: new Date().toISOString() });
+  }
   return answer.state;
 }
 
 /** Steps back by one layer; false when there is nothing to step back from. */
 export function back() {
-  const { menu, question, overlay, panel, game } = now();
+  const { menu, question, overlay, panel, game, query, choice } = now();
   if (menu) set({ menu: null });
   else if (question) set({ question: null });
   else if (panel) set({ panel: null });
   else if (overlay) set({ overlay: null });
   else if (game) set({ game: null });
+  else if (query || choice) set({ query: "", choice: null });
 }
 
 export const isConnected = (s: Pick<State, "steam" | "settings">) => s.steam.token && !!s.settings.SteamAccountName;
-
-const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-const byName = (a: Game, b: Game) => compare(a.key, b.key) || compare(a.id, b.id);
-const orders: ((a: Game, b: Game) => number)[] = [
-  byName,
-  (a, b) => -byName(a, b),
-  (a, b) => b.size - a.size,
-  (a, b) => a.size - b.size,
-  (a, b) => compare(b.added, a.added),
-  (a, b) => compare(a.added, b.added),
-];
-const favouritesFirst = (order: (a: Game, b: Game) => number) => (a: Game, b: Game) =>
-  +b.favourite - +a.favourite || order(a, b) || compare(a.id, b.id);
 
 export function useReady(): Game[] {
   const games = useApp((s) => s.games);
@@ -440,41 +434,22 @@ export function useReady(): Game[] {
   );
 }
 
-function useFiltered() {
+/** What was asked for by typing or by a choice in the search; nothing while neither was used. */
+export function useAnswer(): { name: string; games: Game[]; says?: (g: Game) => string } | null {
   const ready = useReady();
-  const { view, sources, query } = useApp();
+  const query = useApp((s) => s.query);
+  const chosen = useApp((s) => s.choice);
   return useMemo(() => {
-    const tokens = searchable(query).split(" ").filter(Boolean);
-    const recent =
-      view === "recent" && new Set(ready.filter((g) => g.played).sort((a, b) => compare(b.played!, a.played!)).slice(0, 12));
-    const games = ready.filter(
-      (g) =>
-        (!sources.length || sources.includes(g.source)) &&
-        (view !== "installed" || g.installed || tokens.length > 0) &&
-        (!recent || recent.has(g)) &&
-        tokens.every((token) => matches(g.words, token)),
-    );
-    return { games, tokens, view };
-  }, [ready, view, sources, query]);
-}
-
-export function useShelf(): Game[] {
-  const { games, view } = useFiltered();
-  const sort = useApp((s) => s.settings.SelectedSortIndex ?? 0);
-  return useMemo(
-    () => [...games].sort(view === "recent" ? (a, b) => compare(b.played!, a.played!) : favouritesFirst(orders[sort] ?? byName)),
-    [games, view, sort],
-  );
-}
-
-/** The rail lists by name; a game found only through a slip of the keys comes last. */
-export function useRail(): Game[] {
-  const { games, tokens } = useFiltered();
-  return useMemo(() => {
-    const slip = (g: Game) => +!tokens.every((token) => g.words.includes(token));
-    const order = favouritesFirst(byName);
-    return [...games].sort((a, b) => slip(a) - slip(b) || order(a, b));
-  }, [games, tokens]);
+    const words = searchable(query);
+    if (words) {
+      const tokens = words.split(" ");
+      const rank = (g: Game) => (g.words.startsWith(words) ? 0 : tokens.every((token) => g.words.includes(token)) ? 1 : 2);
+      const games = ready.filter((g) => tokens.every((token) => matches(g.words, token)));
+      return { name: "Results", games: games.sort((a, b) => rank(a) - rank(b) || favouritesFirst(a, b)) };
+    }
+    const asked = choice(chosen);
+    return asked ? { name: asked.name, games: ready.filter(asked.has).sort(asked.order), says: asked.says } : null;
+  }, [ready, query, chosen]);
 }
 
 export function matches(words: string, token: string) {

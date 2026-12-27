@@ -1,0 +1,49 @@
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import { test } from "node:test";
+
+registerHooks({ resolve: (name, context, next) => next(name.startsWith("./") && !name.endsWith(".ts") ? `${name}.ts` : name, context) });
+const { ago, choice, history, span, unplayed } = await import("../src/shelf.ts");
+
+const now = new Date(2026, 11, 27, 9);
+const before = (days) => new Date(2026, 11, 27 - days, 23, 30).toISOString();
+const game = (id, more) => ({ id, key: id, source: "Steam", installed: true, favourite: false, played: null, added: "", size: 0, length: 0, ...more });
+const ids = (games) => games.map((g) => g.id ?? g);
+
+test("US-021: a day is named by the stretch of time it lies in", () => {
+  const names = [0, 6, 7, 26, 27, 300, 361, 500].map((days) => span(before(days), now));
+  assert.deepEqual(names, ["This week", "This week", "This month", "This month", "November", "March", "2025", "2025"]);
+  assert.equal(span(new Date(2026, 10, 20).toISOString(), new Date(2027, 0, 10)), "November");
+});
+
+test("US-021: how long ago is told in calendar days, so late last night was yesterday", () => {
+  const words = [0, 1, 13, 14, 60, 364, 365, 800].map((days) => ago(before(days), now));
+  assert.deepEqual(words, ["Today", "Yesterday", "13 days ago", "2 weeks ago", "2 months ago", "12 months ago", "A year ago", "2 years ago"]);
+});
+
+test("US-021: the history names each stretch once and leaves out what was never played", () => {
+  const games = [game("old", { played: before(500) }), game("never"), game("today", { played: before(0) }), game("monday", { played: before(5) })];
+  assert.deepEqual(ids(history(games, now)), ["This week", "today", "monday", "2025", "old"]);
+});
+
+test("US-014: unplayed are installed Steam games without a session, shortest first, once anything was played", () => {
+  const games = [
+    game("long", { length: 90_000 }), game("unknown"), game("short", { length: 9000 }),
+    game("away", { installed: false }), game("epic", { source: "Epic Games" }),
+  ];
+  assert.deepEqual(ids(unplayed(games)), []);
+  assert.deepEqual(ids(unplayed([...games, game("played", { played: before(3) })])), ["short", "long", "unknown"]);
+  const begun = games.map((g) => (g.id === "short" ? { ...g, played: before(0) } : g));
+  assert.deepEqual(ids(unplayed(begun, ["short"])), ["short", "long", "unknown"]);
+});
+
+test("US-015: the choices of the search pick and order", () => {
+  const games = [game("b", { size: 5, length: 3600 }), game("a", { size: 9 }), game("c", { source: "Riot Games", installed: false, favourite: true })];
+  const pick = (id) => ids(games.filter(choice(id).has).sort(choice(id).order));
+  assert.deepEqual(pick("all"), ["c", "a", "b"]);
+  assert.deepEqual(pick("size"), ["a", "b"]);
+  assert.deepEqual(pick("short"), ["b"]);
+  assert.deepEqual(pick("away"), ["c"]);
+  assert.deepEqual(pick("from Riot Games"), ["c"]);
+  assert.equal(choice(null), undefined);
+});

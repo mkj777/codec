@@ -76,6 +76,7 @@ foreach ($step in $Do.Split(';')) {
     'wheel' { [void][Codec.Win]::PostMessage($window, 0x20A, [int64]$rest[0] -shl 16, 0) }
     'type' { $rest[0].ToUpper().ToCharArray() | ForEach-Object { Press ([int]$_) } }
     'key' { Press ([int]$rest[0]) }
+    'size' { [void][Codec.Win]::SetWindowPos($window, 0, 0, 0, [int]$rest[0] + 16, [int]$rest[1] + 8, 0x0016) }
     'shot' { Save $rest[0] }
   }
 }

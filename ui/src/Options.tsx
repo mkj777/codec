@@ -5,7 +5,7 @@ import { GitHubMark, SteamMark } from "./marks";
 import { tell } from "./native";
 import { Button, Hairline, openLink, Reveal } from "./parts";
 import { Group, Heading, Row, Switch, Verb } from "./popup";
-import { configure, connectSteam, isConnected, restore, scan, type Settings, set, syncSteam, useApp, useShelf } from "./store";
+import { configure, connectSteam, isConnected, restore, scan, type Settings, set, syncSteam, useApp, useReady } from "./store";
 
 const pages = [
   { name: "Library", icon: Library, page: LibraryPage },
@@ -203,7 +203,7 @@ const designs = ["Classic", "Codec"] as const;
 /** Each design as the player's own shelf in small: `data-design` gives the picture the colours it stands for. */
 function Designs() {
   const theme = useApp((s) => s.settings.Theme ?? "Classic");
-  const covers = useShelf().slice(0, 3);
+  const covers = useReady().slice(0, 3);
   return (
     <div role="radiogroup" class="flex gap-4 py-1">
       {designs.map((name) => (

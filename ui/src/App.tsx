@@ -1,4 +1,4 @@
-import { ChevronLeft, Minus, PanelLeftOpen, Square, X } from "lucide-preact";
+import { ChevronLeft, Minus, PanelLeftOpen, Settings, Square, X } from "lucide-preact";
 import { useEffect, useMemo, useState } from "react";
 import { Details } from "./Details";
 import { Library } from "./Library";
@@ -6,8 +6,8 @@ import { walk } from "./input";
 import { kept, windowAction } from "./native";
 import { Notices } from "./notices";
 import { Options } from "./Options";
-import { ContextMenu, FilterPopup, Resetting } from "./Overlays";
-import { IconButton, Tip } from "./parts";
+import { ContextMenu, Resetting } from "./Overlays";
+import { Tip } from "./parts";
 import { Question } from "./popup";
 import { Rail } from "./Rail";
 import { back, configure, isModal, maintain, set, useApp } from "./store";
@@ -28,15 +28,21 @@ export function App() {
       const state = useApp.getState();
       if (e.key === "Escape") {
         const search = document.getElementById("search") as HTMLInputElement | null;
-        if (search && document.activeElement === search && !state.menu && !state.panel) {
-          if (state.query) set({ query: "" });
-          else search.blur();
-        } else back();
+        if (search && document.activeElement === search && !state.menu) {
+          if (state.query || state.choice) set({ query: "", choice: null });
+          else {
+            set({ panel: null });
+            search.blur();
+          }
+        } else {
+          back();
+          if (state.panel === "search" && !state.menu) search?.focus();
+        }
       } else if (e.key === "Backspace" && document.activeElement !== document.getElementById("search")) {
         back();
-      } else if (e.ctrlKey && e.key === "f" && !state.overlay && !state.welcome && (!state.panel || state.panel === "filter")) {
+      } else if (e.ctrlKey && e.key === "f" && !state.overlay && !state.welcome && state.panel !== "options") {
         if (state.settings.IsSidebarCollapsed) configure({ IsSidebarCollapsed: false });
-        set({ panel: null });
+        set({ panel: "search" });
         document.getElementById("search")?.focus();
       } else if (!e.ctrlKey && !e.altKey && state.overlay !== "media") walk(e.key);
     };
@@ -58,7 +64,6 @@ export function App() {
       </main>
       {welcome && <Welcome />}
       <Caption />
-      <FilterPopup />
       <Options />
       <ContextMenu />
       {!welcome && <Notices inert={asked} />}
@@ -70,60 +75,70 @@ export function App() {
   );
 }
 
-/** One line of chrome over the page: back on the left, the window buttons on the right. */
+/** What floats over the top edge: the way back on the left, everything about the window on the right. */
 function Caption() {
-  const rail = useApp((s) => !s.settings.IsSidebarCollapsed || s.welcome !== null);
   const welcome = useApp((s) => s.welcome !== null);
+  const rail = useApp((s) => !s.settings.IsSidebarCollapsed);
   const inGame = useApp((s) => s.game !== null);
   return (
     <div
-      class={`absolute top-0 right-0 flex h-9 transition-[left] duration-[180ms] ease-out ${rail && !welcome ? "left-60" : "left-0"}`}
+      class={`absolute top-0 right-0 flex h-[42px] items-end transition-[left] duration-[180ms] ease-out ${rail && !welcome ? "left-60" : "left-0"}`}
       data-window="drag"
     >
-      <div class="flex items-center gap-1 pl-[10px]" data-window="page">
-        {!rail && (
-          <IconButton
-            icon={PanelLeftOpen}
-            label="Show the sidebar"
-            class="h-[26px] w-7 text-ink-quiet"
-            onClick={() => configure({ IsSidebarCollapsed: false })}
-          />
-        )}
-        {inGame && (
-          <IconButton
-            icon={ChevronLeft}
-            label="Back to the library"
-            class="h-[26px] w-7 text-ink-quiet"
-            pulse
-            onClick={() => set({ game: null, overlay: null })}
-          />
-        )}
-      </div>
+      {!welcome && (
+        <div class="flex gap-2 pl-3">
+          {!rail && (
+            <span class="capsule">
+              <Chrome label="Show the sidebar" onClick={() => configure({ IsSidebarCollapsed: false })}>
+                <PanelLeftOpen size={15} strokeWidth={1.75} />
+              </Chrome>
+            </span>
+          )}
+          {inGame && (
+            <span class="capsule">
+              <Chrome label="Back to the library" onClick={() => set({ game: null, overlay: null })}>
+                <ChevronLeft size={17} strokeWidth={1.75} />
+              </Chrome>
+            </span>
+          )}
+        </div>
+      )}
       <div class="flex-1" />
-      <CaptionButton part="page" label="Minimize" onClick={() => windowAction("minimize")}>
-        <Minus size={14} strokeWidth={1.5} />
-      </CaptionButton>
-      <CaptionButton part="maximize" label="Maximize or restore" onClick={() => windowAction("maximize")}>
-        <Square size={11} strokeWidth={1.75} />
-      </CaptionButton>
-      <CaptionButton part="page" label="Close" close onClick={() => windowAction("close")}>
-        <X size={14} strokeWidth={1.5} />
-      </CaptionButton>
+      <div class="capsule mr-3">
+        {!welcome && (
+          <>
+            <Chrome label="Options" onClick={() => set({ panel: "options" })}>
+              <Settings size={15} strokeWidth={1.75} />
+            </Chrome>
+            <span class="mx-1 h-3 w-px bg-line-strong" />
+          </>
+        )}
+        <Chrome label="Minimize" still onClick={() => windowAction("minimize")}>
+          <Minus size={15} strokeWidth={2} />
+        </Chrome>
+        <Chrome label="Maximize or restore" still part="maximize" onClick={() => windowAction("maximize")}>
+          <Square size={11} strokeWidth={2.5} />
+        </Chrome>
+        <Chrome label="Close" still close onClick={() => windowAction("close")}>
+          <X size={15} strokeWidth={2} />
+        </Chrome>
+      </div>
     </div>
   );
 }
 
-function CaptionButton(props: { part: string; label: string; close?: boolean; onClick: () => void; children: preact.ComponentChildren }) {
+/** A round button in a capsule. It answers up to the edge of the window, although only the circle is drawn. */
+function Chrome(props: { label: string; part?: "maximize"; close?: boolean; still?: boolean; onClick: () => void; children: preact.ComponentChildren }) {
   return (
     <button
       aria-label={props.label}
       data-tip={props.label}
-      data-window={props.part}
-      tabIndex={-1}
+      data-window={props.part ?? "page"}
+      tabIndex={props.still ? -1 : undefined}
       onClick={props.onClick}
-      class={`flex h-9 w-[46px] items-center justify-center text-ink-soft transition-colors duration-150 ${props.close ? "hover:bg-[#c42b1c] hover:text-white" : "hover:bg-wash hover:text-ink"}`}
+      class={`chrome ${props.close ? "close" : ""}`}
     >
-      {props.children}
+      <span>{props.children}</span>
     </button>
   );
 }

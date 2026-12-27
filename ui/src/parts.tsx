@@ -179,18 +179,18 @@ export const Hairline = (props: { share: number | null; class?: string }) => (
   </div>
 );
 
-/** Which rows of a long list are near enough to the viewport to exist. */
-export function useWindowed(rows: number, height: number, overscan: number) {
+/** Which rows of a long list are near enough to the viewport to exist. `lead` is what stands above the first. */
+export function useWindowed(rows: number, height: number, overscan: number, lead = 0) {
   const ref = useRef<HTMLDivElement>(null);
   const [range, setRange] = useState({ first: 0, last: 0, width: 0 });
   const measure = useCallback(() => {
     const box = ref.current;
     if (!box) return;
-    const first = Math.max(0, Math.floor(box.scrollTop / height) - overscan);
-    const last = Math.min(rows, Math.ceil((box.scrollTop + box.clientHeight) / height) + overscan);
+    const first = Math.max(0, Math.floor((box.scrollTop - lead) / height) - overscan);
+    const last = Math.min(rows, Math.ceil((box.scrollTop + box.clientHeight - lead) / height) + overscan);
     const width = box.clientWidth;
     setRange((r) => (r.first === first && r.last === last && r.width === width ? r : { first, last, width }));
-  }, [rows, height, overscan]);
+  }, [rows, height, overscan, lead]);
   useLayoutEffect(() => {
     measure();
     const observer = new ResizeObserver(measure);

@@ -65,7 +65,7 @@ function PlayButton({ game }: { game: Detail }) {
         answer();
         setFeedback(play(game.Id));
       }}
-      class={`${pulse} play absolute bottom-[22px] left-5 flex h-[58px] min-w-[170px] items-center justify-center gap-[10px] rounded-full border-2 border-line-art bg-play px-8 text-[17px] font-bold tracking-[1.2px]`}
+      class={`${pulse} play absolute bottom-[22px] left-5 flex h-[58px] min-w-[170px] items-center justify-center gap-[10px] rounded-full bg-primary px-8 text-[17px] text-on-primary font-bold tracking-[1.2px]`}
     >
       {busy ? <LoaderCircle size={16} strokeWidth={1.75} class="spin" /> : <Play size={16} strokeWidth={1.75} />}
       {feedback ? answers[feedback][0] : game.Launch === "install" ? "INSTALL" : "PLAY"}

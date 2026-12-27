@@ -13,7 +13,7 @@ Codec was first built on WinUI and then moved to Avalonia (decision of 2026-08-1
 ## 2. Goals
 
 - One library for every game on the PC, whatever its source, without the player maintaining it.
-- Find a game in seconds: search, view filters and sort, all from the rail.
+- Find a game in seconds: search, or one of the choices it offers.
 - Show the facts that help decide what to play, and nothing more.
 - Launch or install any game in one click through its own platform path.
 - Feel like a modern, custom application, not stock Windows UI, and stay fast while doing it.
@@ -107,7 +107,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 - [ ] Covers are 2:3 around a 204 px target with a 26 px gap; the column count follows the window width.
 - [x] No titles under covers and no Continue hero.
 - [ ] Wide artwork is letterboxed whole on the card surface, never cropped or blurred.
-- [ ] The shelf scrolls under the caption strip to the window's top edge; at rest the first row sits 8 px below the strip.
+- [ ] The shelf scrolls under the window controls to the top edge; at rest the first row sits 12 px below them.
 - [ ] Verify in the running app at 980, 1280 and 1920 px wide.
 
 #### US-011: Cover hover and press
@@ -128,72 +128,44 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 - [x] Install states refresh in the background after launch.
 - [ ] Verify in the running app.
 
-#### US-013: View filter: All, Installed, Recent
+#### US-013: The shelf opens on what is installed
 **Status:** Verified
-**Description:** As a player, I want to narrow the shelf to installed or recently played games, so that I see what matters now.
+**Description:** As a player, I want to see what I could start right now, so that opening Codec already answers what I came for.
 
 **Acceptance Criteria:**
-- [x] The view filter offers All, Installed and Recent; Installed is selected at every launch and the choice is not remembered.
-- [x] Installed shows installed games; a search looks past this filter, so an uninstalled game can still be found.
-- [ ] Verify in the running app.
+- [x] Without a search or a choice the shelf shows installed games under "Installed", favourites first, then by name.
+- [x] A search looks at every game, so an uninstalled one can still be found.
+- [x] The first heading stands on the line of the window controls; no empty strip lies above the shelf.
+- [x] Under the pointer a cover shows when it was last played and a button that starts or installs it.
 
-#### US-014: Recent shows only played games
-**Status:** Built, unverified (empty state)
-**Description:** As a player, I want Recent to show only games I have actually played, so that new or untouched games do not pretend to be recent.
+#### US-014: Not played yet
+**Status:** Verified
+**Description:** As a player looking for something new, I want the games I own but never started in front of me, so that I choose instead of scrolling.
 
 **Acceptance Criteria:**
-- [x] Recent shows at most the twelve games with the latest last-played time, newest first.
-- [x] A game with no last-played time never appears, however recently it was added.
+- [x] One row of larger covers above "Installed" shows installed games without a session, the shortest main story first, each with its hours.
+- [x] The row appears once anything was played, and only holds games from Steam: for other sources Codec knows only what it started itself.
+- [x] A game started from the row keeps its place until Codec closes.
 - [ ] A launch from Codec sets the game's last-played time; Steam's play history sets it for Steam games.
-- [x] With no played games and no search, the shelf shows the sleeping mascot and "No recents." without the empty library's actions.
-- [x] A search with no results, or an active source filter, does not show the empty view.
-- [ ] Verify in the running app, including the empty state.
 
 #### US-014a: Installed with nothing installed
 **Status:** Built, unverified
 **Description:** As a player with nothing installed, I want the Installed view to say so with a wink, so that an empty shelf is not mistaken for a broken one.
 
 **Acceptance Criteria:**
-- [x] With games in the library but none installed, Installed shows the sleeping mascot and "None installed! Wow, do you even need me?" without the empty library's actions.
-- [x] A search with no results, or an active source filter, does not show it.
+- [x] With games in the library but none installed, the shelf says "None installed! Wow, do you even need me?" without the empty library's actions.
+- [x] A search or a choice with no results says "Nothing found" instead.
 - [ ] Verify in the running app.
 
-#### US-015: Sort
+#### US-015: Choices in the search
 **Status:** Verified
-**Description:** As a player, I want to sort the shelf, so that I can find games by name, size or age.
+**Description:** As a player, I want the rare questions (what is large, short, new, not installed, from one launcher) answered where I search, so that nothing of it stands in the way the rest of the time.
 
 **Acceptance Criteria:**
-- [x] Sort offers alphabetic, folder size and date added, each ascending and descending, with Lucide arrows.
-- [x] Favourites always sort first within any order.
-- [x] The chosen sort is saved in `settings.json` and restored at launch.
-- [ ] Verify in the running app.
-
-#### US-016: Source filter
-**Status:** Verified
-**Description:** As a player with games from several sources, I want to show only one source, so that I can browse, say, only my Epic games.
-
-**Acceptance Criteria:**
-- [x] The source section lists the sources present in the library as chips (Steam, Epic Games, Riot Games, Heuristic Scan and so on).
-- [x] The section is absent when the library has a single source.
-- [ ] Verify in the running app.
-
-#### US-017: One filter popup beside search
-**Status:** Verified
-**Description:** As a player, I want view, sort and source in one place next to search, so that the shelf itself stays only covers.
-
-**Acceptance Criteria:**
-- [ ] A sliders icon beside the rail search opens one popup with View, Sort and Source sections.
-- [ ] The icon button's corner radius matches the search field.
-- [x] Nothing that filters or orders the shelf sits in the library itself.
-- [ ] Verify in the running app.
-
-#### US-018: Library count at the foot
-**Status:** Verified
-**Description:** As a player, I want to know how many games I have and how much space they take, without it crowding the shelf.
-
-**Acceptance Criteria:**
-- [x] One muted line ("323 games, 919.3 GB") sits at the foot of the shelf and takes a scroll to reach.
-- [ ] Verify in the running app.
+- [x] A click into the empty search, or Ctrl+F, opens the choices: All games, Not installed, Under 10 hours, Largest first, Newest first, and the sources when there is more than one.
+- [x] A choice with no game in it is not offered.
+- [x] A choice fills the whole shelf, names it in the heading, and shows on each cover what it orders by.
+- [x] It stands in the search as a chip; a click on it, Backspace or Escape takes it away. It is not remembered.
 
 #### US-019: Empty library
 **Status:** Built, unverified
@@ -201,7 +173,6 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 
 **Acceptance Criteria:**
 - [ ] With no games after loading, the shelf shows the sleeping mascot, "Nothing here yet.", "Add games" and "Scan a folder".
-- [ ] The rail mascot hides while the empty state shows.
 - [ ] Verify in the running app.
 
 #### US-020: Mark favourites by right-click
@@ -218,16 +189,16 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 
 ### Rail (sidebar)
 
-#### US-021: Rail list of games
+#### US-021: The rail is the history
 **Status:** Verified
-**Description:** As a player, I want a compact list of my games beside the shelf, so that I can jump to one by name.
+**Description:** As a player, I want to see what I played and when, so that I find my way back to it.
 
 **Acceptance Criteria:**
-- [x] The rail holds, in order: brand row, search with filter, game list, mascot, Options; Add and Scan are not in the rail.
-- [ ] Each row shows the game's icon (or cover crop, or placeholder) and its name, truncated rather than scrolling sideways.
-- [ ] Rows answer in the design's primary wash on hover and selection; the current game is marked however it was opened.
-- [ ] The list fades out at its bottom edge above the mascot.
-- [ ] Verify in the running app.
+- [x] The rail holds the search and below it every game that was played, latest first, under headings in the design's colour: This week, This month, months by name, then years.
+- [x] Each row shows the game's icon (or a placeholder) and its name, truncated rather than scrolling sideways. A game that is no longer installed is muted.
+- [x] Rows answer in the design's wash on hover and selection; the current game is marked however it was opened.
+- [x] The list fades out at the lower edge of the window. With no history it says "What you play shows up here."
+- [x] Neither a wordmark, nor the mascot, nor Options stands in the rail.
 
 #### US-022: Rail hover stays smooth
 **Status:** Built, unverified
@@ -246,9 +217,9 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want to type part of a name and see matching games, so that I find any game in seconds.
 
 **Acceptance Criteria:**
-- [x] Search is fuzzy, debounced, and filters both rail and shelf.
+- [x] Search is fuzzy and fills the shelf; the rail keeps showing the history. Names that begin with the words come first. Enter opens the first game, Down moves to it.
 - [ ] Ctrl+F focuses search, opening the rail first if it is closed, and does nothing under an overlay or while the library is still arriving.
-- [x] With no match, the rail says "Nothing found"; with no games, "No games yet".
+- [x] With no match, the shelf says "Nothing found".
 - [ ] The field has no border; hover and focus lift its fill.
 - [ ] Verify in the running app.
 
@@ -257,7 +228,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want to hide the rail, so that the shelf gets the whole window.
 
 **Acceptance Criteria:**
-- [ ] The rail toggle collapses the rail to 0 width over 180 ms; the toggle moves to the caption strip on the same centre line.
+- [ ] The rail toggle collapses the rail to 0 width over 180 ms; the toggle moves to the top left of the shelf on the same centre line.
 - [x] The collapsed state is saved and restored.
 - [ ] Verify in the running app.
 
@@ -268,7 +239,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want to open a game from the shelf or the rail and see its page, so that I can decide whether to play it.
 
 **Acceptance Criteria:**
-- [ ] Clicking a cover or a rail row crossfades to Game Details; Back, the wordmark, Escape, Backspace or right-click return to the shelf one layer at a time.
+- [ ] Clicking a cover or a rail row crossfades to Game Details; Back, Escape, Backspace or right-click return to the shelf one layer at a time.
 - [ ] The art fills the upper three fifths and reaches the window's top edge; the facts sit in the lower two.
 - [ ] Where a game has a logo, the logo is the title; without one, the name stands in a shade.
 - [ ] The top scrim and the corner glow adapt to the art's brightness.
@@ -507,7 +478,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want all app settings and the library actions in one calm panel with three clear sections, so that I find them without hunting.
 
 **Acceptance Criteria:**
-- [x] Options opens from the rail as one surface over a scrim. It stays fully inside the window, the open page scrolls, and text keeps its size.
+- [x] Options opens from the window controls as one surface over a scrim. It stays fully inside the window, the open page scrolls, and text keeps its size.
 - [x] A rail on its left names three pages, each with an icon: Library (Find games, Add a game, Hidden games), Steam (Steam account, Launch Steam quietly) and App (Scan on startup, Close to tray, Start with Windows, Design, Updates, Start over). Options opens on Library.
 - [x] Up and Down move between the pages and open them, Right goes into the page. The GitHub link stays visible on every page; the version stands with Updates.
 - [x] Every row that does something says so with a verb on its right.
@@ -520,12 +491,12 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 #### US-071: Choose a design
 **Status:** Verified
-**Description:** As a player, I want to choose between the neutral Classic design and the warm Codec one, so that the app looks the way I like.
+**Description:** As a player, I want to choose between the quiet Classic design and the warm Codec one, so that the app looks the way I like.
 
 **Acceptance Criteria:**
 - [x] Options shows both designs as small pictures of the player's own shelf; a click recolours the whole app at once, without a restart. Classic is the default.
 - [ ] The choice is saved and applied before the first frame at the next launch.
-- [x] Classic is neutral throughout: toggles show a dark knob on a light track; only the favourite gold stays coloured.
+- [x] Classic is near-black grey with one accent, coral, on what is active or comes next; the favourite gold stays.
 - [ ] Onboarding and the startup overlay look right in both designs.
 - [ ] Verify in the running app.
 
@@ -570,11 +541,10 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want Codec to behave like any Windows window, so that snapping, dragging and maximising just work.
 
 **Acceptance Criteria:**
-- [x] Caption buttons follow platform metrics with the standard red close; maximize offers Snap Layouts.
+- [x] Options, minimize, maximize and close share one round plate at the top right that covers pass beneath; close turns to the accent. The corner of the window still closes, and maximize offers Snap Layouts.
 - [x] The caption strip drags the window, double-click maximises, and the system menu works.
 - [x] There is one Codec per library, however quickly it is started again.
 - [ ] Starting it again brings the running one to the front, also out of the tray, when it is minimized, and when it runs as administrator.
-- [ ] Caption buttons rest at 0.8 opacity and go to full on hover.
 - [ ] Verify in the running app.
 
 #### US-081: The window remembers its place
@@ -746,7 +716,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want to use Codec without a mouse, so that every action is within reach of the keyboard.
 
 **Acceptance Criteria:**
-- [ ] Tab reaches every control and Enter or Space operates it: covers, rail rows, the filter popup, chips, Options and the overlays.
+- [ ] Tab reaches every control and Enter or Space operates it: covers, rail rows, the choices in the search, chips, Options and the overlays.
 - [ ] The arrow keys move between controls, so the shelf and the rail can be walked without Tab.
 - [ ] Every focusable control draws Codec's own ring for keyboard focus and never for a click.
 - [ ] Escape steps back one layer; in the search box it clears the text first and then hands the keyboard back.
@@ -760,8 +730,8 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - FR-2: Codec must merge the same game found through several sources into one library entry.
 - FR-3: Codec must store the library, settings and scan cache as JSON in `%LOCALAPPDATA%\Codec Game Library`, each with a backup copy.
 - FR-4: Codec must take every metadata field and asset from the source ladder Steam, IGDB, RAWG, SteamGridDB, with a game's own local icon files directly after Steam for icons.
-- FR-5: Codec must show the library as a cover grid with a rail list, both filtered by search, the view filter (All, Installed, Recent) and the source filter, and ordered by the chosen sort with favourites first.
-- FR-6: Recent must contain only games with a last-played time, at most twelve, newest first.
+- FR-5: Codec must show installed games as a cover grid with favourites first, let a search or one of its choices fill the grid instead, and show the play history in the rail.
+- FR-6: The history must contain only games with a last-played time, newest first, grouped by time.
 - FR-7: Codec must launch a game through its platform's URI or its executable or the player's launch script, and must request installs from Steam for uninstalled Steam games.
 - FR-8: Codec must record the last-played time on every launch it starts and take Steam's play history during sync.
 - FR-9: Codec must sign in to Steam only by QR code, keep the token encrypted with DPAPI, and use it to sync owned games and achievements.
@@ -769,7 +739,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - FR-11: Codec must report background work through notices with one activity and one progress value.
 - FR-12: Codec must ask for confirmation in the app before hiding a game, disconnecting Steam or resetting.
 - FR-13: Codec must offer two colour-only designs, Codec and Classic, switchable live and saved in settings.
-- FR-14: Codec must save and restore window placement, sort, rail state, design and the Options toggles.
+- FR-14: Codec must save and restore window placement, rail state, design and the Options toggles.
 - FR-15: Codec must update itself through Velopack and remove its data on uninstall.
 - FR-16: Debug builds must show the Debug tools and close without the tray question; release builds must not show them.
 - FR-17: All user-facing text must be English, with "." as the decimal separator.

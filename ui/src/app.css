@@ -2,24 +2,24 @@
 
 :root,
 [data-design="classic"] {
-  --canvas: #202020;
-  --surface: #272727;
-  --raised: #2c2c2c;
-  --rail: #191919;
-  --primary: #f0f0f0;
-  --on-primary: #1c1c1c;
+  --canvas: #1e1e20;
+  --surface: #242427;
+  --raised: #2b2b2e;
+  --rail: #17171a;
+  --primary: #ff9e8a;
+  --on-primary: #2b100c;
   --star: #d4a832;
   --star-wash: #d4a83218;
   --star-line: #d4a83255;
-  --danger: #e5766b;
+  --danger: #ff5a52;
   --ink: #ffffff;
   --ink-soft: #ffffffcc;
   --ink-quiet: #ffffffb3;
   --blurb: #ffffffe6;
-  --muted: #8a8a8a;
-  --note: #a0a0a0;
-  --faint: #585858;
-  --scrim: #101010b8;
+  --muted: #949398;
+  --note: #a5a4aa;
+  --faint: #5a5a5f;
+  --scrim: #101012b8;
   --line: #ffffff17;
   --line-soft: #ffffff0e;
   --line-strong: #ffffff2e;
@@ -29,9 +29,10 @@
   --wash-selected: #ffffff1c;
   --row-hover: #ffffff12;
   --row-selected: #ffffff24;
-  --primary-line: #ffffff52;
-  --play: #20202086;
+  --primary-line: #ff9e8a52;
+  --play: #1e1e2086;
   --thumb: #ffffff26;
+  --chrome: #2b2b2eeb;
   --skeleton: #ffffff17;
 }
 
@@ -62,6 +63,7 @@
   --primary-line: #e76c2b52;
   --play: #1c1a1786;
   --thumb: #f3edc926;
+  --chrome: #292622eb;
   --skeleton: #f3edc917;
 }
 
@@ -239,6 +241,7 @@ aside > div > button:focus-visible {
     inset: 0;
     border-radius: inherit;
     border: 2px solid var(--art, var(--primary));
+    pointer-events: none;
     opacity: 0;
     transition: opacity 0.3s var(--ease-codec);
   }
@@ -259,6 +262,103 @@ aside > div > button:focus-visible {
   &:active {
     transform: scale(1.015);
   }
+  & .face {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+  }
+  & .says,
+  & .go {
+    opacity: 0;
+    transition: opacity 0.18s var(--ease-codec);
+  }
+  & .says {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 2px 8px;
+    border-radius: var(--radius-small);
+    background: #101012cc;
+    color: #ffffff;
+    font-size: 12px;
+    line-height: 18px;
+    font-weight: 600;
+    pointer-events: none;
+    &.always {
+      opacity: 1;
+    }
+  }
+  & .go {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 999px;
+    background: var(--primary);
+    color: var(--on-primary);
+    box-shadow: 0 6px 18px #00000080;
+    &.busy {
+      opacity: 1;
+    }
+  }
+  :root:not([data-rushing]) &:hover .says,
+  :root:not([data-rushing]) &:hover .go,
+  & .face:focus-visible ~ .says,
+  & .face:focus-visible ~ .go {
+    opacity: 1;
+  }
+}
+
+/* The controls of the window: a plate of its own that covers pass beneath. */
+.capsule {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 2px;
+  border-radius: 999px;
+  background: var(--chrome);
+}
+.chrome {
+  position: relative;
+  width: 30px;
+  height: 32px;
+  color: var(--ink-quiet);
+  & > span {
+    position: absolute;
+    top: 2px;
+    left: 1px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    transition:
+      background-color 0.15s var(--ease-codec),
+      color 0.15s var(--ease-codec);
+  }
+  &:hover > span {
+    background: var(--wash-press);
+    color: var(--ink);
+  }
+  &.close:hover > span {
+    background: var(--primary);
+    color: var(--on-primary);
+  }
+}
+/* The way to the corner of the window belongs to the outer buttons too. */
+.chrome::before {
+  content: "";
+  position: absolute;
+  inset: -10px 0 0;
+}
+.chrome.close::before {
+  right: -14px;
 }
 
 .row-marker {
@@ -292,12 +392,12 @@ aside > div > button:focus-visible {
   }
 }
 
-/* Stands on the right edge of the art, below the caption strip, with the same gap above and below. */
+/* Stands on the right edge of the art, below the window controls, with the same gap above and below. */
 .game-settings {
   --gap: clamp(12px, min(calc(var(--page) * 0.02 - 9px), calc(6vh - 30px)), 24px);
-  top: calc(36px + var(--gap));
+  top: calc(42px + var(--gap));
   width: clamp(300px, calc(var(--page) * 0.25), 420px);
-  height: calc(60% - 36px - 2 * var(--gap));
+  height: calc(60% - 42px - 2 * var(--gap));
 }
 
 .hero-title {
