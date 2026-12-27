@@ -84,7 +84,7 @@ namespace Codec.Services.Resolving
 
             if (!_httpClient.DefaultRequestHeaders.UserAgent.Any())
             {
-                _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("SundownGameScanner/1.0 (+https://github.com/mkj777/codec)");
+                _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("SundownGameScanner/1.0 (+https://github.com/mkj777/sundown)");
             }
 
             _httpClient.Timeout = TimeSpan.FromMilliseconds(Config.ApiTimeoutMs);

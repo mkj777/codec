@@ -34,7 +34,7 @@ public sealed class UpdateService
 
     public event Action? StatusChanged;
 
-    private const string GitHubRepo = "mkj777/codec";
+    private const string GitHubRepo = "mkj777/sundown";
 
     private void SetStatus(UpdateStatus next)
     {

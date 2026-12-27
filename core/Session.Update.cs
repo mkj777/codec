@@ -29,7 +29,7 @@ internal sealed partial class Session
     private Task RestartAsync()
     {
         _ = Installer.Value;
-        UpdateManager manager = new(new GithubSource("https://github.com/mkj777/codec", null, false));
+        UpdateManager manager = new(new GithubSource("https://github.com/mkj777/sundown", null, false));
         if (manager.UpdatePendingRestart is { } ready)
         {
             manager.WaitExitThenApplyUpdates(ready, silent: false, restart: true);

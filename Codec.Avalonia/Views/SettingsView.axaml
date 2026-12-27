@@ -368,7 +368,7 @@
                 Classes="icon-quiet"
                 Foreground="{DynamicResource CodecTextMutedBrush}"
                 Command="{Binding OpenExternalLinkCommand}"
-                CommandParameter="https://github.com/mkj777/codec"
+                CommandParameter="https://github.com/mkj777/sundown"
                 AutomationProperties.Name="GitHub"
                 ToolTip.Tip="Codec on GitHub">
           <!-- GitHub's mark, from Simple Icons (CC0). Lucide carries no brand marks. -->

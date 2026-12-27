@@ -56,7 +56,7 @@ function Surface() {
               </button>
             ))}
           </nav>
-          <button class="side text-muted hover:bg-row-hover hover:text-ink" onClick={() => openLink("https://github.com/mkj777/codec")}>
+          <button class="side text-muted hover:bg-row-hover hover:text-ink" onClick={() => openLink("https://github.com/mkj777/sundown")}>
             <GitHubMark size={16} />
             GitHub
           </button>

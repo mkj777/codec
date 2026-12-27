@@ -4,7 +4,7 @@
 
 Sundown finds the games on your Windows PC, wherever they came from, and puts them all on one shelf. A first search takes 1.2 seconds. Then Sundown goes to sleep, and so does Shrimp, the red panda up there.
 
-<a href="https://github.com/mkj777/codec/releases/latest/download/Sundown-win-Setup.exe"><img src="docs/brand/download.svg" width="260" alt="Download for Windows"></a>
+<a href="https://github.com/mkj777/sundown/releases/latest/download/Sundown-win-Setup.exe"><img src="docs/brand/download.svg" width="260" alt="Download for Windows"></a>
 
 Free and open source, a 19 MB download, for Windows 10 and later. No account needed. There is more on [the website](https://sundown.maximiliankielholz.de), or read on: [how it got here](#how-it-got-here), [what it decided](#what-it-decided), [how to build it](#development).
 
@@ -39,7 +39,7 @@ Until July, Sundown got faster and heavier with every version. 0.10.0 is the fir
 
 <sub>Measured on 24 and 25 December 2026 on one PC (16 threads, 240 Hz). There were 40 games to find: 0.3.3 found 34 of them, 0.7.70 found 37, and 0.8.0 found 35 to 37, in 13 to 21 seconds. The 1.2 seconds are for games that Sundown's server has met before; if yours are the first of their kind, it takes up to 2.4. Window and memory were measured in five starts each, the processor with all four running side by side, always with the same 325 games. 0.3.3 also needs .NET 9 on the PC.</sub>
 
-The opponents here are all older versions of Sundown. If you know another game library that is faster or calmer, [open an issue](https://github.com/mkj777/codec/issues/new) with your numbers.
+The opponents here are all older versions of Sundown. If you know another game library that is faster or calmer, [open an issue](https://github.com/mkj777/sundown/issues/new) with your numbers.
 
 ## Asleep when you don't
 
@@ -91,33 +91,33 @@ The first installer lasted 61 minutes. The second one went out four days later, 
 
 ### 22 December 2025: a roadmap at three in the morning
 
-At 3:08 the first issue is written, at 3:47 the twenty-second. That was the roadmap. Seventeen of them are closed, four more are answered by the version you are reading about. The last one is [#2](https://github.com/mkj777/codec/issues/2), "extreme detail mode on gamedetails". It has no description.
+At 3:08 the first issue is written, at 3:47 the twenty-second. That was the roadmap. Seventeen of them are closed, four more are answered by the version you are reading about. The last one is [#2](https://github.com/mkj777/sundown/issues/2), "extreme detail mode on gamedetails". It has no description.
 
 <details>
 <summary>All 22</summary>
 
-- [x] [#1](https://github.com/mkj777/codec/issues/1) A website
-- [ ] [#2](https://github.com/mkj777/codec/issues/2) Extreme detail mode
-- [x] [#3](https://github.com/mkj777/codec/issues/3) Steam achievements
-- [x] [#4](https://github.com/mkj777/codec/issues/4) Sorting
-- [x] [#5](https://github.com/mkj777/codec/issues/5) Last played
-- [x] [#6](https://github.com/mkj777/codec/issues/6) A settings button that works
-- [x] [#7](https://github.com/mkj777/codec/issues/7) A Play button that works
-- [x] [#8](https://github.com/mkj777/codec/issues/8) Screenshots and trailers in full size
-- [x] [#9](https://github.com/mkj777/codec/issues/9) A first-run guide
-- [x] [#10](https://github.com/mkj777/codec/issues/10) All Steam reviews, not some
-- [x] [#11](https://github.com/mkj777/codec/issues/11) Logos of one size
-- [x] [#12](https://github.com/mkj777/codec/issues/12) Covers that say which game they are
-- [x] [#13](https://github.com/mkj777/codec/issues/13) Screenshots for games outside Steam
-- [x] [#14](https://github.com/mkj777/codec/issues/14) Facts you can tell apart
-- [x] [#15](https://github.com/mkj777/codec/issues/15) A better game database
-- [x] [#16](https://github.com/mkj777/codec/issues/16) A better search
-- [x] [#17](https://github.com/mkj777/codec/issues/17) Covers that answer the mouse
-- [x] [#18](https://github.com/mkj777/codec/issues/18) A nicer empty library
-- [x] [#19](https://github.com/mkj777/codec/issues/19) A better place for the Add button
-- [x] [#20](https://github.com/mkj777/codec/issues/20) Searches after the first one
-- [x] [#21](https://github.com/mkj777/codec/issues/21) Code that is easier to change
-- [x] [#22](https://github.com/mkj777/codec/issues/22) A search field
+- [x] [#1](https://github.com/mkj777/sundown/issues/1) A website
+- [ ] [#2](https://github.com/mkj777/sundown/issues/2) Extreme detail mode
+- [x] [#3](https://github.com/mkj777/sundown/issues/3) Steam achievements
+- [x] [#4](https://github.com/mkj777/sundown/issues/4) Sorting
+- [x] [#5](https://github.com/mkj777/sundown/issues/5) Last played
+- [x] [#6](https://github.com/mkj777/sundown/issues/6) A settings button that works
+- [x] [#7](https://github.com/mkj777/sundown/issues/7) A Play button that works
+- [x] [#8](https://github.com/mkj777/sundown/issues/8) Screenshots and trailers in full size
+- [x] [#9](https://github.com/mkj777/sundown/issues/9) A first-run guide
+- [x] [#10](https://github.com/mkj777/sundown/issues/10) All Steam reviews, not some
+- [x] [#11](https://github.com/mkj777/sundown/issues/11) Logos of one size
+- [x] [#12](https://github.com/mkj777/sundown/issues/12) Covers that say which game they are
+- [x] [#13](https://github.com/mkj777/sundown/issues/13) Screenshots for games outside Steam
+- [x] [#14](https://github.com/mkj777/sundown/issues/14) Facts you can tell apart
+- [x] [#15](https://github.com/mkj777/sundown/issues/15) A better game database
+- [x] [#16](https://github.com/mkj777/sundown/issues/16) A better search
+- [x] [#17](https://github.com/mkj777/sundown/issues/17) Covers that answer the mouse
+- [x] [#18](https://github.com/mkj777/sundown/issues/18) A nicer empty library
+- [x] [#19](https://github.com/mkj777/sundown/issues/19) A better place for the Add button
+- [x] [#20](https://github.com/mkj777/sundown/issues/20) Searches after the first one
+- [x] [#21](https://github.com/mkj777/sundown/issues/21) Code that is easier to change
+- [x] [#22](https://github.com/mkj777/sundown/issues/22) A search field
 
 </details>
 
@@ -129,7 +129,7 @@ Version 0.5.0 introduces a mascot, a red panda named Shrimp. The same release no
 
 ### April 2026: the Play button
 
-Half a year after the first commit, 0.7.2 says it: "Play Button now implemented!" One day later, [Leon](https://github.com/LeMIT2427) tries Sundown on another PC and reports two bugs. [The search crashes](https://github.com/mkj777/codec/issues/57) unless Sundown runs as administrator. [Adding a game by hand fails](https://github.com/mkj777/codec/issues/58) if it does.
+Half a year after the first commit, 0.7.2 says it: "Play Button now implemented!" One day later, [Leon](https://github.com/LeMIT2427) tries Sundown on another PC and reports two bugs. [The search crashes](https://github.com/mkj777/sundown/issues/57) unless Sundown runs as administrator. [Adding a game by hand fails](https://github.com/mkj777/sundown/issues/58) if it does.
 
 It becomes the busiest month so far. A search used to show nothing until it was over. Now the games appear one by one, although you wait 14 minutes for the first. A better database replaces the old one, and by May that first game is there after five seconds. Riot's games are found. Sundown learns to update itself, with a new installer that does not know the old one, and release notes that have to shout at everybody to uninstall the old one first.
 
@@ -139,7 +139,7 @@ Scan a QR code, and every game you own on Steam is there. There are filters, fav
 
 ### August 2026: 0.9.0, the version nobody got
 
-The wish is from 28 June, an [issue](https://github.com/mkj777/codec/issues/188) of four words: "switch to avalonia UI". On 11 August at 15:50, everything that is not interface moves out into a part of its own. At 16:39 WinUI is gone and Avalonia draws the window. The swap takes 49 minutes, the polish more than four months. The motion is rebuilt, the library learns to survive a crash, and the whole product is written down as 68 stories, each with its tests. No version before it took as much work: 30,000 new lines, nearly twice as many as any other, and four times the tests.
+The wish is from 28 June, an [issue](https://github.com/mkj777/sundown/issues/188) of four words: "switch to avalonia UI". On 11 August at 15:50, everything that is not interface moves out into a part of its own. At 16:39 WinUI is gone and Avalonia draws the window. The swap takes 49 minutes, the polish more than four months. The motion is rebuilt, the library learns to survive a crash, and the whole product is written down as 68 stories, each with its tests. No version before it took as much work: 30,000 new lines, nearly twice as many as any other, and four times the tests.
 
 It looked right. But a first search now took 42 seconds, an open window kept 240 MB of memory and up to 7&nbsp;% of a processor core, and building the interface never became fun. So 0.9.0 was never released.
 
@@ -200,16 +200,16 @@ Since August, decisions get one dated line each in [docs/decisions.md](docs/deci
 
 No dates and no promises, but this is what the list says:
 
-- Searches of their own for [GOG](https://github.com/mkj777/codec/issues/119), [Battle.net](https://github.com/mkj777/codec/issues/120), [EA](https://github.com/mkj777/codec/issues/117), [Ubisoft](https://github.com/mkj777/codec/issues/118), [Xbox](https://github.com/mkj777/codec/issues/124), [Minecraft](https://github.com/mkj777/codec/issues/116) and [HoYoPlay](https://github.com/mkj777/codec/issues/121). Until then, Sundown finds many of their games by their folders.
-- [Correct a game](https://github.com/mkj777/codec/issues/96) that was taken for another one.
-- A [big screen mode](https://github.com/mkj777/codec/issues/136) with [controller support](https://github.com/mkj777/codec/issues/44).
-- [Uninstall](https://github.com/mkj777/codec/issues/107) a game from its page.
-- [Designs made by others](https://github.com/mkj777/codec/issues/23).
-- [Petting Shrimp](https://github.com/mkj777/codec/issues/67).
+- Searches of their own for [GOG](https://github.com/mkj777/sundown/issues/119), [Battle.net](https://github.com/mkj777/sundown/issues/120), [EA](https://github.com/mkj777/sundown/issues/117), [Ubisoft](https://github.com/mkj777/sundown/issues/118), [Xbox](https://github.com/mkj777/sundown/issues/124), [Minecraft](https://github.com/mkj777/sundown/issues/116) and [HoYoPlay](https://github.com/mkj777/sundown/issues/121). Until then, Sundown finds many of their games by their folders.
+- [Correct a game](https://github.com/mkj777/sundown/issues/96) that was taken for another one.
+- A [big screen mode](https://github.com/mkj777/sundown/issues/136) with [controller support](https://github.com/mkj777/sundown/issues/44).
+- [Uninstall](https://github.com/mkj777/sundown/issues/107) a game from its page.
+- [Designs made by others](https://github.com/mkj777/sundown/issues/23).
+- [Petting Shrimp](https://github.com/mkj777/sundown/issues/67).
 
 ## Installation
 
-[Download the installer](https://github.com/mkj777/codec/releases/latest/download/Sundown-win-Setup.exe) and run it. From then on Sundown updates itself. You need Windows 10 or later, x64.
+[Download the installer](https://github.com/mkj777/sundown/releases/latest/download/Sundown-win-Setup.exe) and run it. From then on Sundown updates itself. You need Windows 10 or later, x64.
 
 The installer is not signed yet, so Windows may stop it once: choose "More info", then "Run anyway".
 
@@ -218,8 +218,8 @@ The installer is not signed yet, so Windows may stop it once: choose "More info"
 You need Windows 10 or later, [Rust](https://rustup.rs) 1.98, [Node](https://nodejs.org) 24, [pnpm](https://pnpm.io) 11, the [.NET SDK 10 or newer](https://dotnet.microsoft.com/download/dotnet/10.0) and the C++ workload of the Visual Studio Build Tools.
 
 ```bash
-git clone https://github.com/mkj777/codec.git
-cd codec
+git clone https://github.com/mkj777/sundown.git
+cd sundown
 scripts/check.sh                                         # builds and tests everything
 node scripts/demo.mjs                                    # makes a sample library in demo/
 cargo run --profile fast -p codec -- --data-dir demo     # starts Sundown with it

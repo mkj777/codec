@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 if (-not $env:CI) { throw 'This installs Sundown and removes it together with its data. Run it only on a machine that is thrown away afterwards.' }
 
 $releases = (Resolve-Path "$PSScriptRoot\..\target\releases").Path
-$published = 'https://github.com/mkj777/codec/releases/latest/download'
+$published = 'https://github.com/mkj777/sundown/releases/latest/download'
 $folder = "$env:LOCALAPPDATA\Codec"
 $current = "$folder\current"
 $startup = 'HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run'
