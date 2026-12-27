@@ -1,39 +1,76 @@
-import { PanelLeftClose, Search, Star, X } from "lucide-preact";
-import { memo, useEffect, useMemo } from "react";
+import { Search, Star, X } from "lucide-preact";
+import { memo, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Chip } from "./Franchise";
 import { menuOn } from "./input";
-import { IconButton, MenuItem, Reveal, useWindowed } from "./parts";
+import { MenuItem, Reveal, useWindowed } from "./parts";
 import { choice, choices, from, history } from "./shelf";
 import { configure, isModal, set, type Game, useAnswer, useApp, useReady } from "./store";
 
 const ROW = 32;
+const USUAL = 240;
 
 /** The search, and below it what was played, back through time. */
 export function Rail() {
   const covered = useApp(isModal);
-  const open = useApp((s) => !s.settings.IsSidebarCollapsed);
   return (
-    <aside
-      class={`relative h-full flex-none overflow-hidden bg-rail transition-[width] duration-[180ms] ease-out ${open ? "w-60" : "w-0"}`}
-      inert={covered || !open}
-      onContextMenu={() => !useApp.getState().menu && configure({ IsSidebarCollapsed: true })}
-    >
-      <div class={`relative flex h-full w-60 flex-col transition-opacity duration-[160ms] ease-out ${open ? "" : "opacity-0"}`}>
-        <header class="flex flex-none items-center gap-1 pt-[10px] pr-2 pb-1 pl-[10px]" data-window="drag">
-          <SearchField />
-          <span data-window="page">
-            <IconButton
-              icon={PanelLeftClose}
-              label="Hide the sidebar"
-              class="size-8 rounded-medium text-ink-quiet"
-              onClick={() => configure({ IsSidebarCollapsed: true })}
-            />
-          </span>
-        </header>
-        <History />
-        <Choices />
-      </div>
+    <aside id="rail" class="relative flex h-full w-(--sidebar) flex-none flex-col overflow-hidden bg-rail" inert={covered}>
+      <header class="flex flex-none px-[10px] pt-[10px] pb-1" data-window="drag">
+        <SearchField />
+      </header>
+      <History />
+      <Choices />
     </aside>
+  );
+}
+
+const widthNow = () => document.getElementById("rail")!.getBoundingClientRect().width;
+const widen = (width: number) => document.documentElement.style.setProperty("--wanted", `${width}px`);
+const keep = () => configure({ SidebarWidth: Math.round(widthNow()) });
+
+/** The edge of the sidebar. Dragging it sets the width, a double click brings the usual one back; the styles hold the limits. */
+export function Edge() {
+  const covered = useApp(isModal);
+  const width = useApp((s) => Number(s.settings.SidebarWidth) || USUAL);
+  const [held, setHeld] = useState<number | null>(null);
+  useLayoutEffect(() => widen(width), [width]);
+  useLayoutEffect(() => {
+    if (held === null) return;
+    const release = () => {
+      setHeld(null);
+      keep();
+    };
+    const move = (e: MouseEvent) => (e.buttons ? widen(e.clientX - held) : release());
+    document.addEventListener("mousemove", move);
+    document.addEventListener("mouseup", release);
+    return () => {
+      document.removeEventListener("mousemove", move);
+      document.removeEventListener("mouseup", release);
+    };
+  }, [held]);
+  return (
+    <div inert={covered} data-window="page">
+      {held !== null && <div class="absolute inset-0 cursor-col-resize" />}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Width of the sidebar"
+        aria-valuenow={width}
+        tabIndex={0}
+        class={`edge ${held === null ? "" : "held"}`}
+        onMouseDown={(e) => {
+          e.preventDefault();
+          if (e.button === 0) setHeld(e.clientX - widthNow());
+        }}
+        onDblClick={() => configure({ SidebarWidth: USUAL })}
+        onKeyDown={(e) => {
+          const step = { ArrowLeft: -16, ArrowRight: 16 }[e.key];
+          if (!step) return;
+          e.stopPropagation();
+          widen(widthNow() + step);
+          requestAnimationFrame(keep);
+        }}
+      />
+    </div>
   );
 }
 
@@ -110,7 +147,7 @@ function Choices() {
     set({ choice: id === chosen ? null : id, query: "", panel: null, game: null, overlay: null });
   };
   return (
-    <Reveal open={open} class="absolute top-[48px] left-[10px] w-[220px]">
+    <Reveal open={open} class="absolute inset-x-[10px] top-[48px]">
       <div data-search data-layer={open ? "" : undefined} class="popup menu rounded-medium p-[6px]">
         {offered.map(({ id, name }) => (
           <MenuItem key={id} on={id === chosen} onClick={() => pick(id)}>

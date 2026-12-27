@@ -133,7 +133,7 @@ function SteamPage() {
             {steam.waiting ? (
               <Button onClick={() => tell("core", { do: "steam-cancel" })}>Cancel</Button>
             ) : (
-              <Button kind="primary" onClick={connectSteam}>
+              <Button onClick={connectSteam}>
                 <SteamMark size={14} />
                 Connect
               </Button>

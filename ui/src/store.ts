@@ -33,7 +33,7 @@ export type Settings = {
   StartWithWindows: boolean;
   LaunchSteamSilent: boolean;
   CloseToTray: boolean | null;
-  IsSidebarCollapsed: boolean;
+  SidebarWidth: number;
   Theme: "Codec" | "Classic" | null;
   SteamAccountName: string | null;
 };

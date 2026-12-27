@@ -28,7 +28,6 @@ export function Library() {
   const answer = useAnswer();
   const behind = useApp((s) => s.game !== null);
   const ready = useApp((s) => s.ready);
-  const closed = useApp((s) => !!s.settings.IsSidebarCollapsed);
   const asked = useApp((s) => s.choice ?? s.query);
   const begun = useApp((s) => s.begun);
   const [width, setWidth] = useState(0);
@@ -52,20 +51,19 @@ export function Library() {
   useEffect(() => {
     if (shelf.ref.current) shelf.ref.current.scrollTop = 0;
   }, [asked]);
-  const indent = closed ? "pl-6" : "";
   return (
     <div class={`reveal absolute inset-0 ${behind ? "" : "shown"}`} inert={behind}>
       <div ref={shelf.ref} onScroll={shelf.onScroll} class="h-full overflow-y-scroll">
         <div style={{ height: lead + rows * row - GAP + FOOT }} class="relative">
           {width > 0 && next.length > 0 && (
             <>
-              <Heading top={14} class={indent}>Not played yet</Heading>
+              <Heading top={14}>Not played yet</Heading>
               <Covers games={next} columns={large.columns} top={TOP} says={story} />
             </>
           )}
           {width > 0 && games.length > 0 && (
             <>
-              <Heading top={lead - TOP + 14} class={next.length ? "" : indent}>{answer?.name ?? "Installed"}</Heading>
+              <Heading top={lead - TOP + 14}>{answer?.name ?? "Installed"}</Heading>
               <Covers
                 class={dip}
                 games={games.slice(shelf.first * columns, shelf.last * columns)}
@@ -82,8 +80,8 @@ export function Library() {
   );
 }
 
-const Heading = (props: { top: number; class: string; children: string }) => (
-  <h2 class={`absolute left-8 text-[16px] leading-6 font-bold ${props.class}`} style={{ top: props.top }}>{props.children}</h2>
+const Heading = (props: { top: number; children: string }) => (
+  <h2 class="absolute left-8 text-[16px] leading-6 font-bold" style={{ top: props.top }}>{props.children}</h2>
 );
 
 const Covers = (props: { games: Game[]; columns: number; top: number; class?: string; says?: (g: Game) => string }) => (

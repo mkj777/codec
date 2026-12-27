@@ -18,7 +18,7 @@ Never point the app at the real library in `%LOCALAPPDATA%\Codec Game Library`. 
    pwsh scripts/drive.ps1 -Data <copy of demo> -Out <folder> -Do 'wait 3500; shot shelf; click 100 125; wait 1200; shot details'
    ```
 
-   Steps are `wait ms`, `move x y`, `click x y`, `rclick x y`, `wheel delta`, `type text`, `key code`, `size w h` and `shot name`. Positions count from the top left of a 1280 x 760 window. It works while the PC is locked, and Play only reports what it would start.
+   Steps are `wait ms`, `move x y`, `click x y`, `down x y` and `up x y` with moves between them for dragging, `rclick x y`, `wheel delta`, `type text`, `key code`, `size w h` and `shot name`. Positions count from the top left of a 1280 x 760 window. It works while the PC is locked, and Play only reports what it would start.
 4. For the first start, use an empty folder as `-Data`. A real scan needs the network; the games are there after about 2 seconds and their details after 5.
 
 5. To try the start with Windows, run `codec.exe --background --data-dir <copy>`: only the icon in the tray appears, and starting Codec again with the same folder opens the window.

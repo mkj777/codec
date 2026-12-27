@@ -181,7 +181,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 
 **Acceptance Criteria:**
 - [ ] Right-clicking a cover or a rail row opens Codec's own context menu at the pointer with "Add to favourites" or "Remove from favourites"; right-click is the only way to favourite.
-- [ ] Right-clicking a rail row opens the menu and does not collapse the rail.
+- [ ] Right-clicking a rail row opens the menu; elsewhere in the rail a right-click does nothing.
 - [ ] The menu does not open while a modal surface is open; clicking outside or Escape closes it.
 - [x] A favourite carries its mark in its rail row and sorts first.
 - [x] The state is saved in the library.
@@ -218,19 +218,21 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 **Acceptance Criteria:**
 - [x] Search is fuzzy and fills the shelf; the rail keeps showing the history. Names that begin with the words come first. Enter opens the first game, Down moves to it.
-- [ ] Ctrl+F focuses search, opening the rail first if it is closed, and does nothing under an overlay or while the library is still arriving.
+- [ ] Ctrl+F focuses search and does nothing under an overlay or while the library is still arriving.
 - [x] With no match, the shelf says "Nothing found".
 - [ ] The field has no border; hover and focus lift its fill.
 - [ ] Verify in the running app.
 
-#### US-024: Collapse the rail
+#### US-024: Set the width of the rail
 **Status:** Verified
-**Description:** As a player, I want to hide the rail, so that the shelf gets the whole window.
+**Description:** As a player, I want to drag the rail wider or narrower, so that long names fit or the covers get more room.
 
 **Acceptance Criteria:**
-- [ ] The rail toggle collapses the rail to 0 width over 180 ms; the toggle moves to the top left of the shelf on the same centre line.
-- [x] The collapsed state is saved and restored.
-- [ ] Verify in the running app.
+- [x] Dragging the right edge of the rail sets its width between 200 and 400; the page beside it keeps at least 740, also when the window shrinks.
+- [x] The width is saved and restored, and a double click on the edge brings 240 back.
+- [x] The edge can be reached with Tab and moved with Left and Right.
+- [x] The rail cannot be hidden.
+- [x] Verify in the running app.
 
 ### Game Details
 
@@ -739,7 +741,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - FR-11: Codec must report background work through notices with one activity and one progress value.
 - FR-12: Codec must ask for confirmation in the app before hiding a game, disconnecting Steam or resetting.
 - FR-13: Codec must offer two colour-only designs, Codec and Classic, switchable live and saved in settings.
-- FR-14: Codec must save and restore window placement, rail state, design and the Options toggles.
+- FR-14: Codec must save and restore window placement, rail width, design and the Options toggles.
 - FR-15: Codec must update itself through Velopack and remove its data on uninstall.
 - FR-16: Debug builds must show the Debug tools and close without the tray question; release builds must not show them.
 - FR-17: All user-facing text must be English, with "." as the decimal separator.

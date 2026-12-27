@@ -79,3 +79,4 @@ One line per decision: `YYYY-MM-DD: decision — short reason`. Oldest first.
 2026-12-27: View, sort and source filter became a few choices inside the search — they are needed now and then, and the filter button stood there always. Descending order and several sources at once are gone.
 2026-12-27: No wordmark in the app; Classic gets a calm orange-red as its one accent and stays the default — the name in the corner stood in for a character the interface lacked.
 2026-12-27: Window buttons are drawn by Codec and share a round plate with Options, replacing the rule to follow the platform's metrics — the shelf now begins at the top edge, and a strip only for three buttons was wasted.
+2026-12-27: The sidebar can no longer be hidden, its width is dragged instead — it holds the search and the history, so an app without it lacks both, and how much room the names need differs from player to player.

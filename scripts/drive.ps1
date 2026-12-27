@@ -65,11 +65,14 @@ function Save($name) {
   "$Out\$name.png"
 }
 
+$held = 0
 foreach ($step in $Do.Split(';')) {
   $what, [string[]]$rest = $step.Trim().Split(' ')
   switch ($what) {
     'wait' { Start-Sleep -Milliseconds $rest[0] }
-    'move' { Send 0x200 0 $rest[0] $rest[1] }
+    'move' { Send 0x200 $held $rest[0] $rest[1] }
+    'down' { $held = 1; Send 0x201 1 $rest[0] $rest[1] }
+    'up' { $held = 0; Send 0x202 0 $rest[0] $rest[1] }
     'click' { Send 0x200 0 $rest[0] $rest[1]; Start-Sleep -Milliseconds 40; Send 0x201 1 $rest[0] $rest[1]; Send 0x202 0 $rest[0] $rest[1] }
     'rclick' { Send 0x200 0 $rest[0] $rest[1]; Start-Sleep -Milliseconds 40; Send 0x204 2 $rest[0] $rest[1]; Send 0x205 0 $rest[0] $rest[1] }
     'back' { Send 0x20B 0x10020 $rest[0] $rest[1]; Send 0x20C 0x10000 $rest[0] $rest[1] }

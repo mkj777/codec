@@ -38,8 +38,8 @@ export function GameSettings({ game }: { game: Detail }) {
         </header>
         <div class="rounded-medium border border-line bg-surface px-3 py-1">
           {!!game.IsSteamOwned && !/^steam/i.test(source) && (
-            <p class="mt-2 flex w-fit items-center gap-2 rounded-small border border-star-line bg-star-wash px-2 py-1 text-[11.5px] leading-4 font-semibold">
-              <Library size={12} strokeWidth={1.75} class="text-star" />
+            <p class="mt-2 flex w-fit items-center gap-2 rounded-small border border-primary-line bg-primary-wash px-2 py-1 text-[11.5px] leading-4 font-semibold">
+              <Library size={12} strokeWidth={1.75} class="text-primary-text" />
               You also own this on Steam
             </p>
           )}
@@ -88,7 +88,7 @@ export function GameSettings({ game }: { game: Detail }) {
   );
 }
 
-const Label = (props: { children: string }) => <h3 class="text-[11px] leading-[15px] font-semibold tracking-[0.44px] text-star">{props.children}</h3>;
+const Label = (props: { children: string }) => <h3 class="text-[11px] leading-[15px] font-semibold tracking-[0.44px] text-primary-text">{props.children}</h3>;
 const Value = (props: { children: ComponentChildren }) => <span class="block text-[13px] leading-[18px] font-semibold">{props.children}</span>;
 
 const Act = (props: { wide?: boolean; strong?: boolean; disabled?: boolean; onClick: () => void; children: string }) => (
@@ -97,7 +97,7 @@ const Act = (props: { wide?: boolean; strong?: boolean; disabled?: boolean; onCl
     onClick={props.onClick}
     class={`flex items-center justify-center rounded-small border font-semibold transition-colors duration-150 disabled:opacity-40 ${props.wide ? "h-9 text-[13px]" : "h-[30px] px-3 text-[12px]"} ${
       props.strong
-        ? "border-primary-line bg-row-hover text-star hover:bg-row-selected"
+        ? "border-primary-line bg-primary-wash text-primary-text hover:border-primary hover:text-ink"
         : "border-line bg-surface text-ink-soft hover:border-line-strong hover:bg-wash hover:text-ink"
     }`}
   >

@@ -7,10 +7,10 @@
   --raised: #2b2b2e;
   --rail: #17171a;
   --primary: #d95f43;
+  --primary-text: #e4745a;
+  --primary-wash: #d95f4329;
   --on-primary: #1f0d08;
   --star: #d4a832;
-  --star-wash: #d4a83218;
-  --star-line: #d4a83255;
   --danger: #f2607a;
   --ink: #ffffff;
   --ink-soft: #ffffffcc;
@@ -42,6 +42,8 @@
   --raised: #292622;
   --rail: #191714;
   --primary: #e76c2b;
+  --primary-text: #e76c2b;
+  --primary-wash: #e76c2b29;
   --on-primary: #221e19;
   --ink: #f3edc9;
   --ink-soft: #f3edc9cc;
@@ -67,6 +69,13 @@
   --skeleton: #f3edc917;
 }
 
+/* The sidebar is as wide as the player wants it, within what search and page need. */
+:root {
+  --wanted: 240px;
+  --sidebar: clamp(200px, var(--wanted), min(400px, calc(100vw - 740px)));
+  --page: calc(100vw - var(--sidebar));
+}
+
 @theme inline {
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
@@ -75,8 +84,8 @@
   --color-primary: var(--primary);
   --color-on-primary: var(--on-primary);
   --color-star: var(--star);
-  --color-star-wash: var(--star-wash);
-  --color-star-line: var(--star-line);
+  --color-primary-text: var(--primary-text);
+  --color-primary-wash: var(--primary-wash);
   --color-danger: var(--danger);
   --color-ink: var(--ink);
   --color-ink-soft: var(--ink-soft);
@@ -359,6 +368,30 @@ aside > div > button:focus-visible {
 }
 .chrome.close::before {
   right: -14px;
+}
+
+.edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--sidebar) - 2px);
+  width: 8px;
+  cursor: col-resize;
+  outline: none;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 1px;
+    width: 2px;
+    transition: background-color 0.15s var(--ease-codec);
+  }
+  &:hover::before {
+    background: var(--line-strong);
+  }
+  &:focus-visible::before,
+  &.held::before {
+    background: var(--primary);
+  }
 }
 
 .row-marker {

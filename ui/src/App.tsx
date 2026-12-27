@@ -1,4 +1,4 @@
-import { ChevronLeft, Minus, PanelLeftOpen, Settings, Square, X } from "lucide-preact";
+import { ChevronLeft, Minus, Settings, Square, X } from "lucide-preact";
 import { useEffect, useMemo, useState } from "react";
 import { Details } from "./Details";
 import { Library } from "./Library";
@@ -9,13 +9,12 @@ import { Options } from "./Options";
 import { ContextMenu, Resetting } from "./Overlays";
 import { Tip } from "./parts";
 import { Question } from "./popup";
-import { Rail } from "./Rail";
-import { back, configure, isModal, maintain, set, useApp } from "./store";
+import { Edge, Rail } from "./Rail";
+import { back, isModal, maintain, set, useApp } from "./store";
 import { Welcome } from "./Welcome";
 
 export function App() {
   const theme = useApp((s) => s.settings.Theme);
-  const rail = useApp((s) => !s.settings.IsSidebarCollapsed);
   const welcome = useApp((s) => s.welcome);
   const hidden = useApp((s) => s.hidden);
   const covered = useApp(isModal);
@@ -41,7 +40,6 @@ export function App() {
       } else if (e.key === "Backspace" && document.activeElement !== document.getElementById("search")) {
         back();
       } else if (e.ctrlKey && e.key === "f" && !state.overlay && !state.welcome && state.panel !== "options") {
-        if (state.settings.IsSidebarCollapsed) configure({ IsSidebarCollapsed: false });
         set({ panel: "search" });
         document.getElementById("search")?.focus();
       } else if (!e.ctrlKey && !e.altKey && state.overlay !== "media") walk(e.key);
@@ -56,7 +54,6 @@ export function App() {
       <main
         class="relative z-0 min-w-0 flex-1"
         inert={covered}
-        style={{ "--page": rail ? "calc(100vw - 240px)" : "100vw" }}
         onContextMenu={() => !useApp.getState().menu && back()}
       >
         <Library />
@@ -64,6 +61,7 @@ export function App() {
       </main>
       {welcome && <Welcome />}
       <Caption />
+      {!welcome && <Edge />}
       <Options />
       <ContextMenu />
       {!welcome && <Notices inert={asked} />}
@@ -78,30 +76,15 @@ export function App() {
 /** What floats over the top edge: the way back on the left, everything about the window on the right. */
 function Caption() {
   const welcome = useApp((s) => s.welcome !== null);
-  const rail = useApp((s) => !s.settings.IsSidebarCollapsed);
   const inGame = useApp((s) => s.game !== null);
   return (
-    <div
-      class={`absolute top-0 right-0 flex h-[42px] items-end transition-[left] duration-[180ms] ease-out ${rail && !welcome ? "left-60" : "left-0"}`}
-      data-window="drag"
-    >
-      {!welcome && (
-        <div class="flex gap-2 pl-3">
-          {!rail && (
-            <span class="capsule">
-              <Chrome label="Show the sidebar" onClick={() => configure({ IsSidebarCollapsed: false })}>
-                <PanelLeftOpen size={15} strokeWidth={1.75} />
-              </Chrome>
-            </span>
-          )}
-          {inGame && (
-            <span class="capsule">
-              <Chrome label="Back to the library" onClick={() => set({ game: null, overlay: null })}>
-                <ChevronLeft size={17} strokeWidth={1.75} />
-              </Chrome>
-            </span>
-          )}
-        </div>
+    <div class={`absolute top-0 right-0 flex h-[42px] items-end ${welcome ? "left-0" : "left-(--sidebar)"}`} data-window="drag">
+      {!welcome && inGame && (
+        <span class="capsule ml-3">
+          <Chrome label="Back to the library" onClick={() => set({ game: null, overlay: null })}>
+            <ChevronLeft size={17} strokeWidth={1.75} />
+          </Chrome>
+        </span>
       )}
       <div class="flex-1" />
       <div class="capsule mr-3">
