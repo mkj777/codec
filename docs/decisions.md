@@ -86,3 +86,4 @@ One line per decision: `YYYY-MM-DD: decision — short reason`. Oldest first.
 2026-12-27: Game Settings gets a wrench — the gear already stands for Options, and both are in view on the page of a game.
 2026-12-27: The start shows its covers four across and two down instead of three by three — the mosaic stood taller than wide in a window that is wider than tall.
 2026-12-27: Play rests on the dark plate of the window controls and fills with the accent only under the pointer — the large filled pill shouted over the art and vanished on orange art.
+2026-12-27: CI and the package check run for a pull request only once it is ready for review, not while it is a draft — a draft is still being worked on, so its pushes need no run of their own.
