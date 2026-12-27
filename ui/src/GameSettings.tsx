@@ -1,4 +1,4 @@
-import { Library, Settings, X } from "lucide-preact";
+import { Library, Wrench, X } from "lucide-preact";
 import type { ComponentChildren } from "preact";
 import { useState } from "react";
 import { ask, tell } from "./native";
@@ -32,7 +32,7 @@ export function GameSettings({ game }: { game: Detail }) {
       <div class="relative flex min-h-full flex-col gap-3 p-4">
         {changing && <div class="absolute inset-0" onClick={() => setChanging(false)} />}
         <header class="flex items-center gap-2">
-          <Settings size={14} strokeWidth={1.75} class="text-muted" />
+          <Wrench size={14} strokeWidth={1.75} class="text-muted" />
           <h2 class="flex-1 text-[16px] leading-6 font-bold">Game Settings</h2>
           <IconButton icon={X} size={15} label="Close game settings" onClick={() => set({ overlay: null })} />
         </header>

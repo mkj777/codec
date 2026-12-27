@@ -39,7 +39,7 @@ A ticked box means a passing test exercises that criterion: a headless Avalonia 
 **Description:** As a player, I want Codec to open on my own collection with a short branded intro, so that I never see an empty or half-built shelf.
 
 **Acceptance Criteria:**
-- [ ] The startup overlay shows nine cover tiles from the player's cached covers, the sweep and the app icon, following the launch timings in `design-system.md`.
+- [ ] The startup overlay shows eight cover tiles from the player's cached covers in two rows of four, the sweep and the app icon, following the launch timings in `design-system.md`.
 - [ ] The overlay stays until both a 2.2 s floor and the library load are done, then leaves over 300 ms.
 - [ ] A failed library load still dismisses the overlay.
 - [ ] With Windows animations off, the resting composition shows for 450 ms and leaves without motion.
@@ -331,10 +331,10 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 #### US-045: Game Settings drawer
 **Status:** Verified
-**Description:** As a player, I want per-game settings behind the gear on the art, so that the page stays clean.
+**Description:** As a player, I want per-game settings behind the wrench on the art, so that the page stays clean.
 
 **Acceptance Criteria:**
-- [ ] The gear opens a panel on the right edge of the game's art, never over the facts below it; the gear, a click outside or Escape closes it.
+- [ ] The wrench opens a panel on the right edge of the game's art, never over the facts below it; the wrench, a click outside or Escape closes it.
 - [ ] Verify in the running app.
 
 #### US-046: Change the executable or launch script

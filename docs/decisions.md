@@ -83,3 +83,5 @@ One line per decision: `YYYY-MM-DD: decision — short reason`. Oldest first.
 2026-12-27: The sidebar lists every game, those without a session under "Never played" at the end — on the first start nothing was played yet, and the list stood empty.
 2026-12-27: Window controls lie above dialogs — with Options open the window could be neither moved, minimized nor closed.
 2026-12-27: Test sessions run on a desktop of their own — their windows showed up while somebody worked at the PC.
+2026-12-27: Game Settings gets a wrench — the gear already stands for Options, and both are in view on the page of a game.
+2026-12-27: The start shows its covers four across and two down instead of three by three — the mosaic stood taller than wide in a window that is wider than tall.

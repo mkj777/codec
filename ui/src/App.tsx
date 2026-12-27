@@ -136,6 +136,7 @@ let seen = !!kept;
 const LAUNCH_AT_LEAST = 2200;
 const LAUNCH_AT_LEAST_STILL = 450;
 const LAUNCH_LEAVES = 300;
+const LAUNCH_COLUMNS = 4;
 
 /** Covers the start until both the sequence has played and the library is there. */
 function Launch() {
@@ -144,7 +145,10 @@ function Launch() {
   const still = useApp((s) => s.still);
   const [played, setPlayed] = useState(seen);
   const [gone, setGone] = useState(seen);
-  const tiles = useMemo(() => games.filter((g) => g.installed && !g.hidden && g.cover).slice(0, 9), [ready]);
+  const tiles = useMemo(() => {
+    const covers = games.filter((g) => g.installed && !g.hidden && g.cover).slice(0, 2 * LAUNCH_COLUMNS);
+    return covers.length < 2 * LAUNCH_COLUMNS ? covers.slice(0, LAUNCH_COLUMNS) : covers;
+  }, [ready]);
   useEffect(() => {
     if (!ready || played) return;
     const timer = setTimeout(() => setPlayed(true), still ? LAUNCH_AT_LEAST_STILL : LAUNCH_AT_LEAST);
@@ -162,9 +166,9 @@ function Launch() {
   if (gone) return null;
   return (
     <div class={`launch ${played ? "leaving" : ""} absolute inset-0 flex items-center justify-center bg-canvas`} data-window="drag">
-      <div class="mosaic relative grid grid-cols-[repeat(3,104px)] gap-3 overflow-hidden">
+      <div class="mosaic relative grid gap-3 overflow-hidden" style={{ gridTemplateColumns: `repeat(${Math.min(tiles.length, LAUNCH_COLUMNS)}, 120px)` }}>
         {tiles.map((game, i) => (
-          <img key={game.id} src={game.cover!} class="tile h-[156px] w-[104px] rounded-small object-cover" style={{ animationDelay: `${120 + i * 70}ms` }} />
+          <img key={game.id} src={game.cover!} class="tile h-[180px] w-[120px] rounded-small object-cover" style={{ animationDelay: `${120 + i * 70}ms` }} />
         ))}
         {tiles.length > 0 && <span class="sweep absolute inset-y-0 w-[2px] bg-primary" />}
       </div>

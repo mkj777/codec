@@ -1,4 +1,4 @@
-import { LoaderCircle, Play, Settings } from "lucide-preact";
+import { LoaderCircle, Play, Wrench } from "lucide-preact";
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useState } from "react";
 import { Franchise, timeline } from "./Franchise";
@@ -114,7 +114,7 @@ function Page({ game }: { game: Detail }) {
         </div>
         <PlayButton game={game} />
         <IconButton
-          icon={Settings}
+          icon={Wrench}
           label="Game settings"
           size={18}
           pulse
