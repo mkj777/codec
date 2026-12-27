@@ -341,7 +341,7 @@ namespace Codec.Services.Fetching
             return IconResult.NotAvailable;
         }
 
-        // 2. The icon Codec's server has for a few games.
+        // 2. The icon Sundown's server has for a few games.
         private async Task<IconResult> FromOfficialArtAsync(Game game, CancellationToken cancellationToken)
         {
             var found = _officialArt is null ? null : await _officialArt.FindIconAsync(game, cancellationToken).ConfigureAwait(false);

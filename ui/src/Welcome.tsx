@@ -26,7 +26,7 @@ export function Welcome() {
               Game Library.
             </h1>
             <p class="w-[330px] text-[16px] leading-[25px] text-muted">
-              Codec finds all your games and keeps track of them for you, wherever they live.
+              Sundown finds all your games and keeps track of them for you, wherever they live.
             </p>
             <Begin onClick={begin}>Begin</Begin>
           </div>

@@ -25,7 +25,7 @@ internal sealed partial class Session
         return updates.CheckAndDownloadAsync();
     }
 
-    /// <summary>Installs the downloaded version as soon as Codec has closed, and opens it again.</summary>
+    /// <summary>Installs the downloaded version as soon as Sundown has closed, and opens it again.</summary>
     private Task RestartAsync()
     {
         _ = Installer.Value;

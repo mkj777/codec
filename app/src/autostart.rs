@@ -10,8 +10,8 @@ const ENTRIES: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
 /// Where the Task Manager notes the entries that the player switched off there.
 const VERDICTS: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run");
 
-/// The entry that lets Windows start Codec without a window. The registry alone knows whether it is on, since it can
-/// be switched off outside of Codec as well.
+/// The entry that lets Windows start Sundown without a window. The registry alone knows whether it is on, since it can
+/// be switched off outside of Sundown as well.
 #[derive(Clone)]
 pub struct Autostart {
     name: HSTRING,
@@ -24,9 +24,9 @@ impl Autostart {
         let program = std::env::current_exe().unwrap_or_default();
         let program = program.display();
         match folder {
-            None => Self { name: "Codec".into(), command: format!("\"{program}\" --background").into() },
+            None => Self { name: "Sundown".into(), command: format!("\"{program}\" --background").into() },
             Some(folder) => Self {
-                name: format!("Codec {instance:08x}").into(),
+                name: format!("Sundown {instance:08x}").into(),
                 command: format!("\"{program}\" --background --data-dir \"{}\"", folder.display()).into(),
             },
         }
@@ -69,7 +69,7 @@ mod tests {
 
     #[test]
     fn us_084_the_entry_follows_the_player_and_the_task_manager() {
-        let autostart = Autostart::new(Some(Path::new("C:\\Codec test")), std::process::id());
+        let autostart = Autostart::new(Some(Path::new("C:\\Sundown test")), std::process::id());
         assert!(!autostart.is_on());
         autostart.set(true);
         assert!(autostart.is_on());

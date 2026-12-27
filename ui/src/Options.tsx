@@ -157,7 +157,7 @@ function SteamPage() {
 }
 
 const reset = {
-  title: "Reset Codec?",
+  title: "Reset Sundown?",
   text: "This deletes your library, artwork, settings, logs and Steam sign-in from this PC. Your games stay installed.",
   yes: "Reset",
   danger: true,
@@ -172,7 +172,7 @@ function AppPage() {
   return (
     <>
       <Group>
-        <Toggle name="Scan on startup" note="Look for new games when Codec opens." setting="ScanOnStartup" />
+        <Toggle name="Scan on startup" note="Look for new games when Sundown opens." setting="ScanOnStartup" />
         <Toggle name="Close to tray" note="Keep running when the window closes." setting="CloseToTray" />
         <Toggle name="Start with Windows" note="Wait in the tray, without a window." setting="StartWithWindows" />
       </Group>
@@ -182,7 +182,7 @@ function AppPage() {
         </Row>
       </Group>
       <Group>
-        <Row name="Updates" note={version ? `Codec ${version}` : "Development build"} onClick={() => tell("core", { do: "update", asked: true })}>
+        <Row name="Updates" note={version ? `Sundown ${version}` : "Development build"} onClick={() => tell("core", { do: "update", asked: true })}>
           <Verb>Check</Verb>
         </Row>
         {!version && (
@@ -190,7 +190,7 @@ function AppPage() {
             <Verb>Refresh</Verb>
           </Row>
         )}
-        <Row name="Start over" note="Delete everything Codec has stored." onClick={() => set({ question: reset })}>
+        <Row name="Start over" note="Delete everything Sundown has stored." onClick={() => set({ question: reset })}>
           <Verb danger>Reset</Verb>
         </Row>
       </Group>
@@ -198,7 +198,8 @@ function AppPage() {
   );
 }
 
-const designs = ["Classic", "Codec"] as const;
+/** The names settings.json knows, and what the player reads. */
+const designs = { Classic: "Classic", Codec: "Warm" } as const;
 
 /** Each design as the player's own shelf in small: `data-design` gives the picture the colours it stands for. */
 function Designs() {
@@ -206,7 +207,7 @@ function Designs() {
   const covers = useReady().slice(0, 3);
   return (
     <div role="radiogroup" class="flex gap-4 py-1">
-      {designs.map((name) => (
+      {(Object.keys(designs) as (keyof typeof designs)[]).map((name) => (
         <button
           key={name}
           role="radio"
@@ -230,7 +231,7 @@ function Designs() {
               <span class="absolute bottom-2 left-2 h-[9px] w-7 rounded-full bg-primary" />
             </span>
           </span>
-          {name}
+          {designs[name]}
         </button>
       ))}
     </div>

@@ -194,7 +194,7 @@ namespace Codec.Services.Fetching
         }
 
         /// <summary>
-        /// A cover that already lies on this disk: one Codec stored, or else the one the Steam
+        /// A cover that already lies on this disk: one Sundown stored, or else the one the Steam
         /// client keeps for its own library, which is copied.
         /// </summary>
         public string? FindLocalSteamCover(int steamId, string? steamRoot)

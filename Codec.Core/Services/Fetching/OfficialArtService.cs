@@ -7,7 +7,7 @@ using static Codec.Services.Fetching.GameAssetService;
 namespace Codec.Services.Fetching;
 
 /// <summary>
-/// Official art for games that no database covers well. Codec's server knows which games these are,
+/// Official art for games that no database covers well. Sundown's server knows which games these are,
 /// so another one needs no new version of the app.
 /// </summary>
 public sealed class OfficialArtService(MetadataCache cache, GameAssetService assets)
@@ -31,7 +31,7 @@ public sealed class OfficialArtService(MetadataCache cache, GameAssetService ass
     /// <summary>Loads the list before the first game asks for it.</summary>
     public Task WarmUpAsync() => ListAsync();
 
-    // Steam has official art of its own, and its games must not wait for Codec's server.
+    // Steam has official art of its own, and its games must not wait for Sundown's server.
     private async Task<AssetFetchResult?> FindAsync(Game game, string kind, string folder, CancellationToken cancellationToken)
     {
         if (game.SteamID.HasValue || string.IsNullOrWhiteSpace(game.Name) ||

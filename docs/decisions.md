@@ -92,3 +92,6 @@ One line per decision: `YYYY-MM-DD: decision — short reason`. Oldest first.
 2026-12-27: Phones draw the shelf of the website on half the screen and with a simpler material — it was not smooth there, and a frame now takes about a third of the time.
 2026-12-27: CI and the package check run for a pull request only once it is ready for review, not while it is a draft — a draft is still being worked on, so its pushes need no run of their own.
 2026-12-27: A painted valley replaces the three-dimensional shelf in the opening of the website, and three.js goes — it has more mood, works on every device and costs the PC nothing.
+2026-12-27: The app is called Sundown everywhere a player looks, with the mark of the website as its icon; the package id and the internal names stay Codec — a new id would put a second app beside an installed 0.8.0, and removing that one deletes the library of both.
+2026-12-27: Only new installations keep their data in `Sundown Library` — the library names its pictures by full path, and moving a folder that works is a risk without a gain.
+2026-12-27: The design called Codec reads "Warm" in Options — it was the last place where the old name showed.

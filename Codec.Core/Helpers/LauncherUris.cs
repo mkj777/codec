@@ -3,7 +3,7 @@ using System;
 namespace Codec.Helpers
 {
     /// <summary>
-    /// The protocol URIs Codec hands to the other launchers.
+    /// The protocol URIs Sundown hands to the other launchers.
     ///
     /// Pure string building with no view state, so it belongs beside the rest of the platform
     /// knowledge in Core rather than on the ViewModel. The test project references Core only,

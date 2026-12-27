@@ -1,27 +1,27 @@
-# Codec Design System
+# Sundown Design System
 
-Codec is a minimalistic, focused and design-driven Windows desktop application.
+Sundown is a minimalistic, focused and design-driven Windows desktop application.
 
 ## Philosophy
 
 - Less is more, in every notice, every part of the UI and every piece of feedback. The point is not to give the user all the information there is, but as little as they need: what the app is doing and how far along it is. That is the sweet spot where the user knows without being overwhelmed.
 - Be deliberate about what is shown and what is not, so the app stays as clean and minimal as possible.
-- The look is modern and custom, not stock Windows UI. Codec should feel like a clean modern application, not a classic Microsoft one.
+- The look is modern and custom, not stock Windows UI. Sundown should feel like a clean modern application, not a classic Microsoft one.
 - Icons are quicker to understand than text, so use them to cut text, but keep the balance: not everything an icon, not everything text. A button that connects Steam carries the Steam icon so nobody has to read it; an explanation of what it does can say "Steam" in words.
 - UI text is English: English wording and "." as the decimal separator.
 
-The Codec v2 reference (an 1800 px frame) set the direction; Codec ships a 1280x760 window, so the reference is read as proportions, not pixels. Space scales by about 0.72, display type near 0.72, and body type barely moves, because 13 px is 13 px at any width. The values below are the ones the code depends on. `ui/src/app.css` is the source of truth when they drift.
+The reference (an 1800 px frame) set the direction; Sundown ships a 1280x760 window, so the reference is read as proportions, not pixels. Space scales by about 0.72, display type near 0.72, and body type barely moves, because 13 px is 13 px at any width. The values below are the ones the code depends on. `ui/src/app.css` is the source of truth when they drift.
 
 ## Visual language
 
 ## Designs
 
-Codec ships two designs and a design changes colours only: no layout, type, radius or motion differs. Each is a block of colour tokens at the top of `ui/src/app.css`: the root values are Classic, the default, and `[data-design="codec"]` is Codec. The choice is made in Options, which saves the name in `settings.json` (`Theme`). Every colour class follows the tokens, so a new colour is a token in both blocks; never a hex in a component. The only fixed colours are constants that belong to no design: the favourite gold and black shadows. Work is designed and checked in Classic first.
+Sundown ships two designs and a design changes colours only: no layout, type, radius or motion differs. Each is a block of colour tokens at the top of `ui/src/app.css`: the root values are Classic, the default, and `[data-design="codec"]` is Warm. The choice is made in Options, which saves the name in `settings.json` (`Theme`). Every colour class follows the tokens, so a new colour is a token in both blocks; never a hex in a component. The only fixed colours are constants that belong to no design: the favourite gold and black shadows. Work is designed and checked in Classic first.
 
-- **Classic**: near-black grey and one accent, so the covers bring the colour and Codec is still known without its name. Canvas `#1E1E20`, surface `#242427`, raised `#2B2B2E`, rail `#17171A`, white text, muted `#949398`. The accent is a calm orange-red from Shrimp's fur, `#D95F43`, with dark `#1F0D08` label text; it marks what is active, when something was played, and the next step. Small labels on a card take its lighter step `#E4745A`; behind the marked action of Game Settings it lies as a 16 % wash, and nowhere else as a surface. Danger is a cooler, pinker `#F2607A`, so it is not taken for the accent. Washes and lines are white alpha. Gold belongs to the favourite star and to warnings, nothing else.
-- **Codec**: the warm palette below.
+- **Classic**: near-black grey and one accent, so the covers bring the colour and Sundown is still known without its name. Canvas `#1E1E20`, surface `#242427`, raised `#2B2B2E`, rail `#17171A`, white text, muted `#949398`. The accent is a calm orange-red from Shrimp's fur, `#D95F43`, with dark `#1F0D08` label text; it marks what is active, when something was played, and the next step. Small labels on a card take its lighter step `#E4745A`; behind the marked action of Game Settings it lies as a 16 % wash, and nowhere else as a surface. Danger is a cooler, pinker `#F2607A`, so it is not taken for the accent. Washes and lines are white alpha. Gold belongs to the favourite star and to warnings, nothing else.
+- **Warm**: the palette below. Code and `settings.json` call it `Codec`.
 
-The palette values in the next section, and in the colour table under Tokens, are Codec's.
+The palette values in the next section, and in the colour table under Tokens, are those of Warm.
 
 - Background: `#1C1A17`
 - Primary action: `#E76C2B`
@@ -29,7 +29,7 @@ The palette values in the next section, and in the colour table under Tokens, ar
 - Secondary accent: `#C4956A`
 - Primary text: `#F3EDC9`
 - Muted text: `#9E8E78`
-- Typeface: Nunito, one face for everything from the wordmark to a caption. Weight carries hierarchy before size; Codec uses 500, 600 and 700 only.
+- Typeface: Nunito, one face for everything from the wordmark to a caption. Weight carries hierarchy before size; Sundown uses 500, 600 and 700 only.
 - Corners come from one scale by role, never ad hoc (see Tokens). Fully round only for genuinely circular actions, the Play pills, toggles and the scroll thumb.
 - Separation: warm alpha lines over whatever sits beneath them, `#17F3EDC9` for structure and `#0EF3EDC9` for rows, used only where tone and space do not already separate.
 - Interaction washes: `#14F3EDC9` on hover and `#1FF3EDC9` on press. Quiet is the goal, invisible is not: below roughly 5 percent alpha a hover measures the same as rest on a near-black surface and the app reads as broken rather than as restrained.
@@ -92,24 +92,24 @@ Display tracking is -0.015 em, written in pixels for each size (18 → -0.27, 56
 
 ## Window rules
 
-- The window behaves like a Windows window and looks like Codec. Options, minimize, maximize and close
+- The window behaves like a Windows window and looks like Sundown. Options, minimize, maximize and close
   share one round plate at the top right; close turns to the accent under the pointer. What is drawn is
   small, what answers is not: every button reaches up to the edge, and the single corner pixel of a
   maximized window must still be Close.
 - Elements along the top edge carry `data-window` (`drag`, `page` or `maximize`), and `shell/src/frame.rs`
-  answers the OS with it. That gives Codec dragging, double-click to maximize, the system menu and the
+  answers the OS with it. That gives Sundown dragging, double-click to maximize, the system menu and the
   Snap Layouts flyout without handlers of its own.
 - Anything in the top strip that is not a control drags the window, including the rail header.
 - The window remembers where it was left: position, size and maximized state, validated against
   the screens that still exist.
 - DWM rounds the corners and draws a frame colour that disappears against a dark desktop.
-- Codec stays opaque. Mica was measured and rejected: at a tint that preserves the palette it is
+- Sundown stays opaque. Mica was measured and rejected: at a tint that preserves the palette it is
   invisible, and at one where it reads it turns the rail and caption neutral grey.
 
 ## Layout rules
 
 - Options is the app in small: a rail of pages on the left (184 wide, on `surface`) and the open page beside it, 680x528 in all, and never taller than the window less 32 px above and below; then the page scrolls. The rail names the pages the way the game list names games, with the same marker, and ends with the GitHub link. Its pages are Library (Find games, Add a game, Hidden games), Steam (Steam account, Launch Steam quietly) and App (Scan on startup, Close to tray, Start with Windows, Design, Updates, Start over). What does not apply is absent, not disabled: Hidden games exists only while something is hidden. Options opens on Library.
-- A design is chosen by its picture, not by its name: each is the player's own first covers in a small Codec wearing those colours. It is the one ornament in Options.
+- A design is chosen by its picture, not by its name: each is the player's own first covers in a small Sundown wearing those colours. It is the one ornament in Options.
 - Game Settings is a panel on the game's art and never leaves it: flush with the right edge, below the window controls, with one gap above and below. It keeps its own card, its labels in the accent and its two actions at the foot, and asks "Are you sure?" over them.
 - The sidebar holds the search and the play history, nothing else: no wordmark (the taskbar names the app), no second list of all games, no mascot, no Options. The history is grouped by time under headings in the accent and ends with "Never played", so every game is in it; rows carry the game's icon, never a shrunken cover, and long names truncate. A game that is not installed is muted. A favorited game carries a star in its row, and the rail marks the current game however it was opened.
 - Game Details artwork reaches the top edge of the window and the caption strip sits on the picture. Where a game has a logo, the logo is the title; the name is not repeated as text beneath it. While the logo loads the name holds its place on the logo's skeleton. With no logo, or one that failed, the name stands in a shade rather than on a label: a canvas-colour gradient that starts at the art's left edge, runs out to the right and is gone a little past the end of the name, with a soft vertical falloff so it has no edge or corner. The name is set at 42px (`hero-name`, page-title at 75%) and the shade bleeds out through negative margins, so nothing shifts when it goes.
@@ -120,9 +120,9 @@ Display tracking is -0.015 em, written in pixels for each size (18 → -0.27, 56
 - The edge of the sidebar shows itself only when it is needed: a grey line and the resize pointer under the mouse, the accent while it is dragged or has the keyboard. A double click brings the usual width back, Left and Right move it by 16.
 - Connecting Steam is a quiet button with the white Steam mark, in Options as at the first start: the mark is a dark disc on the accent and the two fight.
 - Library covers are the content. Never render titles beneath them and never add a Continue hero: what was played last is in the rail, and the large row is for what was never played. Under the pointer a cover shows one short fact and a round button that starts it; a choice that orders by something shows that on every cover. An uninstalled game's cover rests in greyscale and takes its colour back under the pointer. Wide artwork is letterboxed whole on the flat card surface, never cropped and never given a blurred backdrop.
-- The shelf only calls a game "Not played yet" when Codec knows it. Steam reports its own sessions; for every other source Codec knows only what it started, so those games stay out of that row. The sidebar has to name every game, so there they stand under "Never played" until Codec starts them. No installed game shows "None installed! Wow, do you even need me?", a search or choice without a result "Nothing found".
-- Favouriting is right-click only. A cover or a rail row opens Codec's context menu at the pointer, a Menu as described under Pop-ups with icon and label in each row. There is one menu, owned by the window; it never opens under a modal surface, and a right-click on a rail row opens it rather than collapsing the rail.
-- Nothing that filters or orders stands in view. What is needed now and then waits in the search: a click into the empty field opens the choices and the sources, one can be active, and it stands in the field as a chip until it is taken away. The search field draws no border, hover and focus lift its fill. Codec shows no count of games.
+- The shelf only calls a game "Not played yet" when Sundown knows it. Steam reports its own sessions; for every other source Sundown knows only what it started, so those games stay out of that row. The sidebar has to name every game, so there they stand under "Never played" until Sundown starts them. No installed game shows "None installed! Wow, do you even need me?", a search or choice without a result "Nothing found".
+- Favouriting is right-click only. A cover or a rail row opens Sundown's context menu at the pointer, a Menu as described under Pop-ups with icon and label in each row. There is one menu, owned by the window; it never opens under a modal surface, and a right-click on a rail row opens it rather than collapsing the rail.
+- Nothing that filters or orders stands in view. What is needed now and then waits in the search: a click into the empty field opens the choices and the sources, one can be active, and it stands in the field as a chip until it is taken away. The search field draws no border, hover and focus lift its fill. Sundown shows no count of games.
 - Game Details keeps the information order of the WinUI page: hero actions, summary facts, metadata and description, taxonomy, then platforms, media and links. Facts sit in columns of label over value; nested cards dissolve into hairline-separated rows. Until the details of a new game have arrived, a hairline sweeps along the lower edge of the art and "Loading details" stands where they will.
 - Overlays use one dimmed backdrop and one clear surface. Prefer hairline-separated rows over cards; avoid nested cards anywhere.
 - An overlay's title, its filter chips and its close button share one top row on one centre line, with no caption under the title. An overlay hugs its content's height and keeps a 32 px margin from the window and 20 px of padding.
@@ -138,7 +138,7 @@ Whatever opens over the app is one of these, built from `ui/src/popup.tsx` and t
 | Dialog   | Options, Media, Franchise              | radius 14 over the scrim, a heading line of 56 with the title and the way out      |
 | Question | anything that needs a yes              | 368 wide, centred, over whatever is open: title, one or two sentences, two answers |
 | Menu     | search choices, right click, a choice of a row | radius 10 at the control that opened it, rows of 32                                |
-| Notice   | what Codec is doing                    | radius 10, 320 wide, bottom right                                                  |
+| Notice   | what Sundown is doing                    | radius 10, 320 wide, bottom right                                                  |
 
 - One text edge. Title, rows and the right end of the controls stand 24 px from the edge of a dialog (12 outside, 12 inside the row), 16 px in a menu (6 and 10). The wash of a hovered row reaches 12 px past its text on both sides.
 - A row says what it is on the left and how to change it on the right. The left is a name (14, 600) and at most one line that says what it does (12.5, muted); the right is a switch, a button, or the verb of a row that does one thing. Name and verb never repeat each other: "Find games", "Scan". A row that has one thing to do answers anywhere along it, and its verb lights up with it.
@@ -152,13 +152,13 @@ Whatever opens over the app is one of these, built from `ui/src/popup.tsx` and t
 - The accent is reserved for the next step, what is active, and the headings of the history. Play carries it in its triangle and fills with it under the pointer, on a cover and on the page of a game, so that the art stays the loudest thing on screen.
 - Every interactive control defines rest, hover, press, focus and disabled deliberately.
 - Hover and press feedback changes tone or opacity without large motion. Covers grow about 5 percent (tiles 4) and deepen their shadow, which reads as coming forward rather than hopping, and they take on a ring in their own artwork color. Any surface that scales on hover needs matching padding on its scroller, or the growth is clipped at the edges.
-- Codec draws its own focus ring on `:focus-visible`, so a click never leaves a box behind.
+- Sundown draws its own focus ring on `:focus-visible`, so a click never leaves a box behind.
 - Labels are centred optically, not arithmetically. A word of capitals and x-height sits low in its line box, so a compact button carries one more pixel of bottom padding than top (ghost: `10,5,10,6`).
 - Primary actions answer a click as well as a hover. Play and Back overshoot to 1.04 and settle, which is what separates responsive from merely styled.
 - Scrolling has weight. A notch of the wheel starts softly, goes half a row and rolls out; further notches add to it, so a flick reaches far. It lands softly at either end and never overshoots. A press stops it, and the click goes to what is under the pointer; the scroll bar and the keyboard take over at once. Touchpads follow the finger. While covers rush past, none of them answers to the pointer, and the one under it comes forward as the shelf comes to rest.
 - Scroll bars hide at rest and show while scrolling, hovered or dragged. Each sits in a fixed 6 px gutter that is kept whether the bar shows or not, so nothing moves when it appears; the bar never grows, only the thumb brightens.
-- A window size change carries its content across rather than snapping it. The frame is the compositor's to animate; the shelf re-columning underneath in a single frame is Codec's, and it dissolves through the change instead.
-- Codec opens on its own collection. The launch sequence covers the library load rather than following it, and background work starts only once the shelf is on screen.
+- A window size change carries its content across rather than snapping it. The frame is the compositor's to animate; the shelf re-columning underneath in a single frame is Sundown's, and it dissolves through the change instead.
+- Sundown opens on its own collection. The launch sequence covers the library load rather than following it, and background work starts only once the shelf is on screen.
 - Background work reports one activity and one progress value, never a raw count or an internal stage, and never blocks the library. Notices are cards stacked up from the bottom right, newest on top, so an arrival moves none of the others; they sit above Options so work started there is seen, and behind a question, which covers everything. A live tally rides on the card's second line as icon-and-number pairs (12 px Lucide icon in the muted colour, caption-style number, 4 px between icon and number, 14 px between pairs), each named by a tooltip and an accessible name: the import notice shows Check (Added) and Hourglass (Processing, hidden at 0). A finished scan with nothing found still says so: "No new games added".
 - While whole-library work runs (refresh covers, add by executable), search, the list, Add and Scan (in Options) and Options' maintenance actions are disabled rather than queued.
 - Progress is a hairline, not a bar.
@@ -189,11 +189,11 @@ Easing is `CodecEase`, spline `0.2, 0.7, 0.2, 1`. Nothing bounces.
 
 Launch: eight cover tiles, four across and two down so that the picture lies as wide as the window, 120x180 each, rise in from 120 ms (with fewer than eight games one row of up to four), 70 ms apart, 360 ms each; an orange line sweeps the mosaic from 450 ms (870 ms crossing, gone by 1320); the mosaic contracts to 0.84 at 1350 and settles to 0.28 opacity at 1450; the app icon, 96 px and without a word beside it, fades up at 1480. The overlay holds until both a 2.2 s floor and the library load are done, then leaves over 300 ms scaling to 1.035. A failed load still dismisses it. With Windows animations off it shows the resting composition for 450 ms and leaves without motion, and nothing else in the app moves either.
 
-## Website and the name Sundown
+## Website
 
-The new name is Sundown; the app still says Codec until its own renaming, and the rules under "Brand" hold for it until then. The website shows the new identity:
+The website carries the identity furthest:
 
-- **The sun is the o.** The wordmark is "Sundown" in Gabarito, and its o is a flat orange disc that sets behind the mountains of a painted valley, watched by a red panda beside a glowing handheld. The mark is a sun behind five game cases. Every icon on the page has that sun in it.
+- **The sun is the o.** The wordmark is "Sundown" in Gabarito, and its o is a flat orange disc that sets behind the mountains of a painted valley, watched by a red panda beside a glowing handheld. The mark is a sun behind five game cases. Every icon on the page has that sun in it. On a dusk tile the mark is also the icon of the app (`app/icon.ico`, `ui/public/icon.png`), made from `website/public/favicon.svg`.
 - **Colours** are tokens in `website/src/index.css`: dusk `#26384A`, night `#121A25`, paper `#FFF0DC`, haze `#B3BCC6` for quiet text and the sun `#FF6A3D`, which belongs to the sun itself, the icons and the search. The light of the handheld is `#FFC673`.
 - **Motion** happens once: the sun falls into the word, an icon plays when it comes into view. After that only scrolling, the pointer and clicks move anything.
 - **The download button** belongs to the valley: under the pointer it turns to night, its icon glows like the handheld and fireflies rise from it; a click answers with "On its way". It is dark in both places, because the orange belongs to the sun: small at the lower right of the opening (on a phone under the text), large with a glowing icon at the end. Only one download button is in view at a time.
@@ -203,14 +203,14 @@ The new name is Sundown; the app still says Codec until its own renaming, and th
 
 ## Brand
 
-Codec promises two things: it is the fastest game library there is, and the calmest. The line for both is "Fast when you ask. Asleep when you don't."
+Sundown promises two things: it is the fastest game library there is, and the calmest. The line for both is "Fast when you ask. Asleep when you don't."
 
-- **Shrimp** is the red panda who shows it, and the only illustration Codec has. He runs while something is being done, sleeps when there is nothing to do, and stands when he has something to tell. He appears once at a time, never as a badge, a pattern or a background. In the app he sleeps: in onboarding, in the empty state and at the foot of the sidebar, which hides him whenever the library is empty, so he never competes with himself.
-- **The hairline** is the ground he runs on. It is grey and still at rest, and a light runs along it while Codec works: in the app in the design's primary colour, outside it in Shrimp's orange.
-- **Colour** belongs to the covers. Codec is grey, and Shrimp's orange `#E86B29` and red `#A3211E` are the only colours of the brand. Text on orange is dark, `#1C1C1C`; white is too faint on it.
-- **The wordmark** is "codec" in five equal rings on one line, and the last ring is Shrimp's tail. It is always lower case and keeps its stripes; the letters are `#F4F4F4` on dark and `#1C1C1C` on light. Around it stays as much room as one ring is wide. It is made for the outside: README, website, releases. In the app and in a sentence the name is Codec, in Nunito.
+- **Shrimp** is the red panda who shows it, and the only illustration Sundown has. He runs while something is being done, sleeps when there is nothing to do, and stands when he has something to tell. He appears once at a time, never as a badge, a pattern or a background. In the app he sleeps: in onboarding, in the empty state and at the foot of the sidebar, which hides him whenever the library is empty, so he never competes with himself.
+- **The hairline** is the ground he runs on. It is grey and still at rest, and a light runs along it while Sundown works: in the app in the design's primary colour, outside it in Shrimp's orange.
+- **Colour** belongs to the covers. Sundown is grey, and Shrimp's orange `#E86B29` and red `#A3211E` are the only colours of the brand. Text on orange is dark, `#1C1C1C`; white is too faint on it.
+- **The wordmark** is the one of the website, described there. It is made for the outside: README, website, releases. In the app and in a sentence the name is Sundown, in the typeface around it.
 - **The voice** is short and warm, with a dry joke where there is room for one. It says a number rather than an adjective, and only numbers that were measured.
 
-The files are in `docs/brand/`: the animated head of the README, the wordmark, Shrimp in his three poses, the download button, the bars that show how long a first search took over the versions, and the picture that links to Codec show. Each head exists for dark and light pages; the animation plays three times, then he stays asleep, and with reduced motion he never wakes up.
+The head of the README is the picture of the website (`website/public/og.png`). The other files are in `docs/brand/`: Shrimp in his three poses, the download button and the bars that show how long a first search took over the versions.
 
 The screenshots in the README show game covers, so they are not in the repository but attached to pull request #226. Its text has to keep them, or GitHub no longer shows them to visitors.

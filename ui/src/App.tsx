@@ -172,7 +172,7 @@ function Launch() {
         ))}
         {tiles.length > 0 && <span class="sweep absolute inset-y-0 w-[2px] bg-primary" />}
       </div>
-      <img src="icon.png" alt="Codec" class="mark absolute size-24" />
+      <img src="icon.png" alt="Sundown" class="mark absolute size-24" />
     </div>
   );
 }

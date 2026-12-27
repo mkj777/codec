@@ -18,7 +18,7 @@ public enum NoticeKind
     /// <summary>Worth knowing, neither good nor bad.</summary>
     Info,
 
-    /// <summary>Codec works, but not fully.</summary>
+    /// <summary>Sundown works, but not fully.</summary>
     Warning,
 
     /// <summary>Something failed.</summary>

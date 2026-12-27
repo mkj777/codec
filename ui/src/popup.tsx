@@ -72,7 +72,7 @@ export const Switch = ({ on }: { on: boolean }) => (
 );
 
 /**
- * The one way Codec asks: what happens on top, then the answers, the one that does it first.
+ * The one way Sundown asks: what happens on top, then the answers, the one that does it first.
  * A click elsewhere and Escape take the question back and answer nothing.
  */
 export function Question() {

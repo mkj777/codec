@@ -1,7 +1,7 @@
 name: Release
 
 # A tag like v1.2.3 on master builds, tries out and publishes that version. The download button of the website and
-# every installed Codec follow the latest release here.
+# every installed Sundown follow the latest release here.
 on:
   push:
     tags: ["v*"]
@@ -38,10 +38,10 @@ jobs:
           [ "$version" != "$latest" ] && [ "$(printf '%s\n' "$latest" "$version" | sort -V | tail -n 1)" = "$version" ] \
             || { echo "::error::$version is not newer than $latest"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      - name: Codec's server answers
+      - name: Sundown's server answers
         run: |
           curl -fsS --retry 5 --retry-all-errors --max-time 20 https://api.codeclibrary.dev/health > /dev/null \
-            || { echo "::error::api.codeclibrary.dev does not answer. Without it Codec knows little about games that are not from Steam."; exit 1; }
+            || { echo "::error::api.codeclibrary.dev does not answer. Without it Sundown knows little about games that are not from Steam."; exit 1; }
 
   package:
     needs: version
@@ -89,14 +89,14 @@ jobs:
 
       # Stays a draft until every file is there.
       - name: Publish
-        run: gh release create "$TAG" package/* --verify-tag --latest --title "Codec $VERSION" --generate-notes
+        run: gh release create "$TAG" package/* --verify-tag --latest --title "Sundown $VERSION" --generate-notes
 
       - name: The website and installed apps find the new version
         run: |
           latest="https://github.com/$GH_REPO/releases/latest/download"
           for _ in {1..10}; do
             if curl -fsSL "$latest/releases.win.json" | jq -e --arg version "$VERSION" 'any(.Assets[]; .Version == $version and .Type == "Full")' > /dev/null \
-              && curl -fsSIL "$latest/Codec-win-Setup.exe" > /dev/null; then exit 0; fi
+              && curl -fsSIL "$latest/Sundown-win-Setup.exe" > /dev/null; then exit 0; fi
             sleep 15
           done
           echo "::error::The latest release does not serve $VERSION. To take it back, turn the release into a draft."

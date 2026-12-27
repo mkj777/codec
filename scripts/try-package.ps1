@@ -2,17 +2,17 @@
 # is installed from scratch, waits in the tray and is removed again.
 param(
     [Parameter(Mandatory)][string]$Version,
-    [string]$Out = "$env:TEMP\codec-package"
+    [string]$Out = "$env:TEMP\sundown-package"
 )
 $ErrorActionPreference = 'Stop'
-if (-not $env:CI) { throw 'This installs Codec and removes it together with its data. Run it only on a machine that is thrown away afterwards.' }
+if (-not $env:CI) { throw 'This installs Sundown and removes it together with its data. Run it only on a machine that is thrown away afterwards.' }
 
 $releases = (Resolve-Path "$PSScriptRoot\..\target\releases").Path
 $published = 'https://github.com/mkj777/codec/releases/latest/download'
 $folder = "$env:LOCALAPPDATA\Codec"
 $current = "$folder\current"
-$data = "$env:LOCALAPPDATA\Codec Game Library"
 $startup = 'HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run'
+$programs = [Environment]::GetFolderPath('Programs')
 
 function Assert-That([string]$what, [bool]$holds) {
     if (-not $holds) { throw "Not true: $what" }
@@ -28,12 +28,24 @@ function Wait-Until([scriptblock]$condition, [int]$seconds = 90) {
     $true
 }
 
+# Versions before 0.10.0 made the first one, and it stays in use.
+function Get-DataFolder {
+    $former = "$env:LOCALAPPDATA\Codec Game Library"
+    (Test-Path $former) ? $former : "$env:LOCALAPPDATA\Sundown Library"
+}
+
+function Assert-Named {
+    Assert-That 'the Start menu says Sundown' (Wait-Until { (Test-Path "$programs\Sundown.lnk") -and -not (Test-Path "$programs\Codec.lnk") } 20)
+    $entry = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Codec'
+    Assert-That "the installed apps say $($entry.DisplayName) by $($entry.Publisher)" ($entry.DisplayName -eq 'Sundown' -and $entry.Publisher -notmatch 'Codec')
+}
+
 function Get-InstalledVersion {
     if (Test-Path "$current\sq.version") { ([xml](Get-Content -Raw "$current\sq.version")).package.metadata.version }
 }
 
-function Stop-Codec {
-    Get-Process codec, codec-core -ErrorAction SilentlyContinue | Where-Object Path -Like "$folder\*" | Stop-Process -Force
+function Stop-Sundown {
+    Get-Process sundown, sundown-core, codec -ErrorAction SilentlyContinue | Where-Object Path -Like "$folder\*" | Stop-Process -Force
     Start-Sleep -Seconds 1
 }
 
@@ -45,7 +57,8 @@ function Invoke-Program([string]$program, [string[]]$arguments) {
 
 # Hands the core program one command and returns the first report that matches.
 function Invoke-Core([string]$command, [string]$until, [int]$seconds = 180) {
-    $start = [Diagnostics.ProcessStartInfo]::new("$current\codec-core.exe")
+    $start = [Diagnostics.ProcessStartInfo]::new("$current\sundown-core.exe")
+    $start.Arguments = "--data-dir `"$env:TEMP\core-data`""
     $start.RedirectStandardInput = $true
     $start.RedirectStandardOutput = $true
     $start.UseShellExecute = $false
@@ -71,8 +84,8 @@ function Get-Leftovers {
     (Get-ChildItem $folder -Force -ErrorAction SilentlyContinue).Name | Where-Object { $_ -notin '.dead', 'velopack.log' }
 }
 
-function Uninstall-Codec {
-    Stop-Codec
+function Uninstall-Sundown {
+    Stop-Sundown
     Invoke-Program "$folder\Update.exe" '--uninstall', '--silent'
     # The uninstaller deletes itself some seconds after its end.
     $gone = Wait-Until { -not (Get-Leftovers) } 30
@@ -80,19 +93,21 @@ function Uninstall-Codec {
 }
 
 Write-Host '== The published version updates to this one'
-Invoke-WebRequest "$published/Codec-win-Setup.exe" -OutFile "$env:TEMP\published.exe"
+try { Invoke-WebRequest "$published/Sundown-win-Setup.exe" -OutFile "$env:TEMP\published.exe" }
+catch { Invoke-WebRequest "$published/Codec-win-Setup.exe" -OutFile "$env:TEMP\published.exe" }
 Invoke-Program "$env:TEMP\published.exe" '--silent'
 $before = Get-InstalledVersion
 Assert-That "the published version $before is installed" ([bool]$before)
-Stop-Codec
+Stop-Sundown
 Invoke-Program "$folder\Update.exe" 'apply', '--silent', '--norestart', '--package', "$releases\Codec-$Version-full.nupkg"
 Assert-That "$before became $Version" (Wait-Until { (Get-InstalledVersion) -eq $Version })
-Assert-That 'codec.exe carries the version' ((Get-Item "$current\codec.exe").VersionInfo.ProductVersion -eq $Version)
-foreach ($part in 'codec-core.exe', 'ui\app.js') { Assert-That "$part is there" (Test-Path "$current\$part") }
+Assert-Named
+Assert-That 'sundown.exe carries the version' ((Get-Item "$current\sundown.exe").VersionInfo.ProductVersion -eq $Version)
+foreach ($part in 'sundown-core.exe', 'ui\app.js') { Assert-That "$part is there" (Test-Path "$current\$part") }
 
 Write-Host '== It runs'
 New-Item -ItemType Directory -Force "$env:TEMP\first-start" | Out-Null
-& "$PSScriptRoot\drive.ps1" -Exe "$current\codec.exe" -Data "$env:TEMP\first-start" -Out $Out -Do 'wait 5000; shot welcome; click 135 483; wait 30000; shot shelf'
+& "$PSScriptRoot\drive.ps1" -Exe "$current\sundown.exe" -Data "$env:TEMP\first-start" -Out $Out -Do 'wait 5000; shot welcome; click 135 483; wait 30000; shot shelf'
 Copy-Item "$env:TEMP\first-start\Logs\*" $Out
 Assert-That 'it leaves no crash behind' (-not (Test-Path "$env:TEMP\first-start\crash.log"))
 
@@ -105,26 +120,27 @@ if ($answer -match 'Ready') {
     Assert-That "$Version became a published version" (Wait-Until { (Get-InstalledVersion) -ne $Version })
 }
 elseif ($answer -match 'Error') { Write-Host '::warning::The published versions could not be asked for, so the update was not tried.' }
-Uninstall-Codec
+Uninstall-Sundown
 
 Write-Host '== It installs and leaves nothing behind'
-Invoke-Program "$releases\Codec-win-Setup.exe" '--silent'
+Invoke-Program "$releases\Sundown-win-Setup.exe" '--silent'
 Assert-That "$Version is installed" ((Get-InstalledVersion) -eq $Version)
-Stop-Codec
-$app = Start-Process "$current\codec.exe" -PassThru
+Assert-Named
+Stop-Sundown
+$app = Start-Process "$current\sundown.exe" -PassThru
 Assert-That 'it stays open' (-not $app.WaitForExit(20000))
-Assert-That 'it made its data folder' (Test-Path $data)
-Stop-Codec
+Assert-That 'it made its data folder' (Test-Path (Get-DataFolder))
+Stop-Sundown
 
 Write-Host '== It starts with Windows and waits in the tray'
-[Microsoft.Win32.Registry]::SetValue($startup, 'Codec', "`"$current\codec.exe`" --background")
-$hidden = Start-Process "$current\codec.exe" '--background' -PassThru
+[Microsoft.Win32.Registry]::SetValue($startup, 'Sundown', "`"$current\sundown.exe`" --background")
+$hidden = Start-Process "$current\sundown.exe" '--background' -PassThru
 Assert-That 'it waits' (-not $hidden.WaitForExit(5000))
 $hidden.Refresh()
 Assert-That 'no window shows' ($hidden.MainWindowHandle -eq 0)
-$second = Start-Process "$current\codec.exe" -PassThru
+$second = Start-Process "$current\sundown.exe" -PassThru
 Assert-That 'a second start ends at once' ($second.WaitForExit(10000))
 Assert-That 'the first one opens its window' (Wait-Until { $hidden.Refresh(); $hidden.MainWindowHandle -ne 0 } 20)
-Uninstall-Codec
-Assert-That 'its data is gone' (-not (Test-Path "$data\*"))
-Assert-That 'Windows no longer starts it' ($null -eq [Microsoft.Win32.Registry]::GetValue($startup, 'Codec', $null))
+Uninstall-Sundown
+Assert-That 'its data is gone' (-not (Test-Path "$(Get-DataFolder)\*"))
+Assert-That 'Windows no longer starts it' ($null -eq [Microsoft.Win32.Registry]::GetValue($startup, 'Sundown', $null))

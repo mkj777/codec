@@ -7,7 +7,7 @@ using Codec.Services.Storage;
 
 namespace Codec;
 
-/// <summary>How Codec's own files map to types. A natively compiled host sets generated mappings before it uses a service.</summary>
+/// <summary>How Sundown's own files map to types. A natively compiled host sets generated mappings before it uses a service.</summary>
 public static class CodecJson
 {
     public static IJsonTypeInfoResolver Resolver { get; set; } =

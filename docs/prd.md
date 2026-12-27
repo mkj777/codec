@@ -1,14 +1,14 @@
-# PRD: Codec
+# PRD: Sundown
 
-Status as of 2026-12-13, branch `feat/avalonia-ui-migration`. This document records what Codec is and does today. It is the reference for finishing the Avalonia migration: every user story carries a status, and its acceptance criteria are the checks to run before the migration counts as done. How things look and move is in `design-system.md`, how they are built in `architecture.md`, and why in `decisions.md`.
+Status as of 2026-12-13, branch `feat/avalonia-ui-migration`. This document records what Sundown is and does today. It is the reference for finishing the Avalonia migration: every user story carries a status, and its acceptance criteria are the checks to run before the migration counts as done. How things look and move is in `design-system.md`, how they are built in `architecture.md`, and why in `decisions.md`.
 
 ## 1. Introduction
 
-Codec is a Windows desktop game library. It finds the games on a PC wherever they came from (Steam, Epic Games, Riot Games, third-party downloads, executables added by hand), enriches them with metadata and artwork, and launches them through the paths and launchers they already use. It works alongside those launchers, not instead of them.
+Sundown is a Windows desktop game library. It finds the games on a PC wherever they came from (Steam, Epic Games, Riot Games, third-party downloads, executables added by hand), enriches them with metadata and artwork, and launches them through the paths and launchers they already use. It works alongside those launchers, not instead of them.
 
-The problem it solves: a PC collection is split across launchers and folders, each with its own UI. Codec gathers it into one fast, searchable shelf and shows only what the player needs: the game, the facts worth knowing, and how to start it.
+The problem it solves: a PC collection is split across launchers and folders, each with its own UI. Sundown gathers it into one fast, searchable shelf and shows only what the player needs: the game, the facts worth knowing, and how to start it.
 
-Codec was first built on WinUI and then moved to Avalonia (decision of 2026-08-11). Since 2026-12-24 a native app in Rust carries the same feature set; the C# core stays. The status marks and ticked boxes below are those of the Avalonia build and its tests; ticks for the C# core hold for both apps. In the native app every story is built, and what was checked there is listed in its pull request.
+Sundown was first built on WinUI and then moved to Avalonia (decision of 2026-08-11). Since 2026-12-24 a native app in Rust carries the same feature set; the C# core stays. The status marks and ticked boxes below are those of the Avalonia build and its tests; ticks for the C# core hold for both apps. In the native app every story is built, and what was checked there is listed in its pull request.
 
 ## 2. Goals
 
@@ -36,7 +36,7 @@ A ticked box means a passing test exercises that criterion: a headless Avalonia 
 
 #### US-001: Startup sequence covers the library load
 **Status:** Verified
-**Description:** As a player, I want Codec to open on my own collection with a short branded intro, so that I never see an empty or half-built shelf.
+**Description:** As a player, I want Sundown to open on my own collection with a short branded intro, so that I never see an empty or half-built shelf.
 
 **Acceptance Criteria:**
 - [ ] The startup overlay shows eight cover tiles from the player's cached covers in two rows of four, the sweep and the app icon, following the launch timings in `design-system.md`.
@@ -48,7 +48,7 @@ A ticked box means a passing test exercises that criterion: a headless Avalonia 
 
 #### US-002: Startup is smooth
 **Status:** Built, unverified
-**Description:** As a player, I want the launch animation and the first seconds after it to run without stutter, so that Codec feels fast from the first frame.
+**Description:** As a player, I want the launch animation and the first seconds after it to run without stutter, so that Sundown feels fast from the first frame.
 
 **Acceptance Criteria:**
 - [ ] The startup overlay animates without visible dropped frames in a Release build started without a debugger.
@@ -60,17 +60,17 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 
 #### US-003: Onboarding welcomes a first-time player
 **Status:** Verified
-**Description:** As a new player, I want a short welcome that explains Codec in one sentence, so that I know what happens next.
+**Description:** As a new player, I want a short welcome that explains Sundown in one sentence, so that I know what happens next.
 
 **Acceptance Criteria:**
-- [x] With no library and onboarding not completed, Codec opens on the welcome step: title, one-line explanation, Begin, the sleeping mascot.
+- [x] With no library and onboarding not completed, Sundown opens on the welcome step: title, one-line explanation, Begin, the sleeping mascot.
 - [ ] A step indicator shows where the player is.
 - [ ] Minimize, maximize and close stay usable over onboarding.
 - [ ] Verify in the running app.
 
 #### US-004: Onboarding runs the first scan
 **Status:** Built, unverified
-**Description:** As a new player, I want my games to be found while I watch, so that I see Codec working without waiting on a blank screen.
+**Description:** As a new player, I want my games to be found while I watch, so that I see Sundown working without waiting on a blank screen.
 
 **Acceptance Criteria:**
 - [x] Begin starts a full scan without a pause before it; the title and a sweeping hairline show it is working.
@@ -90,7 +90,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 
 #### US-006: A damaged library is not mistaken for a fresh install
 **Status:** Built, unverified
-**Description:** As a player whose library file is damaged, I want Codec to say so and keep its hands off, so that I do not lose my library to a new setup.
+**Description:** As a player whose library file is damaged, I want Sundown to say so and keep its hands off, so that I do not lose my library to a new setup.
 
 **Acceptance Criteria:**
 - [x] If `library.json` cannot be read but the backup can, the backup is loaded and the notice "Library restored from backup" shows.
@@ -130,7 +130,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 
 #### US-013: The shelf opens on what is installed
 **Status:** Verified
-**Description:** As a player, I want to see what I could start right now, so that opening Codec already answers what I came for.
+**Description:** As a player, I want to see what I could start right now, so that opening Sundown already answers what I came for.
 
 **Acceptance Criteria:**
 - [x] Without a search or a choice the shelf shows installed games under "Installed", favourites first, then by name.
@@ -144,9 +144,9 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 
 **Acceptance Criteria:**
 - [x] One row of larger covers above "Installed" shows installed games without a session, the shortest main story first, each with its hours.
-- [x] The row appears once anything was played, and only holds games from Steam: for other sources Codec knows only what it started itself.
-- [x] A game started from the row keeps its place until Codec closes.
-- [ ] A launch from Codec sets the game's last-played time; Steam's play history sets it for Steam games.
+- [x] The row appears once anything was played, and only holds games from Steam: for other sources Sundown knows only what it started itself.
+- [x] A game started from the row keeps its place until Sundown closes.
+- [ ] A launch from Sundown sets the game's last-played time; Steam's play history sets it for Steam games.
 
 #### US-014a: Installed with nothing installed
 **Status:** Built, unverified
@@ -180,7 +180,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 **Description:** As a player, I want to mark games as favourites, so that they stay at the top and are easy to find.
 
 **Acceptance Criteria:**
-- [ ] Right-clicking a cover or a rail row opens Codec's own context menu at the pointer with "Add to favourites" or "Remove from favourites"; right-click is the only way to favourite.
+- [ ] Right-clicking a cover or a rail row opens Sundown's own context menu at the pointer with "Add to favourites" or "Remove from favourites"; right-click is the only way to favourite.
 - [ ] Right-clicking a rail row opens the menu; elsewhere in the rail a right-click does nothing.
 - [ ] The menu does not open while a modal surface is open; clicking outside or Escape closes it.
 - [x] A favourite carries its mark in its rail row and sorts first.
@@ -305,7 +305,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Acceptance Criteria:**
 - [x] Play starts the game through its platform (Steam, Epic, Riot URI) or its executable.
 - [ ] Play shows launch feedback ("Launching game") and returns to rest after it.
-- [ ] A launch failure shows "Codec couldn't start this game" and a missing target "Missing launch target".
+- [ ] A launch failure shows "Sundown couldn't start this game" and a missing target "Missing launch target".
 - [x] A game whose file is gone keeps Play pressable; pressing it shows "Couldn't start <name>" with the missing file's name and the way out (choose the new file in Game Settings), and does not set last played. (QA LIB-009)
 - [x] The launch sets the game's last-played time and saves the library.
 - [ ] Verify in the running app with a Steam, an Epic and an executable game.
@@ -376,7 +376,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 #### US-050: Scan the PC
 **Status:** Built, unverified
-**Description:** As a player, I want Codec to find all my installed games, so that I do not add them by hand.
+**Description:** As a player, I want Sundown to find all my installed games, so that I do not add them by hand.
 
 **Acceptance Criteria:**
 - [x] Scan discovers games from Steam, Epic Games and Riot Games libraries and from a heuristic scan of local drives.
@@ -398,17 +398,17 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 #### US-051: Scan on startup
 **Status:** Built, unverified
-**Description:** As a player, I want new installs picked up when Codec starts, so that the library keeps itself up to date.
+**Description:** As a player, I want new installs picked up when Sundown starts, so that the library keeps itself up to date.
 
 **Acceptance Criteria:**
-- [x] With "Scan on startup" on and onboarding completed, a scan runs in the background after the shelf shows, and again when Codec comes back from the tray after half an hour or more.
+- [x] With "Scan on startup" on and onboarding completed, a scan runs in the background after the shelf shows, and again when Sundown comes back from the tray after half an hour or more.
 - [x] It takes only what nothing else on the PC needs: a PC under full load is not measurably slower for it. A click on Scan meanwhile makes it run at full speed.
 - [ ] It does not run when the library could not be read.
 - [ ] Verify in the running app.
 
 #### US-052: Add a game by executable
 **Status:** Verified
-**Description:** As a player, I want to add a game Codec missed by choosing its executable, so that any game can be in the library.
+**Description:** As a player, I want to add a game Sundown missed by choosing its executable, so that any game can be in the library.
 
 **Acceptance Criteria:**
 - [x] Add games, in the Library section of Options, opens a file picker and imports the chosen executable.
@@ -434,7 +434,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 #### US-060: Connect Steam by QR code
 **Status:** Built, unverified
-**Description:** As a player, I want to sign in to Steam by scanning a QR code with the Steam app, so that I never type my password into Codec.
+**Description:** As a player, I want to sign in to Steam by scanning a QR code with the Steam app, so that I never type my password into Sundown.
 
 **Acceptance Criteria:**
 - [ ] Connect, with the Steam mark, opens a panel with a skeleton in the code's place, then the QR code, and Cancel throughout.
@@ -460,13 +460,13 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want to see my achievement progress, so that I know how far I am in a game.
 
 **Acceptance Criteria:**
-- [ ] Achievement counts refresh in the background, recently played games first, and every 30 minutes while Codec runs.
+- [ ] Achievement counts refresh in the background, recently played games first, and every 30 minutes while Sundown runs.
 - [ ] Game Details shows the count with a progress hairline.
 - [ ] Verify in the running app.
 
 #### US-063: Disconnect Steam
 **Status:** Built, unverified
-**Description:** As a player, I want to disconnect Steam, so that Codec stops using my account.
+**Description:** As a player, I want to disconnect Steam, so that Sundown stops using my account.
 
 **Acceptance Criteria:**
 - [x] Disconnect asks first and says what happens ("Games you own on Steam leave your library until you connect again.").
@@ -494,7 +494,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 #### US-071: Choose a design
 **Status:** Verified
-**Description:** As a player, I want to choose between the quiet Classic design and the warm Codec one, so that the app looks the way I like.
+**Description:** As a player, I want to choose between the quiet Classic design and the Warm one, so that the app looks the way I like.
 
 **Acceptance Criteria:**
 - [x] Options shows both designs as small pictures of the player's own shelf; a click recolours the whole app at once, without a restart. Classic is the default.
@@ -505,27 +505,27 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 #### US-072: Check for updates
 **Status:** Built, unverified
-**Description:** As a player, I want Codec to update itself, so that I always have the latest version without reinstalling.
+**Description:** As a player, I want Sundown to update itself, so that I always have the latest version without reinstalling.
 
 **Acceptance Criteria:**
 - [x] Updates are checked and downloaded through Velopack; "Check" beside Updates does it on demand and, in a build that is not installed, does nothing worse than say so.
 - [ ] A ready update shows a notice with an action that applies it and restarts.
-- [x] "Codec is up to date" and "Update failed" are shown as notices.
+- [x] "Sundown is up to date" and "Update failed" are shown as notices.
 - [x] Version 0.8.0 updates to the native app through the same feed. (`scripts/try-package.ps1`)
 - [ ] Verify with a packaged build against a test release feed.
 
-#### US-073: Reset Codec
+#### US-073: Reset Sundown
 **Status:** Built, unverified
-**Description:** As a player, I want to wipe Codec back to a clean state, so that I can start over.
+**Description:** As a player, I want to wipe Sundown back to a clean state, so that I can start over.
 
 **Acceptance Criteria:**
-- [x] "Start over" asks "Reset Codec?" and names what is removed (library, artwork, settings, logs, Steam sign-in) and that the games stay installed.
+- [x] "Start over" asks "Reset Sundown?" and names what is removed (library, artwork, settings, logs, Steam sign-in) and that the games stay installed.
 - [x] Cancel closes only the question; Escape closes the question first and Options second; a click outside is not an answer. Nothing is deleted until Reset is pressed.
 - [x] The keyboard lands on Cancel when the question opens and returns to the Reset row when it closes.
 - [x] A search that is running ends before anything is deleted.
 - [x] When another program holds one of the files, the reset stops and the library is still there.
-- [ ] A notice then says so, and Codec goes on.
-- [ ] During the reset a full-screen veil says "Your data is being deleted"; Codec restarts clean into onboarding.
+- [ ] A notice then says so, and Sundown goes on.
+- [ ] During the reset a full-screen veil says "Your data is being deleted"; Sundown restarts clean into onboarding.
 - [x] Uninstalling through Velopack deletes the app data too.
 - [ ] Verify in the running app against a copy of the data folder.
 
@@ -541,58 +541,58 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 #### US-080: A Windows window
 **Status:** Verified
-**Description:** As a player, I want Codec to behave like any Windows window, so that snapping, dragging and maximising just work.
+**Description:** As a player, I want Sundown to behave like any Windows window, so that snapping, dragging and maximising just work.
 
 **Acceptance Criteria:**
 - [x] Options, minimize, maximize and close share one round plate at the top right that covers pass beneath; close turns to the accent. The corner of the window still closes, and maximize offers Snap Layouts.
 - [x] The caption strip drags the window, double-click maximises, and the system menu works.
-- [x] There is one Codec per library, however quickly it is started again.
+- [x] There is one Sundown per library, however quickly it is started again.
 - [ ] Starting it again brings the running one to the front, also out of the tray, when it is minimized, and when it runs as administrator.
 - [ ] Verify in the running app.
 
 #### US-081: The window remembers its place
 **Status:** Verified
-**Description:** As a player, I want Codec to open where I left it, so that I do not resize it every time.
+**Description:** As a player, I want Sundown to open where I left it, so that I do not resize it every time.
 
 **Acceptance Criteria:**
-- [x] Position, size and maximised state are saved and restored, validated against the screens that still exist, also when Windows shuts down while Codec is open or in the tray.
+- [x] Position, size and maximised state are saved and restored, validated against the screens that still exist, also when Windows shuts down while Sundown is open or in the tray.
 - [ ] The window does not grow by its frame on each launch.
 
 #### US-082: Close to tray
 **Status:** Built, unverified
-**Description:** As a player, I want to keep Codec running in the tray when I close the window, so that it is ready when I come back.
+**Description:** As a player, I want to keep Sundown running in the tray when I close the window, so that it is ready when I come back.
 
 **Acceptance Criteria:**
-- [ ] The first close asks "Keep Codec open?" with "Keep open" and "Close Codec"; Escape dismisses the question.
+- [ ] The first close asks "Keep Sundown open?" with "Keep open" and "Close Sundown"; Escape dismisses the question.
 - [x] The answer is saved and changeable in Options (Close to tray).
-- [ ] In the tray, "Open Codec" restores the window and "Exit" quits.
+- [ ] In the tray, "Open Sundown" restores the window and "Exit" quits.
 - [ ] Verify in the running app.
 
 #### US-083: Running as administrator is flagged
 **Status:** Built, unverified
-**Description:** As a player who started Codec elevated, I want to be told some features may not work, so that odd behaviour is explained.
+**Description:** As a player who started Sundown elevated, I want to be told some features may not work, so that odd behaviour is explained.
 
 **Acceptance Criteria:**
 - [x] When elevated, a notice says "Running as Administrator" with "Some features may not work correctly."
 
 #### US-084: Start with Windows
 **Status:** Built, unverified
-**Description:** As a player, I want Codec to start with Windows without my noticing, so that my library is up to date when I open it.
+**Description:** As a player, I want Sundown to start with Windows without my noticing, so that my library is up to date when I open it.
 
 **Acceptance Criteria:**
 - [x] "Start with Windows" in Options is off until the player switches it on. It shows what is true, also when the Task Manager switched it off.
-- [x] Codec then is an icon in the tray and nothing else: no window, under 5 MB of memory, no processor time.
+- [x] Sundown then is an icon in the tray and nothing else: no window, under 5 MB of memory, no processor time.
 - [x] The search at the start waits until the PC has little to do and no game fills the screen.
-- [x] Opening Codec, from the tray or by its shortcut, brings its window to the front as fast as a normal start, also in the middle of that search.
+- [x] Opening Sundown, from the tray or by its shortcut, brings its window to the front as fast as a normal start, also in the middle of that search.
 - [x] When Windows restarts its taskbar, the icon comes back.
-- [x] Reset and uninstalling take Codec out of the start of Windows.
+- [x] Reset and uninstalling take Sundown out of the start of Windows.
 - [ ] Verify after signing in to Windows on a real PC.
 
 ### Notices
 
 #### US-090: Notices report background work
 **Status:** Verified
-**Description:** As a player, I want to see what Codec is doing and how far along it is, and nothing more, so that I am informed without being interrupted.
+**Description:** As a player, I want to see what Sundown is doing and how far along it is, and nothing more, so that I am informed without being interrupted.
 
 **Acceptance Criteria:**
 - [ ] Notices stack from the bottom right, newest on top, and never block the library.
@@ -626,7 +626,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As the developer, I want every app data path to come from one place, so that storage can be redirected and audited.
 
 **Acceptance Criteria:**
-- [x] All paths resolve through `AppDataPaths.Root` (`%LOCALAPPDATA%\Codec Game Library`).
+- [x] A new installation keeps its data in `%LOCALAPPDATA%\Sundown Library`; one from before 0.10.0 stays in `%LOCALAPPDATA%\Codec Game Library`. In the C# core all paths resolve through `AppDataPaths.Root`.
 - [x] No code builds an app data path any other way.
 
 #### US-102: Tests never touch real data
@@ -676,7 +676,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 #### US-112: Memory stays modest
 **Status:** Built, unverified
-**Description:** As a player, I want Codec to use little memory, so that it can stay open beside a game.
+**Description:** As a player, I want Sundown to use little memory, so that it can stay open beside a game.
 
 **Acceptance Criteria:**
 - [ ] Working set with a 300+ game library stays at or under 450 MB after the startup work is done (measured 370 MB on 2026-12-04, 421 MB on 2026-12-06).
@@ -712,16 +712,16 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want every destructive action to ask first, so that one stray click cannot delete anything.
 
 **Acceptance Criteria:**
-- [ ] Hide and ignore, Disconnect Steam and Reset Codec each require an in-app confirmation, and light dismiss never answers it.
+- [ ] Hide and ignore, Disconnect Steam and Reset Sundown each require an in-app confirmation, and light dismiss never answers it.
 
 #### US-124: The keyboard reaches everything
 **Status:** Built, unverified
-**Description:** As a player, I want to use Codec without a mouse, so that every action is within reach of the keyboard.
+**Description:** As a player, I want to use Sundown without a mouse, so that every action is within reach of the keyboard.
 
 **Acceptance Criteria:**
 - [ ] Tab reaches every control and Enter or Space operates it: covers, rail rows, the choices in the search, chips, Options and the overlays.
 - [ ] The arrow keys move between controls, so the shelf and the rail can be walked without Tab.
-- [ ] Every focusable control draws Codec's own ring for keyboard focus and never for a click.
+- [ ] Every focusable control draws Sundown's own ring for keyboard focus and never for a click.
 - [ ] Escape steps back one layer; in the search box it clears the text first and then hands the keyboard back.
 - [ ] The Menu key or Shift+F10 opens the game menu on a focused cover or rail row, since favouriting has no other way in.
 - [ ] Opening Options or an overlay puts focus inside it, and closing it returns focus to where it came from.
@@ -819,38 +819,38 @@ The website lives in `website/` and presents the app under its new name, Sundown
 
 ## 5. Functional requirements
 
-- FR-1: Codec must find games from Steam, Epic Games and Riot Games libraries, from a heuristic scan of local drives, and from executables chosen by the player.
-- FR-2: Codec must merge the same game found through several sources into one library entry.
-- FR-3: Codec must store the library, settings and scan cache as JSON in `%LOCALAPPDATA%\Codec Game Library`, each with a backup copy.
-- FR-4: Codec must take every metadata field and asset from the source ladder Steam, IGDB, RAWG, SteamGridDB, with a game's own local icon files directly after Steam for icons.
-- FR-5: Codec must show installed games as a cover grid with favourites first, let a search or one of its choices fill the grid instead, and show the play history in the rail.
+- FR-1: Sundown must find games from Steam, Epic Games and Riot Games libraries, from a heuristic scan of local drives, and from executables chosen by the player.
+- FR-2: Sundown must merge the same game found through several sources into one library entry.
+- FR-3: Sundown must store the library, settings and scan cache as JSON in `%LOCALAPPDATA%\Sundown Library` (`Codec Game Library` for installations from before 0.10.0), each with a backup copy.
+- FR-4: Sundown must take every metadata field and asset from the source ladder Steam, IGDB, RAWG, SteamGridDB, with a game's own local icon files directly after Steam for icons.
+- FR-5: Sundown must show installed games as a cover grid with favourites first, let a search or one of its choices fill the grid instead, and show the play history in the rail.
 - FR-6: The history must contain only games with a last-played time, newest first, grouped by time.
-- FR-7: Codec must launch a game through its platform's URI or its executable or the player's launch script, and must request installs from Steam for uninstalled Steam games.
-- FR-8: Codec must record the last-played time on every launch it starts and take Steam's play history during sync.
-- FR-9: Codec must sign in to Steam only by QR code, keep the token encrypted with DPAPI, and use it to sync owned games and achievements.
-- FR-10: Codec must let the player hide a game from all views and scans and restore it from Options.
-- FR-11: Codec must report background work through notices with one activity and one progress value.
-- FR-12: Codec must ask for confirmation in the app before hiding a game, disconnecting Steam or resetting.
-- FR-13: Codec must offer two colour-only designs, Codec and Classic, switchable live and saved in settings.
-- FR-14: Codec must save and restore window placement, rail width, design and the Options toggles.
-- FR-15: Codec must update itself through Velopack and remove its data on uninstall.
+- FR-7: Sundown must launch a game through its platform's URI or its executable or the player's launch script, and must request installs from Steam for uninstalled Steam games.
+- FR-8: Sundown must record the last-played time on every launch it starts and take Steam's play history during sync.
+- FR-9: Sundown must sign in to Steam only by QR code, keep the token encrypted with DPAPI, and use it to sync owned games and achievements.
+- FR-10: Sundown must let the player hide a game from all views and scans and restore it from Options.
+- FR-11: Sundown must report background work through notices with one activity and one progress value.
+- FR-12: Sundown must ask for confirmation in the app before hiding a game, disconnecting Steam or resetting.
+- FR-13: Sundown must offer two colour-only designs, Classic and Warm, switchable live and saved in settings.
+- FR-14: Sundown must save and restore window placement, rail width, design and the Options toggles.
+- FR-15: Sundown must update itself through Velopack and remove its data on uninstall.
 - FR-16: Debug builds must show the Debug tools and close without the tray question; release builds must not show them.
 - FR-17: All user-facing text must be English, with "." as the decimal separator.
 
 ## 6. Non-goals
 
-- No other operating system: Codec is Windows-only.
-- No store, purchasing or social features; Codec launches through existing launchers and does not replace them.
+- No other operating system: Sundown is Windows-only.
+- No store, purchasing or social features; Sundown launches through existing launchers and does not replace them.
 - No password sign-in to Steam; QR only.
 - No Electron, Tauri or other web UI; any other UI would be a sidecar on the C# core.
 - No Mica or translucent window.
 - No full-screen scan overlay after onboarding; later scans report in notices.
 - No titles under covers, no Continue hero, no "not installed only" view.
-- No cloud sync or accounts of Codec's own.
+- No cloud sync or accounts of Sundown's own.
 
 ## 7. Design considerations
 
-`design-system.md` holds every visual and motion rule; stories here refer to it rather than repeat it. The approved Codec v2 references set the direction; the sleeping red panda is the single brand illustration.
+`design-system.md` holds every visual and motion rule; stories here refer to it rather than repeat it. The approved references set the direction; the sleeping red panda is the single brand illustration.
 
 ## 8. Technical considerations
 
