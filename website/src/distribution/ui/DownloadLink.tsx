@@ -16,6 +16,7 @@ const Shelf = () => (
 
 export const DownloadLink = ({ greets = false }: { greets?: boolean }) => {
   const [started, setStarted] = useState(0);
+  const [hovered, setHovered] = useState(false);
   useEffect(() => {
     if (!started) return;
     const id = setTimeout(() => setStarted(0), 5000);
@@ -27,6 +28,7 @@ export const DownloadLink = ({ greets = false }: { greets?: boolean }) => {
         href={installerUrl(currentRelease)}
         aria-label="Download for Windows"
         data-started={started > 0 || undefined}
+        onPointerEnter={() => setHovered(true)}
         onClick={() => setStarted((n) => n + 1)}
         className="group relative isolate inline-flex items-center gap-3.5 overflow-hidden rounded-full bg-sun py-5 pr-8 pl-6 text-[1.25rem] leading-none font-semibold text-ink transition-[color,scale] duration-300 hover:text-paper focus-visible:text-paper active:scale-97 data-started:text-paper"
       >
@@ -34,7 +36,7 @@ export const DownloadLink = ({ greets = false }: { greets?: boolean }) => {
         <Shelf />
         <svg viewBox="0 0 32 32" className="size-8" aria-hidden="true">
           <svg width="32" height="27" viewBox="0 0 32 27">
-            <g key={started} className={`${greets && !started ? 'animate-sunset-late' : started ? 'animate-sunset' : ''} group-hover:animate-sunset`}>
+            <g key={started} className={`${greets && !hovered && !started ? 'animate-sunset-late' : started ? 'animate-sunset' : ''} group-hover:animate-sunset`}>
               <circle cx="16" cy="13" r="11" className="fill-ink transition-[fill] duration-300 group-hover:fill-sun group-focus-visible:fill-sun group-data-started:fill-sun" />
               <path d="M16 7.500v10m-4.500-4 4.500 4.500 4.500-4.500" fill="none" strokeWidth="2.600" strokeLinecap="round" strokeLinejoin="round" className="stroke-sun transition-[stroke] duration-300 group-hover:stroke-ink group-focus-visible:stroke-ink group-data-started:stroke-ink" />
             </g>

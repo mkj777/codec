@@ -132,7 +132,9 @@ export const createShelfScene = async (canvas: HTMLCanvasElement | OffscreenCanv
   let steps = 0;
 
   const aimPointer = () => {
-    const spot = new Vector3(now.pointerX, now.pointerY, 0.5).unproject(camera).sub(camera.position).normalize();
+    const { fullHeight, offsetY, height } = camera.view!;
+    const y = (((now.pointerY - 1) * fullHeight) / 2 + offsetY) * (2 / height) + 1;
+    const spot = new Vector3(now.pointerX, y, 0.5).unproject(camera).sub(camera.position).normalize();
     const reach = (3.8 - camera.position.z) / spot.z;
     uniforms.uPointer.value.set(camera.position.x + spot.x * reach - shelf.position.x, camera.position.y + spot.y * reach, now.pointing);
   };
@@ -150,8 +152,10 @@ export const createShelfScene = async (canvas: HTMLCanvasElement | OffscreenCanv
   const tell = (shelf: 'moving' | 'resting') => report({ shelf, frames, pace: still ? 'still' : 'moving', size: `${canvas.width}x${canvas.height}` });
   const draw = (time: number) => {
     request = 0;
-    const step = last ? (time - last) / 1000 : 1 / 60;
-    if (last) soften(step);
+    const resumed = !last || time - last > 1000;
+    const step = resumed ? 1 / 60 : (time - last) / 1000;
+    if (resumed) pace = steps = 0;
+    else soften(step);
     last = time;
     elapsed += step;
     let busy = !still && elapsed < INTRO;
