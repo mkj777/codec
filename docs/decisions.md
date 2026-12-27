@@ -80,3 +80,6 @@ One line per decision: `YYYY-MM-DD: decision — short reason`. Oldest first.
 2026-12-27: No wordmark in the app; Classic gets a calm orange-red as its one accent and stays the default — the name in the corner stood in for a character the interface lacked.
 2026-12-27: Window buttons are drawn by Codec and share a round plate with Options, replacing the rule to follow the platform's metrics — the shelf now begins at the top edge, and a strip only for three buttons was wasted.
 2026-12-27: The sidebar can no longer be hidden, its width is dragged instead — it holds the search and the history, so an app without it lacks both, and how much room the names need differs from player to player.
+2026-12-27: The sidebar lists every game, those without a session under "Never played" at the end — on the first start nothing was played yet, and the list stood empty.
+2026-12-27: Window controls lie above dialogs — with Options open the window could be neither moved, minimized nor closed.
+2026-12-27: Test sessions run on a desktop of their own — their windows showed up while somebody worked at the PC.
