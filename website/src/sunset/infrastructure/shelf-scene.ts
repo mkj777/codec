@@ -11,6 +11,7 @@ export type ShelfScene = {
 
 const TONES = ['#22303f', '#2c3d4e', '#5b3a3c', '#7a4a3e', '#3d4b45', '#8a7560', '#1c2733', '#4a4256'];
 const INTRO = 1.7;
+const SLOW_FRAME = 45;
 
 const caseShader = (material: MeshStandardMaterial, uniforms: Record<string, { value: unknown }>) => {
   material.onBeforeCompile = (shader) => {
@@ -39,7 +40,9 @@ const caseShader = (material: MeshStandardMaterial, uniforms: Record<string, { v
   };
 };
 
-export const createShelfScene = (canvas: HTMLCanvasElement, still: boolean): ShelfScene => {
+export const createShelfScene = async (canvas: HTMLCanvasElement, calm: boolean): Promise<ShelfScene> => {
+  let still = calm;
+  let sharpness = 1;
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
   const scene = new Scene();
   const camera = new PerspectiveCamera(32, 1, 1, 60);
@@ -79,7 +82,7 @@ export const createShelfScene = (canvas: HTMLCanvasElement, still: boolean): She
   const goal = { night: 0, finale: 0, pointerX: 0, pointerY: 0, pointing: 0 };
   const now = { ...goal };
   const lift = new Float32Array(cases.length);
-  let elapsed = still ? INTRO : 0;
+  let elapsed = 0;
   let last = 0;
   let request = 0;
   let frames = 0;
@@ -149,6 +152,28 @@ export const createShelfScene = (canvas: HTMLCanvasElement, still: boolean): She
     request = requestAnimationFrame(draw);
   };
 
+  const timeOneFrame = () => {
+    const gl = renderer.getContext();
+    const start = performance.now();
+    renderer.render(scene, camera);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    return performance.now() - start;
+  };
+  camera.position.set(0, 4, distance);
+  camera.aspect = canvas.clientWidth / canvas.clientHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(canvas.clientWidth / 2, canvas.clientHeight / 2, false);
+  elapsed = INTRO;
+  place(0);
+  await renderer.compileAsync(scene, camera);
+  timeOneFrame();
+  if (timeOneFrame() * 4 > SLOW_FRAME) {
+    still = true;
+    sharpness = 0.6;
+  } else sharpness = 1.75;
+  canvas.dataset.pace = still ? 'still' : 'moving';
+  elapsed = still ? INTRO : 0;
+
   return {
     aim: (target) => {
       const moved = (['night', 'finale'] as const).some((key) => target[key] !== undefined && target[key] !== goal[key]);
@@ -168,7 +193,7 @@ export const createShelfScene = (canvas: HTMLCanvasElement, still: boolean): She
     resize: (share) => {
       const size = new Vector2(canvas.clientWidth, canvas.clientHeight);
       sunShare = share;
-      renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+      renderer.setPixelRatio(Math.min(devicePixelRatio, sharpness));
       renderer.setSize(size.x, size.y, false);
       camera.aspect = size.x / size.y;
       distance = camera.aspect < 1 ? 21 : 17;

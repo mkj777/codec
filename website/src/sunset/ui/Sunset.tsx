@@ -63,7 +63,9 @@ export const Sunset = () => {
         return;
       }
       probe.getExtension('WEBGL_lose_context')?.loseContext();
-      scene = createShelfScene(surface, matchMedia('(prefers-reduced-motion: reduce)').matches);
+      const created = await createShelfScene(surface, matchMedia('(prefers-reduced-motion: reduce)').matches);
+      if (gone) return created.dispose();
+      scene = created;
       resize();
       surface.style.opacity = '1';
     };

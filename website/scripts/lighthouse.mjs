@@ -14,6 +14,10 @@ try {
     failed ||= score < goal;
     console.log(`US-137 ${name}: ${score} (goal ${goal})`);
   }
+  const page = await (await chrome.newContext()).newPage();
+  await page.goto('http://localhost:4418/');
+  await page.waitForSelector('canvas[data-shelf=resting]');
+  console.log(`  shelf on this machine: ${await page.locator('canvas').getAttribute('data-pace')}`);
   for (const id of ['largest-contentful-paint', 'total-blocking-time', 'cumulative-layout-shift']) console.log(`  ${id}: ${lhr.audits[id].displayValue}`);
   const missed = Object.values(lhr.audits).filter((a) => a.score !== null && a.score < 0.9 && a.scoreDisplayMode !== 'informative');
   for (const audit of missed) console.log(`  ${audit.id}: ${audit.displayValue ?? audit.title}`);

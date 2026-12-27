@@ -746,7 +746,7 @@ The website lives in `website/` and presents the app under its new name, Sundown
 **Acceptance Criteria:**
 - [x] The o in the name is the sun. Behind a three-dimensional shelf of game cases it goes down as the page scrolls, the other letters follow, and it becomes night.
 - [x] The shelf is the same on every visit and lowest where the sun sets; cases do not run into each other.
-- [x] With reduced motion the shelf stands at once.
+- [x] With reduced motion, or on a PC that draws it too slowly, the shelf stands at once.
 - [x] Without WebGL the page is complete, only without the shelf.
 
 #### US-132: Download
