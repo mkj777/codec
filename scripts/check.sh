@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds and tests everything, or only the parts named: check.sh ui app core. CI calls the same script.
+# Builds and tests everything, or only the parts named: check.sh ui app core website. CI calls the same script.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$PATH:/c/Program Files (x86)/Microsoft Visual Studio/Installer"
@@ -34,7 +34,21 @@ core() {
   for job in "${jobs[@]}"; do wait "$job"; done
 }
 
-[ $# -gt 0 ] || set -- ui app core
+website() {
+  cd website
+  pnpm install --frozen-lockfile --silent
+  pnpm exec playwright install chromium
+  local jobs=()
+  pnpm check & jobs+=($!)
+  pnpm test & jobs+=($!)
+  pnpm run build & jobs+=($!)
+  for job in "${jobs[@]}"; do wait "$job"; done
+  pnpm e2e
+  pnpm lighthouse
+  cd ..
+}
+
+[ $# -gt 0 ] || set -- ui app core website
 for part in "$@"; do
   echo "== $part"
   "$part"

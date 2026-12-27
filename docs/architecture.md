@@ -79,6 +79,16 @@ It also has the official art that no database has right: Riot's games and Fortni
 
 Prices and reviews come from Steam's store API (`SteamStoreService`), which answers for fifty games at a time. They are brought up to date once a day.
 
+## The website
+
+`website/` is the page at sundown.maximiliankielholz.de: Vite, React, Base UI and Tailwind, its design tokens in `src/index.css`. The build renders the page once to HTML (`scripts/prerender.mjs`), so search engines read it without JavaScript; the browser takes it over from there.
+
+The code is split by topic, not by kind: `sunset` (the opening), `replay` (the search one can run), `product` (what the app does, questions), `distribution` (release and download) and `seo` (title, description, structured data). Each keeps its facts and rules in `domain`, which imports no library, and shows them in `ui`; `infrastructure` is for what talks to the outside; so far no topic needs it. `shared/ui` has what several of them use. `tests/unit/architecture.test.ts` guards this.
+
+The valley of the opening is three pictures in `public/hero`: the whole view, its foreground cut out, and the foreground by night. The name stands between the view and the foreground, so it sinks behind the mountains; scrolling only moves the letters and fades the pictures. After a release, the version, size and installer name in `distribution/domain/release.ts` change; from 0.10.0 on the note about the old name disappears by itself. The same state is written out by hand in `public/llms.txt` (released version and name), in the labels in `replay/domain/search-replay.ts` ("next version") and in the download test in `tests/e2e/visitor.spec.ts`, which change with it. `node scripts/pictures.mjs` takes the preview picture and the icon anew from the built page.
+
+`scripts/check.sh website` runs the types, the unit tests, the browser tests with Playwright and Lighthouse, all headless.
+
 ## Rules
 
 ### Closing keeps the data

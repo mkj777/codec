@@ -1,0 +1,16 @@
+# Sundown
+
+> Sundown (formerly Codec) is a free, open source game library and launcher for Windows 10 and 11. It finds games from Steam, Epic Games, Riot Games and plain folders, puts them in one library and starts each through its own launcher.
+
+- Price: free, MIT license, no account needed, no ads, no telemetry
+- Platform: Windows 10 and 11, 64-bit. No macOS or Linux version
+- Released version: 0.8.0, still under the name Codec. The website shows 0.10.0, which comes next
+- First search with 0.10.0: 40 games in 1.2 seconds, measured on one PC in December 2026
+- Not included: plugins, emulators, themes made by others
+- Made by Maximilian Kielholz, with Leon Terme
+
+## Links
+
+- [Website](https://sundown.maximiliankielholz.de/): features, measurements, questions
+- [Source code](https://github.com/mkj777/codec): repository and full history
+- [Releases](https://github.com/mkj777/codec/releases): installer and release notes

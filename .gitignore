@@ -369,3 +369,5 @@ FodyWeavers.xsd
 /demo/
 /ui/node_modules/
 /ui/dist/
+/website/node_modules/
+/website/dist/

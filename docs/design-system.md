@@ -189,6 +189,18 @@ Easing is `CodecEase`, spline `0.2, 0.7, 0.2, 1`. Nothing bounces.
 
 Launch: eight cover tiles, four across and two down so that the picture lies as wide as the window, 120x180 each, rise in from 120 ms (with fewer than eight games one row of up to four), 70 ms apart, 360 ms each; an orange line sweeps the mosaic from 450 ms (870 ms crossing, gone by 1320); the mosaic contracts to 0.84 at 1350 and settles to 0.28 opacity at 1450; the app icon, 96 px and without a word beside it, fades up at 1480. The overlay holds until both a 2.2 s floor and the library load are done, then leaves over 300 ms scaling to 1.035. A failed load still dismisses it. With Windows animations off it shows the resting composition for 450 ms and leaves without motion, and nothing else in the app moves either.
 
+## Website and the name Sundown
+
+The new name is Sundown; the app still says Codec until its own renaming, and the rules under "Brand" hold for it until then. The website shows the new identity:
+
+- **The sun is the o.** The wordmark is "Sundown" in Gabarito, and its o is a flat orange disc that sets behind the mountains of a painted valley, watched by a red panda beside a glowing handheld. The mark is a sun behind five game cases. Every icon on the page has that sun in it.
+- **Colours** are tokens in `website/src/index.css`: dusk `#26384A`, night `#121A25`, paper `#FFF0DC`, haze `#B3BCC6` for quiet text and the sun `#FF6A3D`, which belongs to the sun itself, the icons and the search. The light of the handheld is `#FFC673`.
+- **Motion** happens once: the sun falls into the word, an icon plays when it comes into view. After that only scrolling, the pointer and clicks move anything.
+- **The download button** belongs to the valley: under the pointer it turns to night, its icon glows like the handheld and fireflies rise from it; a click answers with "On its way". It is dark in both places, because the orange belongs to the sun: small at the lower right of the opening (on a phone under the text), large with a glowing icon at the end. Only one download button is in view at a time.
+- **The opening's text** is centred in the free sky between the top edge and the name, a little above the middle (45 % of the free room above, 55 % below).
+- **The header** stays away while the large name stands: it slides in once the name has set, so "Sundown" is on the screen once.
+- **The end of the page** is the valley by night, free of text. It moves up with the footer and its meadow fades into the footer's night blue, so there is no edge.
+
 ## Brand
 
 Codec promises two things: it is the fastest game library there is, and the calmest. The line for both is "Fast when you ask. Asleep when you don't."
