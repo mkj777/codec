@@ -90,3 +90,4 @@ One line per decision: `YYYY-MM-DD: decision — short reason`. Oldest first.
 2026-12-27: The website moves into this repository, in `website/`, built anew with Vite, React, Base UI and Tailwind and split by topic (Domain-Driven Design) — one place for the app and what is said about it.
 2026-12-27: The website is rendered to HTML at build time — the old page showed search engines 22 words and got no visitor from them.
 2026-12-27: Phones draw the shelf of the website on half the screen and with a simpler material — it was not smooth there, and a frame now takes about a third of the time.
+2026-12-27: CI and the package check run for a pull request only once it is ready for review, not while it is a draft — a draft is still being worked on, so its pushes need no run of their own.

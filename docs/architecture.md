@@ -102,13 +102,13 @@ A surface that fades out (Details, Game Settings, an overlay, Options, a notice)
 ## Releases
 
 - A tag `v1.2.3` on `master` starts `.github/workflows/release.yml`. The version comes from the tag alone; the project files stay at 0.0.0. When Codec's server does not answer, the release stops right there.
-- `package.yml` builds the package with `scripts/package.ps1` and tries it out with `scripts/try-package.ps1` on a runner: the published version updates to it, it starts, it updates itself, it is installed from scratch, waits in the tray and is removed. A pull request that changes the packaging runs the same.
+- `package.yml` builds the package with `scripts/package.ps1` and tries it out with `scripts/try-package.ps1` on a runner: the published version updates to it, it starts, it updates itself, it is installed from scratch, waits in the tray and is removed. A pull request that changes the packaging runs the same once it is ready for review.
 - Then the release waits for the CI of that commit, publishes all files at once and checks that the latest release serves the new version. Every installed Codec and the download button of the website read from there, so the name `Codec-win-Setup.exe`, the package id `Codec` and the channel `win` must stay.
 - To take a release back, turn it into a draft on GitHub.
 - `vpk` is pinned in `.config/dotnet-tools.json` to the version of the Velopack package in `Codec.Core`.
 
 ## Verification
 
-`scripts/check.sh` builds and tests everything. CI (`ci.yml`) runs it for every pull request and for `master`, the interface and the app beside the core. Tests never touch real app data: every C# path resolves through `AppDataPaths.Root`, which `Codec.Tests` redirects to a temp folder and which throws in a test host without a redirect. Every story in `prd.md` needs a test: a C# test names it as `Trait("Story", "US-050")`, a Rust test in its own name, `us_084_…`.
+`scripts/check.sh` builds and tests everything. CI (`ci.yml`) runs it for every pull request that is ready for review (not for drafts) and for `master`, the interface and the app beside the core. Tests never touch real app data: every C# path resolves through `AppDataPaths.Root`, which `Codec.Tests` redirects to a temp folder and which throws in a test host without a redirect. Every story in `prd.md` needs a test: a C# test names it as `Trait("Story", "US-050")`, a Rust test in its own name, `us_084_…`.
 
 `scripts/drive.ps1` uses the running app like a player and saves pictures of the window; `.claude/skills/verify` explains it. It runs Codec on a desktop of its own that no screen shows and posts messages to the window, so it takes neither the pointer nor the focus from whoever works at the PC, and it works while the PC is locked. It moves the pointer the way Windows does: it asks the window what lies there first. With `CODEC_SYNTHETIC_INPUT` set, Play reports what it would start instead of starting it, and with `CODEC_QUIET` no background work starts by itself.
