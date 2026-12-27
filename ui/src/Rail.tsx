@@ -9,7 +9,7 @@ import { configure, isModal, set, type Game, useAnswer, useApp, useReady } from 
 const ROW = 32;
 const USUAL = 240;
 
-/** The search, and below it what was played, back through time. */
+/** The search, and below it every game: what was played, back through time, then what never was. */
 export function Rail() {
   const covered = useApp(isModal);
   return (
@@ -188,7 +188,7 @@ function History() {
           )}
         </div>
       </div>
-      {!lines.length && <p class="absolute top-2 left-[17px] text-muted">What you play shows up here.</p>}
+      {!lines.length && <p class="absolute top-2 left-[17px] text-muted">Your games show up here.</p>}
       <div class="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-linear-to-t from-rail to-transparent" />
     </div>
   );

@@ -194,10 +194,11 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 **Description:** As a player, I want to see what I played and when, so that I find my way back to it.
 
 **Acceptance Criteria:**
-- [x] The rail holds the search and below it every game that was played, latest first, under headings in the design's colour: This week, This month, months by name, then years.
+- [x] The rail holds the search and below it every game under headings in the design's colour. What was played comes first, latest on top: This week, This month, months by name, then years.
+- [x] What was never played stands at the end under "Never played", installed games before the others, each by name. Before anything was played that is the whole list, so the first start never shows an empty rail.
 - [x] Each row shows the game's icon (or a placeholder) and its name, truncated rather than scrolling sideways. A game that is no longer installed is muted.
 - [x] Rows answer in the design's wash on hover and selection; the current game is marked however it was opened.
-- [x] The list fades out at the lower edge of the window. With no history it says "What you play shows up here."
+- [x] The list fades out at the lower edge of the window. With no games it says "Your games show up here."
 - [x] Neither a wordmark, nor the mascot, nor Options stands in the rail.
 
 #### US-022: Rail hover stays smooth

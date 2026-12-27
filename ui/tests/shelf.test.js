@@ -21,9 +21,15 @@ test("US-021: how long ago is told in calendar days, so late last night was yest
   assert.deepEqual(words, ["Today", "Yesterday", "13 days ago", "2 weeks ago", "2 months ago", "12 months ago", "A year ago", "2 years ago"]);
 });
 
-test("US-021: the history names each stretch once and leaves out what was never played", () => {
+test("US-021: the history names each stretch once and ends with what was never played", () => {
   const games = [game("old", { played: before(500) }), game("never"), game("today", { played: before(0) }), game("monday", { played: before(5) })];
-  assert.deepEqual(ids(history(games, now)), ["This week", "today", "monday", "2025", "old"]);
+  assert.deepEqual(ids(history(games, now)), ["This week", "today", "monday", "2025", "old", "Never played", "never"]);
+});
+
+test("US-021: before anything was played every game stands under one heading, installed ones first", () => {
+  const games = [game("away", { installed: false }), game("b"), game("a", { source: "Epic Games" })];
+  assert.deepEqual(ids(history(games, now)), ["Never played", "a", "b", "away"]);
+  assert.deepEqual(history([], now), []);
 });
 
 test("US-014: unplayed are installed Steam games without a session, shortest first, once anything was played", () => {

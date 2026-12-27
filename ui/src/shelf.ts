@@ -51,12 +51,12 @@ export function ago(played: string, now = new Date()) {
   return years === 1 ? "A year ago" : `${years} years ago`;
 }
 
-/** What was played, latest first, with the name of each stretch of time before its games. */
+/** Every game under the stretch of time it was last played in, latest first, and what was never played at the end, installed games before the others. */
 export function history(games: Game[], now = new Date()): (string | Game)[] {
-  const played = games.filter((g) => g.played).sort((a, b) => compare(b.played!, a.played!) || byName(a, b));
+  const order = (a: Game, b: Game) => compare(b.played ?? "", a.played ?? "") || (a.played ? 0 : +b.installed - +a.installed) || byName(a, b);
   let last = "";
-  return played.flatMap((game) => {
-    const at = span(game.played!, now);
+  return [...games].sort(order).flatMap((game) => {
+    const at = game.played ? span(game.played, now) : "Never played";
     if (at === last) return [game];
     last = at;
     return [at, game];
