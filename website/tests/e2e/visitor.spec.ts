@@ -1,11 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
-const canvas = (page: Page) => page.locator('canvas[data-shelf]');
-const frames = (page: Page) => canvas(page).evaluate((c: HTMLCanvasElement) => Number(c.dataset.frames ?? 0));
-const settled = async (page: Page) => {
-  await expect(canvas(page)).toHaveAttribute('data-shelf', 'resting', { timeout: 20_000 });
-};
 const sunTop = (page: Page) => page.getByTestId('sun').evaluate((el) => el.getBoundingClientRect().top);
 
 test('US-130 the first screen says what Sundown is and offers the download', async ({ page }) => {
@@ -65,60 +60,41 @@ test('US-132 a click on the button says that the download starts', async ({ page
   expect((await button.boundingBox())!.width).toBe(width);
 });
 
-test('US-138 the shelf keeps its size when the address bar of a phone comes and goes', async ({ page }) => {
-  await page.goto('/');
-  await settled(page);
-  const size = () => canvas(page).getAttribute('data-size');
-  const before = await size();
-  const drawn = await frames(page);
-  await expect(canvas(page)).toHaveClass(/lvh/);
-  for (let i = 0; i < 5; i++) await page.evaluate(() => dispatchEvent(new Event('resize')));
-  await page.waitForTimeout(300);
-  expect(await size()).toEqual(before);
-  expect(await frames(page)).toBe(drawn);
-});
-
-test('US-131 the sun is the o and sets behind the shelf as the page scrolls', async ({ page }) => {
-  await page.goto('/');
-  await settled(page);
-  const before = await sunTop(page);
-  await page.evaluate(() => scrollTo({ top: innerHeight * 0.5, behavior: 'instant' }));
-  await expect.poll(() => sunTop(page)).toBeGreaterThan(before + 100);
-});
-
-test('US-131 with reduced motion the shelf stands at once', async ({ page }) => {
+test('US-130 the text stands in the free sky, a little above its middle', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
-  await settled(page);
-  expect(await frames(page)).toBeLessThanOrEqual(6);
-});
-
-test('US-131 without WebGL the page is complete', async ({ page }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.addInitScript(() => {
-    Reflect.deleteProperty(window, 'OffscreenCanvas');
-    HTMLCanvasElement.prototype.getContext = () => null;
+  const [above, below] = await page.evaluate(() => {
+    const sky = document.querySelector('[data-testid=sky-text]')!.getBoundingClientRect().bottom;
+    const parts = [...document.querySelectorAll('[data-testid=sky-text] :is([data-claim], p, a)')].map((e) => e.getBoundingClientRect()).filter((box) => box.top < sky);
+    return [Math.min(...parts.map((box) => box.top)), sky - Math.max(...parts.map((box) => box.bottom))];
   });
+  expect(above).toBeGreaterThan(30);
+  expect(above / (above + below)).toBeGreaterThan(0.33);
+  expect(above / (above + below)).toBeLessThan(0.5);
+});
+
+test('US-131 the sun is the o and sets behind the mountains as the page scrolls', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
-  await expect(canvas(page)).toHaveAttribute('data-shelf', 'unavailable', { timeout: 20_000 });
+  const before = await sunTop(page);
+  const layer = (selector: string) => page.locator(selector).evaluate((el) => Number(getComputedStyle(el).zIndex));
+  expect(await layer('[data-testid=valley]')).toBeGreaterThan(await layer('[data-testid=word]'));
+  await page.evaluate(() => scrollTo({ top: innerHeight * 0.5, behavior: 'instant' }));
+  await expect.poll(() => sunTop(page)).toBeGreaterThan(before + 100);
+  await page.evaluate(() => scrollTo({ top: innerHeight, behavior: 'instant' }));
+  await expect.poll(() => page.getByTestId('valley-night').evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+});
+
+test('US-131 without the pictures the page is complete', async ({ page }) => {
+  await page.route('**/hero/**', (route) => route.abort());
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expect(page.getByRole('main').getByRole('link', { name: 'Download for Windows' }).first()).toBeVisible();
-  expect(errors).toEqual([]);
 });
 
-test('US-131 without a thread for the shelf the page draws it itself', async ({ page }) => {
-  await page.addInitScript(() => Reflect.deleteProperty(window, 'OffscreenCanvas'));
+test('US-138 nothing moves while nobody does anything', async ({ page }) => {
   await page.goto('/');
-  await settled(page);
-  expect(await frames(page)).toBeGreaterThan(0);
-});
-
-test('US-138 nothing is drawn while nobody does anything', async ({ page }) => {
-  await page.goto('/');
-  await settled(page);
-  const before = await frames(page);
-  await page.waitForTimeout(1500);
-  expect(await frames(page)).toBe(before);
+  await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length), { timeout: 8000 }).toBe(0);
 });
 
 test('US-132 every download link leads to the installer, and the page says what it is', async ({ page }) => {
@@ -168,7 +144,6 @@ test('US-137 no accessibility violations, no sideways scrolling, no errors', asy
   page.on('pageerror', (e) => errors.push(e.message));
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
-  await settled(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(', ')}`)).toEqual([]);

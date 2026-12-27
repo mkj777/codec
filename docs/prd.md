@@ -739,17 +739,17 @@ The website lives in `website/` and presents the app under its new name, Sundown
 - [x] The page has one main heading: the name and "One library to rule them all".
 - [x] The name stands on the screen once: the header with the small name and the links appears only when the large name has set.
 - [x] At any place on the page at most one download button is in view; the one in the header steps in when the large one is gone.
+- [x] Headline and sentence stand centred in the free sky, a little above its middle, on every screen size.
 - [x] What it is, that it is free, that it runs on Windows, and the download are visible without scrolling, on a desktop and on a phone.
 
-#### US-131: The sun sets behind the shelf
+#### US-131: The sun sets behind the mountains
 **Status:** Verified
 **Description:** As a visitor, I want an opening I remember, so that I recognise Sundown again.
 
 **Acceptance Criteria:**
-- [x] The o in the name is the sun. Behind a three-dimensional shelf of game cases it goes down as the page scrolls, the other letters follow, and it becomes night.
-- [x] The shelf is the same on every visit and lowest where the sun sets; cases do not run into each other.
-- [x] With reduced motion, or on a PC that draws it too slowly, the shelf stands at once.
-- [x] Without WebGL the page is complete, only without the shelf.
+- [x] The o in the name is the sun. It goes down behind the mountains of a painted valley as the page scrolls, the other letters follow, and it becomes night; only the lantern beside the red panda stays lit.
+- [x] Nothing of the painted sky lies in front of the sun.
+- [x] Without the pictures the page is complete.
 
 #### US-132: Download
 **Status:** Verified
@@ -807,17 +807,14 @@ The website lives in `website/` and presents the app under its new name, Sundown
 **Description:** As a visitor, I want the page to leave my PC alone, so that it behaves like the app.
 
 **Acceptance Criteria:**
-- [x] The shelf is drawn only while something moves.
-- [x] Only the cases that fit on the screen are built, and the graphics card moves them, not the processor.
-- [x] When the address bar of a phone comes and goes, the shelf keeps its size and is not built anew.
+- [x] Once the opening has played, nothing on the page moves until the visitor scrolls, points or clicks.
 
 #### US-139: The website keeps its layers apart
 **Status:** Verified
 **Description:** As a developer, I want rules and facts separate from their display, so that both can change alone.
 
 **Acceptance Criteria:**
-- [x] Each topic has its own folder with `domain`, `ui` and `infrastructure`; the domain imports neither of the others nor a library.
-- [x] Only infrastructure uses three.js.
+- [x] Each topic has its own folder with `domain` and `ui`, and `infrastructure` where something outside is involved; the domain imports neither of the others nor a library.
 
 ## 5. Functional requirements
 

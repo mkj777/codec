@@ -31,8 +31,6 @@
   --text-word: 25.2vw;
   --text-word--line-height: 0.8;
 
-  --image-dusk: linear-gradient(#26384a 0%, #4c5a68 30%, #a07f78 54%, #e8a57c 72%, #ffd3a0 88%);
-  --image-afterglow: linear-gradient(#17212e 0%, #263344 38%, #6b4c55 66%, #c4604a 90%);
   --image-night: linear-gradient(#0e151f 0%, #121a25 50%, #1d2a3a 100%);
 
   --radius-case: 3px;
@@ -62,6 +60,8 @@
 }
 
 @layer base {
+  :root { --sky: calc(83lvh - 18.5vw); }
+  @media (orientation: portrait) { :root { --sky: calc(73lvh - 18.5vw); } }
   html { scroll-behavior: smooth; scroll-padding-top: 6rem; background: var(--color-night); }
   body { font-family: var(--font-sans); font-size: var(--text-body); line-height: var(--text-body--line-height); color: var(--color-paper); overflow-x: clip; }
   h1, h2, h3 { text-wrap: balance; }

@@ -91,3 +91,4 @@ One line per decision: `YYYY-MM-DD: decision — short reason`. Oldest first.
 2026-12-27: The website is rendered to HTML at build time — the old page showed search engines 22 words and got no visitor from them.
 2026-12-27: Phones draw the shelf of the website on half the screen and with a simpler material — it was not smooth there, and a frame now takes about a third of the time.
 2026-12-27: CI and the package check run for a pull request only once it is ready for review, not while it is a draft — a draft is still being worked on, so its pushes need no run of their own.
+2026-12-27: A painted valley replaces the three-dimensional shelf in the opening of the website, and three.js goes — it has more mood, works on every device and costs the PC nothing.

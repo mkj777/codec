@@ -13,8 +13,3 @@ test('US-139 the domain knows neither React nor the browser libraries nor outer 
       expect(/\/(ui|infrastructure)\//.test(target), `${file} imports ${target}`).toBe(false);
     }
 });
-
-test('US-139 only infrastructure talks to three.js', () => {
-  for (const { file, text } of sources)
-    if (imports(text).some((i) => i === 'three' || i.startsWith('three/'))) expect(file).toContain('/infrastructure/');
-});

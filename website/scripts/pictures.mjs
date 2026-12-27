@@ -8,7 +8,7 @@ try {
   const og = await browser.newPage({ viewport: { width: 1200, height: 630 }, reducedMotion: 'reduce' });
   await og.goto('http://localhost:4419/');
   await og.addStyleTag({ content: 'header, main section a { display: none !important }' });
-  await og.waitForSelector('canvas[data-shelf=resting]');
+  await og.waitForSelector('[data-testid=sun]');
   await og.waitForTimeout(700);
   await og.screenshot({ path: 'public/og.png' });
   const icon = await browser.newPage({ viewport: { width: 180, height: 180 } });

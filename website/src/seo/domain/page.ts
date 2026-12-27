@@ -9,7 +9,7 @@ export const page = {
   title: 'Sundown: free game launcher for all your PC games',
   description: 'Sundown is a free, open source game library for Windows. It puts your games from Steam, Epic, Riot and plain folders in one place.',
   image: `${url}og.png`,
-  imageText: 'The word Sundown behind a shelf of game cases at dusk. The o is the setting sun.',
+  imageText: 'The word Sundown sinking behind mountains and a lake at dusk. The o is the setting sun, and a red panda watches it.',
 };
 
 type Node = { '@type': string; [key: string]: unknown };
