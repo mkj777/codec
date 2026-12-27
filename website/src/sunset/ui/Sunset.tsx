@@ -125,7 +125,7 @@ export const Sunset = () => {
               ),
             )}
           </span>
-          <span ref={claim} className="absolute top-12 left-5 z-3 max-w-[11em] text-claim font-bold md:top-[9svh] md:left-10">One shelf for every game on your PC</span>
+          <span ref={claim} className="absolute top-12 left-5 z-3 max-w-[11em] text-claim font-bold md:top-[9svh] md:left-10">One library to rule them all</span>
         </h1>
         <div ref={pitch} className="absolute top-34 right-5 left-5 z-3 flex flex-col items-start gap-6 md:top-[9svh] md:right-10 md:left-auto md:w-[26rem]">
           <p>Sundown is a free game library for Windows. It finds your games wherever they are installed, and starts them from one place.</p>

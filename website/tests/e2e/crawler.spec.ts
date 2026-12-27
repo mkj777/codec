@@ -4,7 +4,7 @@ test.skip(({ isMobile }) => isMobile);
 
 test('US-136 the whole text is in the HTML, without JavaScript', async ({ request }) => {
   const html = await (await request.get('/')).text();
-  for (const text of ['every game on your PC', 'Forty games in 1.2 seconds', 'Is Sundown an alternative to Playnite?', 'Playnite is the better choice if', 'Riot Games', 'application/ld+json', 'rel="canonical" href="https://sundown.maximiliankielholz.de/"'])
+  for (const text of ['One library to rule them all', 'Forty games in 1.2 seconds', 'Is Sundown an alternative to Playnite?', 'Playnite is the better choice if', 'Riot Games', 'application/ld+json', 'rel="canonical" href="https://sundown.maximiliankielholz.de/"'])
     expect(html).toContain(text);
   expect(html.match(/<h1/g)).toHaveLength(1);
 });

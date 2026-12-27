@@ -7,7 +7,7 @@ const person = 'https://www.maximiliankielholz.de/#person';
 export const page = {
   url,
   title: 'Sundown: free game launcher for all your PC games',
-  description: 'Sundown is a free, open source game library for Windows. It puts your games from Steam, Epic, Riot and plain folders on one shelf.',
+  description: 'Sundown is a free, open source game library for Windows. It puts your games from Steam, Epic, Riot and plain folders in one place.',
   image: `${url}og.png`,
   imageText: 'The word Sundown behind a shelf of game cases at dusk. The o is the setting sun.',
 };

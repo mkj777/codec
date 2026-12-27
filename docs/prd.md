@@ -736,7 +736,7 @@ The website lives in `website/` and presents the app under its new name, Sundown
 **Description:** As a visitor, I want to know at once what Sundown is, so that I can decide whether to stay.
 
 **Acceptance Criteria:**
-- [x] The page has one main heading: the name and "One shelf for every game on your PC".
+- [x] The page has one main heading: the name and "One library to rule them all".
 - [x] The name stands on the screen once: the header with the small name and the links appears only when the large name has set.
 - [x] At any place on the page at most one download button is in view; the one in the header steps in when the large one is gone.
 - [x] What it is, that it is free, that it runs on Windows, and the download are visible without scrolling, on a desktop and on a phone.

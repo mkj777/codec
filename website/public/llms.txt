@@ -1,6 +1,6 @@
 # Sundown
 
-> Sundown (formerly Codec) is a free, open source game library and launcher for Windows 10 and 11. It finds games from Steam, Epic Games, Riot Games and plain folders, puts them on one shelf and starts each through its own launcher.
+> Sundown (formerly Codec) is a free, open source game library and launcher for Windows 10 and 11. It finds games from Steam, Epic Games, Riot Games and plain folders, puts them in one library and starts each through its own launcher.
 
 - Price: free, MIT license, no account needed, no ads, no telemetry
 - Platform: Windows 10 and 11, 64-bit. No macOS or Linux version

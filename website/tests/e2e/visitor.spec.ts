@@ -11,9 +11,15 @@ const sunTop = (page: Page) => page.getByTestId('sun').evaluate((el) => el.getBo
 test('US-130 the first screen says what Sundown is and offers the download', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName(/Sundown.*every game on your PC/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName(/Sundown.*One library to rule them all/);
   await expect(page.getByText(/free game library for Windows/).first()).toBeInViewport();
   await expect(page.getByRole('main').getByRole('link', { name: 'Download for Windows' }).first()).toBeInViewport({ ratio: 1 });
+});
+
+test('US-130 the main heading says one library to rule them all', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/One library to rule them all$/);
+  await expect(page.locator('body')).not.toContainText(/shelf/i);
 });
 
 test('US-130 the header waits until the large name has set', async ({ page }) => {

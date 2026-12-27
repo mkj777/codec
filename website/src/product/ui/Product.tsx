@@ -73,7 +73,7 @@ export const Product = () => (
       <section className="grid gap-10 lg:grid-cols-[1fr_1.6fr]">
         <h2 className="text-title font-bold lg:text-[3rem]">Where it finds your games</h2>
         <table className="w-full border-t-2 border-line text-left">
-          <thead className="sr-only"><tr><th scope="col">Source</th><th scope="col">How its games get on the shelf</th></tr></thead>
+          <thead className="sr-only"><tr><th scope="col">Source</th><th scope="col">How its games get into the library</th></tr></thead>
           <tbody>
             {sources.map((source) => (
               <tr key={source.name} className="border-b-2 border-line align-baseline max-sm:block max-sm:py-4">

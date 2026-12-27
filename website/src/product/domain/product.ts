@@ -5,7 +5,7 @@ export const features: Feature[] = [
   { icon: 'find', name: 'Finds your games', text: 'Looks through your PC for games from Steam, Epic Games, Riot Games and plain folders. Anything it misses, you add by hand.' },
   { icon: 'launch', name: 'Starts them where they belong', text: 'Every game opens through its own launcher. Steam games you have not installed yet are installed from here.' },
   { icon: 'page', name: 'Gives every game a page', text: 'Artwork, release date, price, reviews, screenshots, trailers, and how long the game takes to finish.' },
-  { icon: 'steam', name: 'Connects to Steam', text: 'Scan a QR code with your phone. The games you own join the shelf, along with your achievements.' },
+  { icon: 'steam', name: 'Connects to Steam', text: 'Scan a QR code with your phone. The games you own join your library, along with your achievements.' },
   { icon: 'favourite', name: 'Keeps favourites on top', text: 'Right-click a game to mark it. Search by name, or list what is short, new, large or not installed.' },
   { icon: 'update', name: 'Updates itself', text: 'Install it once. New versions arrive on their own.' },
 ];
