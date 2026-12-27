@@ -12,5 +12,5 @@
 ## Links
 
 - [Website](https://sundown.maximiliankielholz.de/): features, measurements, questions
-- [Source code](https://github.com/mkj777/codec): repository and full history
-- [Releases](https://github.com/mkj777/codec/releases): installer and release notes
+- [Source code](https://github.com/mkj777/sundown): repository and full history
+- [Releases](https://github.com/mkj777/sundown/releases): installer and release notes
