@@ -11,7 +11,7 @@ export type ShelfScene = {
 
 const TONES = ['#22303f', '#2c3d4e', '#5b3a3c', '#7a4a3e', '#3d4b45', '#8a7560', '#1c2733', '#4a4256'];
 const INTRO = 1.7;
-const SLOW_FRAME = 45;
+const SLOW_FRAME = 30;
 
 const caseShader = (material: MeshStandardMaterial | MeshLambertMaterial, uniforms: Record<string, { value: unknown }>) => {
   material.onBeforeCompile = (shader) => {
@@ -182,11 +182,13 @@ export const createShelfScene = async (canvas: HTMLCanvasElement, calm: boolean)
     request = requestAnimationFrame(draw);
   };
 
-  const timeOneFrame = () => {
-    const gl = renderer.getContext();
+  const timeOneFrame = async () => {
     const start = performance.now();
     renderer.render(scene, camera);
-    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    const drawn = context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE, 0)!;
+    context.flush();
+    while (context.getSyncParameter(drawn, context.SYNC_STATUS) !== context.SIGNALED && performance.now() - start < 3000) await new Promise((next) => setTimeout(next, 4));
+    context.deleteSync(drawn);
     return performance.now() - start;
   };
   camera.position.set(0, 4, distance);
@@ -196,8 +198,8 @@ export const createShelfScene = async (canvas: HTMLCanvasElement, calm: boolean)
   stock(4);
   uniforms.uTime.value = INTRO;
   await renderer.compileAsync(scene, camera);
-  timeOneFrame();
-  if (timeOneFrame() * 4 > SLOW_FRAME) {
+  await timeOneFrame();
+  if ((await timeOneFrame()) > SLOW_FRAME) {
     still = true;
     sharpness = 0.6;
   } else sharpness = phone ? 1.5 : 1.75;
