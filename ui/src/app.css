@@ -6,12 +6,12 @@
   --surface: #242427;
   --raised: #2b2b2e;
   --rail: #17171a;
-  --primary: #ff9e8a;
-  --on-primary: #2b100c;
+  --primary: #d95f43;
+  --on-primary: #1f0d08;
   --star: #d4a832;
   --star-wash: #d4a83218;
   --star-line: #d4a83255;
-  --danger: #ff5a52;
+  --danger: #f2607a;
   --ink: #ffffff;
   --ink-soft: #ffffffcc;
   --ink-quiet: #ffffffb3;
@@ -29,7 +29,7 @@
   --wash-selected: #ffffff1c;
   --row-hover: #ffffff12;
   --row-selected: #ffffff24;
-  --primary-line: #ff9e8a52;
+  --primary-line: #d95f4352;
   --play: #1e1e2086;
   --thumb: #ffffff26;
   --chrome: #2b2b2eeb;

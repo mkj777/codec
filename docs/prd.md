@@ -496,7 +496,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Acceptance Criteria:**
 - [x] Options shows both designs as small pictures of the player's own shelf; a click recolours the whole app at once, without a restart. Classic is the default.
 - [ ] The choice is saved and applied before the first frame at the next launch.
-- [x] Classic is near-black grey with one accent, coral, on what is active or comes next; the favourite gold stays.
+- [x] Classic is near-black grey with one accent, a calm orange-red, on what is active or comes next; the favourite gold stays.
 - [ ] Onboarding and the startup overlay look right in both designs.
 - [ ] Verify in the running app.
 
