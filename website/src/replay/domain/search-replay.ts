@@ -3,7 +3,7 @@ export type Contestant = { version: string; label: string; seconds: number; game
 export const shelfSize = 40;
 
 export const contestants: [Contestant, Contestant] = [
-  { version: '0.10.0', label: 'next version', seconds: 1.2, games: 40, headStart: { games: 20, seconds: 0.1 } },
+  { version: '0.10.0', label: 'today', seconds: 1.2, games: 40, headStart: { games: 20, seconds: 0.1 } },
   { version: '0.8.0', label: 'July 2026', seconds: 17, games: 37, headStart: { games: 0, seconds: 0 } },
 ];
 

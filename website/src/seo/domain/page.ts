@@ -22,7 +22,7 @@ export const structuredData = (): { '@context': string; '@graph': Node[] } => ({
       '@type': 'SoftwareApplication',
       '@id': `${url}#software`,
       name: 'Sundown',
-      alternateName: ['Codec', 'Sundown game launcher'],
+      alternateName: ['Sundown game launcher'],
       url,
       description: page.description,
       image: page.image,

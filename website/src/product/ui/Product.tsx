@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { firstSundown, repository } from '../../distribution/domain/release';
+import { repository } from '../../distribution/domain/release';
 import { SearchReplay } from '../../replay/ui/SearchReplay';
 import { features, measurements, sources } from '../domain/product';
 import { FeatureIcon } from './FeatureIcon';
@@ -66,7 +66,7 @@ export const Product = () => (
           ))}
         </dl>
         <p className="mt-10 text-fine text-haze">
-          Measured with version {firstSundown} on 24 and 25 December 2026. <a className="text-paper underline underline-offset-4" href={`${repository}#fast-when-you-ask`}>All measurements</a>
+          Measured with version 0.10.0 on 24 and 25 December 2026. <a className="text-paper underline underline-offset-4" href={`${repository}#fast-when-you-ask`}>All measurements</a>
         </p>
       </section>
 

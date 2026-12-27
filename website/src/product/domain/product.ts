@@ -33,5 +33,4 @@ export const questions = [
   { question: 'Is Sundown an alternative to Playnite?', answer: 'For a quick, quiet library that looks after itself, yes. Playnite is the better choice if you want plugins, emulators or themes made by others: Sundown has none of these.' },
   { question: 'Does Sundown collect data about me?', answer: 'There is no telemetry. The app goes online for game data and updates and for nothing else, and your library stays in a file on your PC.' },
   { question: 'Does it run on Windows 11, macOS or Linux?', answer: 'It runs on Windows 10 and Windows 11, 64-bit. There is no version for macOS or Linux.' },
-  { question: 'What happened to Codec?', answer: 'Codec is the old name of Sundown. It is the same app, and an installed Codec updates itself.' },
 ];
