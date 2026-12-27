@@ -194,12 +194,12 @@ Launch: eight cover tiles, four across and two down so that the picture lies as 
 The new name is Sundown; the app still says Codec until its own renaming, and the rules under "Brand" hold for it until then. The website shows the new identity:
 
 - **The sun is the o.** The wordmark is "Sundown" in Gabarito, and its o is a flat orange disc that sets behind the mountains of a painted valley, watched by a red panda beside a glowing handheld. The mark is a sun behind five game cases. Every icon on the page has that sun in it.
-- **Colours** are tokens in `website/src/index.css`: dusk `#26384A`, night `#121A25`, paper `#FFF0DC`, haze `#B3BCC6` for quiet text and the sun `#FF6A3D`, which marks actions. Text on the sun is dark, `#1F0D08`.
+- **Colours** are tokens in `website/src/index.css`: dusk `#26384A`, night `#121A25`, paper `#FFF0DC`, haze `#B3BCC6` for quiet text and the sun `#FF6A3D`, which belongs to the sun itself, the icons and the search. The light of the handheld is `#FFC673`.
 - **Motion** happens once: the sun falls into the word, an icon plays when it comes into view. After that only scrolling, the pointer and clicks move anything.
-- **The download button** is a sunset of its own: under the pointer its sun sets, it turns to night and lit cases rise at its lower edge; a click answers with "On its way". In the opening it is small, dark and at the lower right, because the orange there belongs to the sun; on a phone it stands under the text. Only one download button is in view at a time.
+- **The download button** belongs to the valley: under the pointer it turns to night, its icon glows like the handheld and fireflies rise from it; a click answers with "On its way". It is dark in both places, because the orange belongs to the sun: small at the lower right of the opening (on a phone under the text), large with a glowing icon at the end. Only one download button is in view at a time.
 - **The opening's text** is centred in the free sky between the top edge and the name, a little above the middle (45 % of the free room above, 55 % below).
 - **The header** stays away while the large name stands: it slides in once the name has set, so "Sundown" is on the screen once.
-- **Shrimp** sleeps at the very end of the page.
+- **The end of the page** is the valley by night, free of text. It moves up with the footer and its meadow fades into the footer's night blue, so there is no edge.
 
 ## Brand
 

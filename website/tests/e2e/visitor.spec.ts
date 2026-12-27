@@ -97,6 +97,29 @@ test('US-138 nothing moves while nobody does anything', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length), { timeout: 8000 }).toBe(0);
 });
 
+test('US-132 fireflies rise from the button only while the pointer is on it', async ({ page }, info) => {
+  test.skip(info.project.name === 'phone');
+  await page.goto('/');
+  const button = page.getByRole('main').getByRole('link', { name: 'Download for Windows' }).first();
+  const flying = () => page.getByTestId('fireflies').first().evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a instanceof CSSAnimation && a.playState === 'running').length);
+  expect(await flying()).toBe(0);
+  await button.hover();
+  await expect.poll(flying).toBeGreaterThan(5);
+  await page.mouse.move(5, 5);
+  await expect.poll(flying).toBe(0);
+});
+
+test('US-131 at the end the valley stands free above the footer and fades into it', async ({ page }) => {
+  await page.goto('/');
+  const gap = () => page.evaluate(() => document.querySelector('footer')!.getBoundingClientRect().top - document.querySelector('[data-testid=valley]')!.getBoundingClientRect().bottom);
+  await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
+  await expect.poll(async () => Math.abs(await gap())).toBeLessThanOrEqual(2);
+  const text = await page.locator('#download p').last().evaluate((el) => el.getBoundingClientRect().bottom / innerHeight);
+  expect(text).toBeLessThan(0.6);
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+  await expect.poll(() => page.getByTestId('valley').evaluate((el) => el.getBoundingClientRect().top)).toBe(0);
+});
+
 test('US-132 every download link leads to the installer, and the page says what it is', async ({ page }) => {
   await page.goto('/');
   const links = page.getByRole('link', { name: 'Download for Windows' });

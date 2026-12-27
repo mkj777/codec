@@ -2,7 +2,7 @@ import { currentRelease, firstSundown, isStillCodec } from '../domain/release';
 import { DownloadLink } from './DownloadLink';
 
 export const Download = () => (
-  <section id="download" data-finale className="relative z-3 flex flex-col items-center bg-linear-to-b from-night to-transparent to-40% px-6 pt-28 pb-[40svh] text-center">
+  <section id="download" data-finale className="relative z-3 flex flex-col items-center bg-linear-to-b from-night to-transparent to-40% px-6 pt-28 pb-[38svh] text-center">
     <h2 className="mb-9 text-title font-bold">Call it a day. Play something.</h2>
     <DownloadLink />
     <p className="mt-6 max-w-[34rem]">

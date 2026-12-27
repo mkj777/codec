@@ -749,6 +749,7 @@ The website lives in `website/` and presents the app under its new name, Sundown
 **Acceptance Criteria:**
 - [x] The o in the name is the sun. It goes down behind the mountains of a painted valley as the page scrolls, the other letters follow, and it becomes night; only the lantern beside the red panda stays lit.
 - [x] Nothing of the painted sky lies in front of the sun.
+- [x] At the end of the page the valley stands free above the footer and fades into it without an edge.
 - [x] Without the pictures the page is complete.
 
 #### US-132: Download
@@ -756,7 +757,7 @@ The website lives in `website/` and presents the app under its new name, Sundown
 **Description:** As a visitor, I want to download Sundown and know what I get, so that nothing surprises me.
 
 **Acceptance Criteria:**
-- [x] Under the pointer the sun in the button sets and the button turns into night with lit cases; a click answers at once that the download starts.
+- [x] Under the pointer fireflies rise from the button and its icon glows; a click answers at once that the download starts.
 - [x] Every download link leads to the installer of the latest release.
 - [x] The page names version and size, and says so while the released version still carries the old name.
 

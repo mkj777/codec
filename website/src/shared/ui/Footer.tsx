@@ -9,8 +9,8 @@ const links = [
 ];
 
 export const Footer = () => (
-  <footer className="relative z-3 bg-night px-5 py-10 text-fine text-haze md:px-10">
-    <img src="/shrimp-sleeping.svg" width="180" height="122" loading="lazy" alt="Shrimp, the red panda of Sundown, asleep." className="absolute right-[8%] bottom-full mb-[-6px] w-32 md:w-45" />
+  <footer className="relative z-3 bg-night px-5 pt-5 pb-10 text-fine text-haze md:px-10">
+    <div className="pointer-events-none absolute inset-x-0 bottom-full h-28 bg-linear-to-t from-night via-night/55 via-40% to-transparent" />
     <div className="mx-auto flex max-w-[1480px] flex-wrap justify-between gap-x-10 gap-y-5">
       <p>
         Made by <a className="text-paper underline underline-offset-4" href="https://www.maximiliankielholz.de/">Maximilian Kielholz</a>, with <a className="text-paper underline underline-offset-4" href="https://github.com/LeMIT2427">Leon Terme</a>

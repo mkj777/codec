@@ -1,0 +1,29 @@
+@keyframes arrow-drop {
+  45% { transform: translateY(24px); }
+  46% { transform: translateY(-24px); }
+}
+@keyframes firefly {
+  0% { transform: translateY(0.6rem) scale(0.4); opacity: 0; }
+  20% { opacity: 1; }
+  55% { transform: translate(var(--sway), calc(var(--rise) * -0.55)); opacity: 0.55; }
+  75% { opacity: 1; }
+  100% { transform: translateY(calc(var(--rise) * -1)) scale(0.5); opacity: 0; }
+}
+
+.download { transition: color 300ms, background-color 400ms, box-shadow 600ms, scale 200ms; }
+.download .disc { fill: var(--disc); transition: fill 300ms; }
+.download .arrow { stroke: var(--arrow); transition: stroke 300ms; }
+.fireflies { opacity: 0; transition: opacity 500ms; }
+.fireflies i { position: absolute; border-radius: 50%; background: #ffdf9e; box-shadow: 0 0 0.7rem 0.2rem rgb(255 180 92 / 0.75); opacity: 0; }
+
+.download:is(:hover, :focus-visible, [data-started]) {
+  color: #ffe9bd;
+  background-color: var(--color-night-raised);
+  box-shadow: 0 0.6rem 2.5rem rgb(255 180 92 / 0.22);
+  --disc: #ffc673;
+  --arrow: var(--color-ink);
+
+  .arrow { animation: arrow-drop 700ms ease-in-out; }
+  & + .fireflies { opacity: 1; }
+  & + .fireflies i { animation: firefly var(--time) var(--wait) ease-in-out infinite; }
+}
