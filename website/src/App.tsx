@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { Product } from './product/ui/Product';
 import { Download } from './distribution/ui/Download';
 import { Footer } from './shared/ui/Footer';
@@ -10,8 +11,8 @@ export const App = () => (
     <Header />
     <main id="main">
       <Sunset />
-      <Product />
-      <Download />
+      <Suspense><Product /></Suspense>
+      <Suspense><Download /></Suspense>
     </main>
     <Footer />
   </>

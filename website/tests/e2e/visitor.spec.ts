@@ -16,6 +16,50 @@ test('US-130 the first screen says what Sundown is and offers the download', asy
   await expect(page.getByRole('main').getByRole('link', { name: 'Download for Windows' }).first()).toBeInViewport({ ratio: 1 });
 });
 
+test('US-130 at most one download button is in view, all the way down', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const visible = () =>
+    page.locator('a[href*="releases/latest"], header a[href="#download"]').evaluateAll(
+      (links) =>
+        links.filter((link) => {
+          const { top, bottom } = link.getBoundingClientRect();
+          return bottom > 0 && top < innerHeight && link.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+        }).length,
+    );
+  await expect.poll(visible).toBe(1);
+  const height = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+  for (let share = 0; share <= 1; share += 0.05) {
+    await page.evaluate((top) => scrollTo({ top, behavior: 'instant' }), height * share);
+    await expect.poll(visible, { message: `at ${Math.round(share * 100)} %` }).toBeLessThanOrEqual(1);
+  }
+  await page.locator('#download').evaluate((section) => section.scrollIntoView({ behavior: 'instant' }));
+  await expect.poll(visible).toBe(1);
+});
+
+test('US-132 a click on the button says that the download starts', async ({ page }) => {
+  await page.route('**/releases/latest/**', (route) => route.fulfill({ status: 204 }));
+  await page.goto('/');
+  const button = page.getByRole('main').getByRole('link', { name: 'Download for Windows' }).first();
+  const width = (await button.boundingBox())!.width;
+  await button.click();
+  await expect(page.getByRole('status').first()).toHaveText('Your download is starting');
+  expect((await button.boundingBox())!.width).toBe(width);
+});
+
+test('US-138 the shelf keeps its size when the address bar of a phone comes and goes', async ({ page }) => {
+  await page.goto('/');
+  await settled(page);
+  const size = () => canvas(page).evaluate((c: HTMLCanvasElement) => [c.width, c.height]);
+  const before = await size();
+  const drawn = await frames(page);
+  await expect(canvas(page)).toHaveClass(/lvh/);
+  for (let i = 0; i < 5; i++) await page.evaluate(() => dispatchEvent(new Event('resize')));
+  await page.waitForTimeout(300);
+  expect(await size()).toEqual(before);
+  expect(await frames(page)).toBe(drawn);
+});
+
 test('US-131 the sun is the o and sets behind the shelf as the page scrolls', async ({ page }) => {
   await page.goto('/');
   await settled(page);

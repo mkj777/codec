@@ -21,6 +21,12 @@ namespace Codec.Tests.Ui
                 .SelectMany(file => Regex.Matches(File.ReadAllText(file), @"fn us_(\d+a?)_"))
                 .Select(match => $"US-{match.Groups[1].Value}");
 
+        /// <summary>A test of the website starts its name with its story, like <c>test('US-130 it does this'</c>.</summary>
+        private static IEnumerable<string> StoriesOfWebsiteTests() =>
+            Repo.Files("website/tests", "*.ts")
+                .SelectMany(file => Regex.Matches(File.ReadAllText(file), @"test\('(US-\d+a?) "))
+                .Select(match => match.Groups[1].Value);
+
         [Fact]
         public void EveryPrdStory_HasAtLeastOneTest()
         {
@@ -28,6 +34,7 @@ namespace Codec.Tests.Ui
             var stories = Regex.Matches(prd, @"^#### (US-\d+a?):", RegexOptions.Multiline).Select(m => m.Groups[1].Value).ToList();
             var tagged = Tagged("Story");
             tagged.UnionWith(StoriesOfRustTests());
+            tagged.UnionWith(StoriesOfWebsiteTests());
             var missing = stories.Where(story => !tagged.Contains(story)).ToList();
 
             Assert.True(missing.Count == 0, $"{missing.Count} of {stories.Count} stories have no test tagged Story: {string.Join(", ", missing)}");

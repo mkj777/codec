@@ -196,6 +196,7 @@ The new name is Sundown; the app still says Codec until its own renaming, and th
 - **The sun is the o.** The wordmark is "Sundown" in Gabarito, and its o is a flat orange disc that sets behind a shelf of game cases. The mark is the same picture: a sun behind five cases. Every icon on the page has that sun in it.
 - **Colours** are tokens in `website/src/index.css`: dusk `#26384A`, night `#121A25`, paper `#FFF0DC`, haze `#B3BCC6` for quiet text and the sun `#FF6A3D`, which marks actions. Text on the sun is dark, `#1F0D08`.
 - **Motion** happens once: the sun falls into the word, the cases onto the shelf, an icon plays when it comes into view. After that only scrolling, the pointer and clicks move anything.
+- **The download button** is a sunset of its own: under the pointer its sun sets, it turns to night and lit cases rise at its lower edge; a click answers with "On its way". Only one download button is in view at a time.
 - **Shrimp** sleeps at the very end of the page.
 
 ## Brand

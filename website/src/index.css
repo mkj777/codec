@@ -2,7 +2,7 @@
 @import '@fontsource-variable/gabarito/wght.css';
 @import './product/ui/icons.css';
 
-@theme {
+@theme static {
   --color-*: initial;
   --color-dusk: #26384a;
   --color-night: #121a25;
@@ -31,12 +31,25 @@
   --text-word: 25.2vw;
   --text-word--line-height: 0.8;
 
+  --image-dusk: linear-gradient(#26384a 0%, #4c5a68 30%, #a07f78 54%, #e8a57c 72%, #ffd3a0 88%);
+  --image-afterglow: linear-gradient(#17212e 0%, #263344 38%, #6b4c55 66%, #c4604a 90%);
+  --image-night: linear-gradient(#0e151f 0%, #121a25 50%, #1d2a3a 100%);
+
   --radius-case: 3px;
   --radius-window: 12px;
 
   --ease-settle: cubic-bezier(0.16, 1, 0.3, 1);
   --animate-sunfall: sunfall 1.9s var(--ease-settle) both;
 
+  --animate-sunset: sunset 0.9s ease-in-out;
+  --animate-sunset-late: sunset 0.9s 2s ease-in-out;
+
+  @keyframes sunset {
+    45% { transform: translateY(20px); opacity: 1; }
+    46% { transform: translateY(20px); opacity: 0; }
+    47% { transform: translateY(-20px); opacity: 0; }
+    55% { transform: translateY(-12px); opacity: 1; }
+  }
   @keyframes sunfall {
     from { transform: translateY(-62vh) scale(1.25); }
   }
@@ -49,13 +62,6 @@
   p { text-wrap: pretty; }
   ::selection { background: var(--color-sun); color: var(--color-ink); }
   :focus-visible { outline: 3px solid var(--color-sun-warm); outline-offset: 4px; border-radius: 4px; }
-}
-
-@utility sky {
-  background: linear-gradient(#26384a 0%, #4c5a68 30%, #a07f78 54%, #e8a57c 72%, #ffd3a0 88%);
-  &::before, &::after { content: ''; position: absolute; inset: 0; }
-  &::before { background: linear-gradient(#17212e 0%, #263344 38%, #6b4c55 66%, #c4604a 90%); opacity: calc(var(--night, 0) * 2); }
-  &::after { background: linear-gradient(#0e151f 0%, #121a25 50%, #1d2a3a 100%); opacity: calc(var(--night, 0) * 2 - 1); }
 }
 
 @media (prefers-reduced-motion: reduce) {

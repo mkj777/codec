@@ -30,6 +30,14 @@ test('US-131 the shelf is the same on every visit and lowest where the sun sets'
   expect(top(0, 1.5)).toBeLessThan(top(8, 14));
 });
 
+test('US-138 a narrow screen gets only the cases it can show', () => {
+  const phone = planShelf(6).cases;
+  const all = planShelf().cases;
+  expect(phone.length).toBeLessThan(all.length / 2);
+  expect(phone.every((c) => Math.abs(c.x) <= 6)).toBe(true);
+  expect(all).toEqual(expect.arrayContaining(phone));
+});
+
 test('US-131 cases on one board do not run into each other', () => {
   const boards = Map.groupBy(planShelf().cases.filter((c) => c.lean === 0), (c) => `${c.z.toFixed(2)}/${(c.y - c.height / 2).toFixed(2)}`);
   for (const row of boards.values()) {

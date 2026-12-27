@@ -16,7 +16,7 @@ const randomFrom = (seed: number) => () => {
 
 const floorAt = (x: number) => Math.max(0, Math.abs(x) - 3) * 0.06;
 
-export const planShelf = (): ShelfPlan => {
+export const planShelf = (reach = REACH): ShelfPlan => {
   const random = randomFrom(1910);
   const cases: Case[] = [];
   const boards: Board[] = [];
@@ -38,5 +38,5 @@ export const planShelf = (): ShelfPlan => {
       }
     }
   });
-  return { cases, boards };
+  return { cases: cases.filter((c) => Math.abs(c.x) <= reach), boards: boards.filter((b) => Math.abs(b.x) - b.width / 2 <= reach) };
 };

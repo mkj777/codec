@@ -13,15 +13,28 @@ const links = [
 export const Header = () => {
   const [open, setOpen] = useState(false);
   const [away, setAway] = useState(false);
+  const [offering, setOffering] = useState(false);
   useEffect(() => {
-    const update = () => setAway(scrollY > innerHeight * 0.95);
+    let ending = false;
+    const update = () => {
+      setAway(scrollY > innerHeight * 0.95);
+      setOffering(scrollY > 160 && !ending);
+    };
+    const finale = new IntersectionObserver(([entry]) => {
+      ending = entry.isIntersecting;
+      update();
+    }, { rootMargin: '0px 0px 80px' });
+    finale.observe(document.querySelector('[data-finale] a')!);
     update();
     addEventListener('scroll', update, { passive: true });
-    return () => removeEventListener('scroll', update);
+    return () => {
+      finale.disconnect();
+      removeEventListener('scroll', update);
+    };
   }, []);
   return (
     <header className={`fixed inset-x-0 top-0 z-10 transition-colors duration-300 ${away ? 'bg-night' : ''}`}>
-      <div className={`mx-auto flex max-w-[1560px] items-center gap-8 px-5 transition-[padding] duration-300 md:px-10 ${away ? 'py-3' : 'py-5 md:py-8'}`}>
+      <div className={`mx-auto flex max-w-[1560px] items-center px-5 transition-[padding] duration-300 md:px-10 ${away ? 'py-3' : 'py-5 md:py-8'}`}>
         <a href="/" className="group mr-auto flex items-center gap-3 text-[1.75rem] leading-none font-bold">
           <Mark className={`transition-[width,height] duration-300 ${away ? 'size-9' : 'size-10 md:size-13'}`} />
           Sundown
@@ -31,7 +44,9 @@ export const Header = () => {
             <a key={link.name} href={link.href} className="underline-offset-8 decoration-sun decoration-3 hover:underline">{link.name}</a>
           ))}
         </nav>
-        <a href="#download" className="hidden rounded-full bg-paper px-5 py-3 leading-none font-semibold text-night transition-colors hover:bg-sun md:block">Download</a>
+        <div className={`hidden overflow-clip transition-[max-width,opacity,visibility] duration-400 ease-settle md:block ${offering ? 'max-w-48 opacity-100' : 'invisible max-w-0 opacity-0'}`}>
+          <a href="#download" className="ml-8 block rounded-full bg-paper px-5 py-3 leading-none font-semibold whitespace-nowrap text-night transition-colors hover:bg-sun">Download</a>
+        </div>
         <Dialog.Root open={open} onOpenChange={setOpen}>
           <Dialog.Trigger className="-mr-2 grid size-12 cursor-pointer place-items-center md:hidden" aria-label="Menu">
             <svg viewBox="0 0 28 28" className="size-7" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true"><path d="M4 9h20M4 19h20" /></svg>

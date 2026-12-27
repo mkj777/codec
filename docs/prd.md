@@ -737,6 +737,7 @@ The website lives in `website/` and presents the app under its new name, Sundown
 
 **Acceptance Criteria:**
 - [x] The page has one main heading: the name and "One shelf for every game on your PC".
+- [x] At any place on the page at most one download button is in view; the one in the header steps in when the large one is gone.
 - [x] What it is, that it is free, that it runs on Windows, and the download are visible without scrolling, on a desktop and on a phone.
 
 #### US-131: The sun sets behind the shelf
@@ -754,6 +755,7 @@ The website lives in `website/` and presents the app under its new name, Sundown
 **Description:** As a visitor, I want to download Sundown and know what I get, so that nothing surprises me.
 
 **Acceptance Criteria:**
+- [x] Under the pointer the sun in the button sets and the button turns into night with lit cases; a click answers at once that the download starts.
 - [x] Every download link leads to the installer of the latest release.
 - [x] The page names version and size, and says so while the released version still carries the old name.
 
@@ -805,6 +807,8 @@ The website lives in `website/` and presents the app under its new name, Sundown
 
 **Acceptance Criteria:**
 - [x] The shelf is drawn only while something moves.
+- [x] Only the cases that fit on the screen are built, and the graphics card moves them, not the processor.
+- [x] When the address bar of a phone comes and goes, the shelf keeps its size and is not built anew.
 
 #### US-139: The website keeps its layers apart
 **Status:** Verified

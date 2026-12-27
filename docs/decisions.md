@@ -89,3 +89,4 @@ One line per decision: `YYYY-MM-DD: decision — short reason`. Oldest first.
 2026-12-27: Codec becomes Sundown — "Codec" sounds like video and audio codecs and is close to Codex. The website goes first, the app follows.
 2026-12-27: The website moves into this repository, in `website/`, built anew with Vite, React, Base UI and Tailwind and split by topic (Domain-Driven Design) — one place for the app and what is said about it.
 2026-12-27: The website is rendered to HTML at build time — the old page showed search engines 22 words and got no visitor from them.
+2026-12-27: Phones draw the shelf of the website on half the screen and with a simpler material — it was not smooth there, and a frame now takes about a third of the time.
