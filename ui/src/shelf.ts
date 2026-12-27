@@ -1,0 +1,68 @@
+import type { Game } from "./store";
+import { date, size } from "./text";
+
+const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+export const byName = (a: Game, b: Game) => compare(a.key, b.key) || compare(a.id, b.id);
+export const favouritesFirst = (a: Game, b: Game) => +b.favourite - +a.favourite || byName(a, b);
+const shortest = (a: Game, b: Game) => (a.length || Infinity) - (b.length || Infinity) || byName(a, b);
+
+export const story = (game: Game) => (game.length ? `${Math.max(1, Math.round(game.length / 3600))} h` : "");
+
+/** One way to look at the library that the search offers: which games, in which order, and what their covers say. */
+export type Choice = { id: string; name: string; has: (g: Game) => boolean; order: (a: Game, b: Game) => number; says?: (g: Game) => string };
+
+const TEN_HOURS = 10 * 3600;
+export const choices: Choice[] = [
+  { id: "all", name: "All games", has: () => true, order: favouritesFirst },
+  { id: "away", name: "Not installed", has: (g) => !g.installed, order: favouritesFirst },
+  { id: "short", name: "Under 10 hours", has: (g) => g.installed && g.length > 0 && g.length < TEN_HOURS, order: shortest, says: story },
+  { id: "size", name: "Largest first", has: (g) => g.installed, order: (a, b) => b.size - a.size || byName(a, b), says: (g) => size(g.size) },
+  { id: "added", name: "Newest first", has: (g) => g.installed, order: (a, b) => compare(b.added, a.added) || byName(a, b), says: (g) => date(g.added) },
+];
+
+const FROM = "from ";
+export const from = (source: string): Choice => ({ id: FROM + source, name: source, has: (g) => g.source === source, order: favouritesFirst });
+export const choice = (id: string | null) =>
+  id === null ? undefined : id.startsWith(FROM) ? from(id.slice(FROM.length)) : choices.find((c) => c.id === id);
+
+const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const DAY = 86_400_000;
+const days = (from: Date, to: Date) =>
+  Math.round((Date.UTC(to.getFullYear(), to.getMonth(), to.getDate()) - Date.UTC(from.getFullYear(), from.getMonth(), from.getDate())) / DAY);
+
+/** The stretch of time a day belongs to: the last seven days, this month, a month by name, then whole years. */
+export function span(played: string, now = new Date()) {
+  const at = new Date(played);
+  const past = days(at, now);
+  if (past < 7) return "This week";
+  const sameYear = at.getFullYear() === now.getFullYear();
+  if (sameYear && at.getMonth() === now.getMonth()) return "This month";
+  return sameYear || past < 120 ? months[at.getMonth()] : String(at.getFullYear());
+}
+
+export function ago(played: string, now = new Date()) {
+  const past = days(new Date(played), now);
+  if (past < 1) return "Today";
+  if (past === 1) return "Yesterday";
+  if (past < 14) return `${past} days ago`;
+  if (past < 60) return `${Math.round(past / 7)} weeks ago`;
+  if (past < 365) return `${Math.round(past / 30.4)} months ago`;
+  const years = Math.round(past / 365);
+  return years === 1 ? "A year ago" : `${years} years ago`;
+}
+
+/** Every game under the stretch of time it was last played in, latest first, and what was never played at the end, installed games before the others. */
+export function history(games: Game[], now = new Date()): (string | Game)[] {
+  const order = (a: Game, b: Game) => compare(b.played ?? "", a.played ?? "") || (a.played ? 0 : +b.installed - +a.installed) || byName(a, b);
+  let last = "";
+  return [...games].sort(order).flatMap((game) => {
+    const at = game.played ? span(game.played, now) : "Never played";
+    if (at === last) return [game];
+    last = at;
+    return [at, game];
+  });
+}
+
+/** Installed and never played, shortest first. Only Steam tells what was played without Codec, so only its games can be called unplayed. */
+export const unplayed = (games: Game[], begun: string[] = []) =>
+  games.some((g) => g.played) ? games.filter((g) => g.installed && (!g.played || begun.includes(g.id)) && g.source === "Steam").sort(shortest) : [];

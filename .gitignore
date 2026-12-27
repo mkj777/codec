@@ -3,15 +3,6 @@
 ##
 ## Get latest from https://github.com/github/gitignore/blob/master/VisualStudio.gitignore
 
-
-# Claude Settings
-.claude
-
-# Agent Markdowns
-CLAUDE.md
-AGENTS.md
-GEMINI.md
-
 # Inno Setup Output
 Output/
 
@@ -373,3 +364,8 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+# Native app
+/target/
+/demo/
+/ui/node_modules/
+/ui/dist/

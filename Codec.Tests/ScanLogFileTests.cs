@@ -4,6 +4,7 @@ using Xunit;
 namespace Codec.Tests
 {
     [Collection("ScanLogFile")]
+    [Trait("Story", "US-050")]
     public sealed class ScanLogFileTests
     {
         [Fact]

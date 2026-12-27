@@ -1,0 +1,51 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!--
+    skeleton: the empty shape of something that is on its way.
+
+    A skeleton stands only for something that will arrive or be known not to: a wait that may
+    never end is worse than an empty space. It wears the corners of the thing it stands for, so
+    the radius is set where it is used, never here. It holds the same box as its content, so the
+    arrival moves nothing.
+
+    Images draw their own skeleton (CodecImage.SkeletonBrush), which costs no extra element in a
+    list. This class is for everything else: text bars, the Steam code, a logo's slot.
+  -->
+  <Style Selector="Border.skeleton">
+    <Setter Property="Background" Value="{DynamicResource CodecSkeletonBrush}" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+  </Style>
+  <Style Selector="Border.skeleton.on-art">
+    <Setter Property="Background" Value="{DynamicResource CodecSkeletonOnArtBrush}" />
+  </Style>
+
+  <!--
+    SWITCH: the slow breathe on single waits that can last seconds (the Steam code, later the
+    logo and the media overlay). Delete this one style and every skeleton is static.
+
+    Lists never use it: fifty rows breathing would keep the compositor busy for nothing, and the
+    rail sits under an opacity mask that would redraw with them. The delay keeps a quick load
+    from moving at all. A style animation pauses only when its control is no longer effectively
+    visible; opacity does not count. So a breathing skeleton lives inside a Reveal, which
+    collapses it once its exit has played, and never inside a .hold.
+  -->
+  <Style Selector="Border.skeleton.breathing">
+    <Style.Animations>
+      <Animation Duration="0:0:2.4"
+                 Delay="0:0:0.4"
+                 IterationCount="Infinite"
+                 PlaybackBehavior="OnlyIfVisible"
+                 Easing="SineEaseInOut">
+        <KeyFrame Cue="0%">
+          <Setter Property="Opacity" Value="1" />
+        </KeyFrame>
+        <KeyFrame Cue="50%">
+          <Setter Property="Opacity" Value="0.55" />
+        </KeyFrame>
+        <KeyFrame Cue="100%">
+          <Setter Property="Opacity" Value="1" />
+        </KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
+</Styles>

@@ -4,14 +4,17 @@ using Xunit;
 
 namespace Codec.Tests
 {
+    [Trait("Story", "US-081")]
     public sealed class AppSettingsTests
     {
+        // Startup scanning is a choice onboarding asks for, so until it has been made the
+        // setting stays off. The default was on before the choice moved into onboarding.
         [Fact]
-        public void NewSettings_EnableScanOnStartupByDefault()
+        public void NewSettings_LeaveScanOnStartupOffUntilOnboardingChooses()
         {
             var settings = new AppSettings();
 
-            Assert.True(settings.ScanOnStartup);
+            Assert.False(settings.ScanOnStartup);
         }
 
         [Fact]
@@ -20,7 +23,7 @@ namespace Codec.Tests
             var settings = JsonSerializer.Deserialize<AppSettings>("{}");
 
             Assert.NotNull(settings);
-            Assert.True(settings.ScanOnStartup);
+            Assert.False(settings.ScanOnStartup);
         }
 
         [Fact]
@@ -47,6 +50,27 @@ namespace Codec.Tests
 
             Assert.NotNull(settings);
             Assert.Equal(2, settings.SelectedSortIndex);
+        }
+
+        // Settings written before the counter existed must load as "no failures yet".
+        [Fact]
+        public void Deserialize_MissingSteamBackgroundSyncFailures_StartsAtZero()
+        {
+            var settings = JsonSerializer.Deserialize<AppSettings>("""{"SteamAccountName":"player"}""");
+
+            Assert.NotNull(settings);
+            Assert.Equal(0, settings.SteamBackgroundSyncFailures);
+        }
+
+        [Fact]
+        public void SteamBackgroundSyncFailures_SurvivesRoundTrip()
+        {
+            string json = JsonSerializer.Serialize(new AppSettings { SteamBackgroundSyncFailures = 2 });
+
+            var settings = JsonSerializer.Deserialize<AppSettings>(json);
+
+            Assert.NotNull(settings);
+            Assert.Equal(2, settings.SteamBackgroundSyncFailures);
         }
     }
 }

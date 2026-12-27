@@ -1,0 +1,63 @@
+[package]
+name = "shell"
+version = "0.0.0"
+description = "Runs an HTML, CSS and TypeScript interface in a native window, drawn by Direct2D."
+edition.workspace = true
+publish.workspace = true
+
+[features]
+devtools = ["blitz-shell/embedded-devtools-frontend"]
+
+[dependencies]
+anyrender = "0.16"
+blitz-dom = { version = "=0.3.0-beta.8", default-features = false, features = ["svg", "custom-widget", "system-fonts", "scrollbars"] }
+blitz-html = { version = "=0.3.0-beta.8", default-features = false }
+blitz-paint = { version = "=0.3.0-beta.8", default-features = false, features = ["svg", "custom-widget", "scrollbars"] }
+blitz-shell = { version = "=0.3.0-beta.8", default-features = false, features = ["winit", "custom-widget"] }
+blitz-traits = "=0.3.0-beta.8"
+kurbo = "0.13"
+peniko = "0.6"
+raw-window-handle = "0.6"
+rquickjs = { version = "0.15", default-features = false, features = ["std"] }
+keyboard-types = "0.8"
+parley = "0.14"
+style = { package = "stylo", version = "0.26" }
+windows-core = "0.101"
+windows-numerics = "0.101"
+winit = "=0.31.0-beta.5"
+
+[dependencies.windows]
+version = "0.101"
+features = [
+    "Foundation",
+    "Graphics_DirectX_Direct3D11",
+    "Media_Core",
+    "Media_Playback",
+    "Win32_Foundation",
+    "Win32_Graphics_Direct2D",
+    "Win32_Graphics_Direct2D_Common",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_DirectWrite",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_Imaging",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Com_Urlmon",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Ole",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_System_WinRT_Direct3D11",
+    "Win32_UI_Controls",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+]

@@ -1,0 +1,860 @@
+# PRD: Codec
+
+Status as of 2026-12-13, branch `feat/avalonia-ui-migration`. This document records what Codec is and does today. It is the reference for finishing the Avalonia migration: every user story carries a status, and its acceptance criteria are the checks to run before the migration counts as done. How things look and move is in `design-system.md`, how they are built in `architecture.md`, and why in `decisions.md`.
+
+## 1. Introduction
+
+Codec is a Windows desktop game library. It finds the games on a PC wherever they came from (Steam, Epic Games, Riot Games, third-party downloads, executables added by hand), enriches them with metadata and artwork, and launches them through the paths and launchers they already use. It works alongside those launchers, not instead of them.
+
+The problem it solves: a PC collection is split across launchers and folders, each with its own UI. Codec gathers it into one fast, searchable shelf and shows only what the player needs: the game, the facts worth knowing, and how to start it.
+
+Codec was first built on WinUI and then moved to Avalonia (decision of 2026-08-11). Since 2026-12-24 a native app in Rust carries the same feature set; the C# core stays. The status marks and ticked boxes below are those of the Avalonia build and its tests; ticks for the C# core hold for both apps. In the native app every story is built, and what was checked there is listed in its pull request.
+
+## 2. Goals
+
+- One library for every game on the PC, whatever its source, without the player maintaining it.
+- Find a game in seconds: search, or one of the choices it offers.
+- Show the facts that help decide what to play, and nothing more.
+- Launch or install any game in one click through its own platform path.
+- Feel like a modern, custom application, not stock Windows UI, and stay fast while doing it.
+- Never lose or damage the player's library.
+- Ship and update itself without the player doing anything.
+
+## 3. Status key
+
+Each story is marked with one of:
+
+- **Verified**: built on Avalonia and checked in the running app (the parity run of 2026-09-12 or later runtime checks).
+- **Built, unverified**: present in the Avalonia code, but not yet checked in the running app.
+- **Gap**: missing on Avalonia, or known to be broken.
+
+A ticked box means a passing test exercises that criterion: a headless Avalonia session on the real window (click, key, render) or a unit test of the behaviour; a source check counts only for criteria that are themselves structural. An unticked box is untested, or can only be checked by hand (a real Steam account, the packaged Velopack update and uninstall, `-silent` against real Steam, recall on a real machine). For UI stories, "verify in the running app" means the headless session in `Codec.Tests/Ui`, which never moves the user's pointer.
+
+## 4. User stories
+
+### Launch and first run
+
+#### US-001: Startup sequence covers the library load
+**Status:** Verified
+**Description:** As a player, I want Codec to open on my own collection with a short branded intro, so that I never see an empty or half-built shelf.
+
+**Acceptance Criteria:**
+- [ ] The startup overlay shows eight cover tiles from the player's cached covers in two rows of four, the sweep and the app icon, following the launch timings in `design-system.md`.
+- [ ] The overlay stays until both a 2.2 s floor and the library load are done, then leaves over 300 ms.
+- [ ] A failed library load still dismisses the overlay.
+- [ ] With Windows animations off, the resting composition shows for 450 ms and leaves without motion.
+- [ ] Background work (icons, install states, scan, Steam sync, image refresh) starts only after the shelf is on screen.
+- [ ] Verify in the running app.
+
+#### US-002: Startup is smooth
+**Status:** Built, unverified
+**Description:** As a player, I want the launch animation and the first seconds after it to run without stutter, so that Codec feels fast from the first frame.
+
+**Acceptance Criteria:**
+- [ ] The startup overlay animates without visible dropped frames in a Release build started without a debugger.
+- [x] The UI thread is never blocked longer than 50 ms during the first 10 s after launch (measured by posting work from a background thread and timing when it runs).
+- [ ] The same measurement is recorded for a Debug build, and any difference is explained.
+- [ ] Verify in the running app.
+
+Note: stutter was seen only with the Visual Studio debugger attached and is put down to the debugger.
+
+#### US-003: Onboarding welcomes a first-time player
+**Status:** Verified
+**Description:** As a new player, I want a short welcome that explains Codec in one sentence, so that I know what happens next.
+
+**Acceptance Criteria:**
+- [x] With no library and onboarding not completed, Codec opens on the welcome step: title, one-line explanation, Begin, the sleeping mascot.
+- [ ] A step indicator shows where the player is.
+- [ ] Minimize, maximize and close stay usable over onboarding.
+- [ ] Verify in the running app.
+
+#### US-004: Onboarding runs the first scan
+**Status:** Built, unverified
+**Description:** As a new player, I want my games to be found while I watch, so that I see Codec working without waiting on a blank screen.
+
+**Acceptance Criteria:**
+- [x] Begin starts a full scan without a pause before it; the title and a sweeping hairline show it is working.
+- [ ] Each game that lands drops a cover into the crate; past the capped queue, games are counted, not shown.
+- [x] The hairline goes solid and the title reads "Your shelf is ready." when the scan ends.
+- [x] Onboarding is not dismissed by games arriving; only the player leaves it, through "Open library".
+- [ ] Verify in the running app.
+
+#### US-005: Connect Steam during onboarding
+**Status:** Built, unverified
+**Description:** As a new player with a Steam account, I want to connect Steam during setup, so that my owned games are there from the start.
+
+**Acceptance Criteria:**
+- [ ] "Connect Steam" carries the Steam mark and is hidden once connected.
+- [ ] Connecting opens the QR step (see US-060) inside onboarding.
+- [ ] Verify in the running app.
+
+#### US-006: A damaged library is not mistaken for a fresh install
+**Status:** Built, unverified
+**Description:** As a player whose library file is damaged, I want Codec to say so and keep its hands off, so that I do not lose my library to a new setup.
+
+**Acceptance Criteria:**
+- [x] If `library.json` cannot be read but the backup can, the backup is loaded and the notice "Library restored from backup" shows.
+- [x] If neither can be read, the notice "Library could not be read" shows, the original file is set aside on disk, and the session offers no onboarding and runs no scan.
+- [x] Covered by tests with a corrupt file in a temp folder.
+
+### Library
+
+#### US-010: Shelf of covers
+**Status:** Verified
+**Description:** As a player, I want my games as a grid of covers, so that I recognise them at a glance.
+
+**Acceptance Criteria:**
+- [ ] Covers are 2:3 around a 204 px target with a 26 px gap; the column count follows the window width.
+- [x] No titles under covers and no Continue hero.
+- [ ] Wide artwork is letterboxed whole on the card surface, never cropped or blurred.
+- [ ] The shelf scrolls under the window controls to the top edge; at rest the first row sits 12 px below them.
+- [ ] Verify in the running app at 980, 1280 and 1920 px wide.
+
+#### US-011: Cover hover and press
+**Status:** Verified
+**Description:** As a player, I want a cover to come forward under the pointer, so that I know what I am about to open.
+
+**Acceptance Criteria:**
+- [ ] Hover scales a cover to 1.055 over 300 ms with the deeper shadow and a ring in the cover's own art colour; press settles to 1.015.
+- [ ] A hovered cover is never clipped at the shelf's edges.
+- [ ] Verify in the running app.
+
+#### US-012: Installed state reads on the cover
+**Status:** Verified
+**Description:** As a player, I want to see which games are installed, so that I know what I can play right now.
+
+**Acceptance Criteria:**
+- [ ] An uninstalled game's cover rests in greyscale and takes its colour back under the pointer.
+- [x] Install states refresh in the background after launch.
+- [ ] Verify in the running app.
+
+#### US-013: The shelf opens on what is installed
+**Status:** Verified
+**Description:** As a player, I want to see what I could start right now, so that opening Codec already answers what I came for.
+
+**Acceptance Criteria:**
+- [x] Without a search or a choice the shelf shows installed games under "Installed", favourites first, then by name.
+- [x] A search looks at every game, so an uninstalled one can still be found.
+- [x] The first heading stands on the line of the window controls; no empty strip lies above the shelf.
+- [x] Under the pointer a cover shows when it was last played and a button that starts or installs it.
+
+#### US-014: Not played yet
+**Status:** Verified
+**Description:** As a player looking for something new, I want the games I own but never started in front of me, so that I choose instead of scrolling.
+
+**Acceptance Criteria:**
+- [x] One row of larger covers above "Installed" shows installed games without a session, the shortest main story first, each with its hours.
+- [x] The row appears once anything was played, and only holds games from Steam: for other sources Codec knows only what it started itself.
+- [x] A game started from the row keeps its place until Codec closes.
+- [ ] A launch from Codec sets the game's last-played time; Steam's play history sets it for Steam games.
+
+#### US-014a: Installed with nothing installed
+**Status:** Built, unverified
+**Description:** As a player with nothing installed, I want the Installed view to say so with a wink, so that an empty shelf is not mistaken for a broken one.
+
+**Acceptance Criteria:**
+- [x] With games in the library but none installed, the shelf says "None installed! Wow, do you even need me?" without the empty library's actions.
+- [x] A search or a choice with no results says "Nothing found" instead.
+- [ ] Verify in the running app.
+
+#### US-015: Choices in the search
+**Status:** Verified
+**Description:** As a player, I want the rare questions (what is large, short, new, not installed, from one launcher) answered where I search, so that nothing of it stands in the way the rest of the time.
+
+**Acceptance Criteria:**
+- [x] A click into the empty search, or Ctrl+F, opens the choices: All games, Not installed, Under 10 hours, Largest first, Newest first, and the sources when there is more than one.
+- [x] A choice with no game in it is not offered.
+- [x] A choice fills the whole shelf, names it in the heading, and shows on each cover what it orders by.
+- [x] It stands in the search as a chip; a click on it, Backspace or Escape takes it away. It is not remembered.
+
+#### US-019: Empty library
+**Status:** Built, unverified
+**Description:** As a player with no games, I want a calm empty state with the next step, so that I know how to fill the library.
+
+**Acceptance Criteria:**
+- [ ] With no games after loading, the shelf shows the sleeping mascot, "Nothing here yet.", "Add games" and "Scan a folder".
+- [ ] Verify in the running app.
+
+#### US-020: Mark favourites by right-click
+**Status:** Verified
+**Description:** As a player, I want to mark games as favourites, so that they stay at the top and are easy to find.
+
+**Acceptance Criteria:**
+- [ ] Right-clicking a cover or a rail row opens Codec's own context menu at the pointer with "Add to favourites" or "Remove from favourites"; right-click is the only way to favourite.
+- [ ] Right-clicking a rail row opens the menu; elsewhere in the rail a right-click does nothing.
+- [ ] The menu does not open while a modal surface is open; clicking outside or Escape closes it.
+- [x] A favourite carries its mark in its rail row and sorts first.
+- [x] The state is saved in the library.
+- [ ] Verify in the running app.
+
+### Rail (sidebar)
+
+#### US-021: The rail is the history
+**Status:** Verified
+**Description:** As a player, I want to see what I played and when, so that I find my way back to it.
+
+**Acceptance Criteria:**
+- [x] The rail holds the search and below it every game under headings in the design's colour. What was played comes first, latest on top: This week, This month, months by name, then years.
+- [x] What was never played stands at the end under "Never played", installed games before the others, each by name. Before anything was played that is the whole list, so the first start never shows an empty rail.
+- [x] Each row shows the game's icon (or a placeholder) and its name, truncated rather than scrolling sideways. A game that is no longer installed is muted.
+- [x] Rows answer in the design's wash on hover and selection; the current game is marked however it was opened.
+- [x] The list fades out at the lower edge of the window. With no games it says "Your games show up here."
+- [x] Neither a wordmark, nor the mascot, nor Options stands in the rail.
+
+#### US-022: Rail hover stays smooth
+**Status:** Built, unverified
+**Description:** As a player, I want moving the pointer up and down the rail to feel instant, so that the list never seems to lag behind me.
+
+**Acceptance Criteria:**
+- [ ] Sweeping the pointer across the rail at normal speed leaves no row stuck in a hover state after the pointer has left it.
+- [ ] No more than two rows are visibly mid-fade at once.
+- [ ] The UI thread stays under 16 ms per frame during the sweep in a Release build.
+- [ ] Verify in the running app.
+
+Note: lag and stuck hover states were reported with the Visual Studio debugger attached and are put down to the debugger.
+
+#### US-023: Search
+**Status:** Verified
+**Description:** As a player, I want to type part of a name and see matching games, so that I find any game in seconds.
+
+**Acceptance Criteria:**
+- [x] Search is fuzzy and fills the shelf; the rail keeps showing the history. Names that begin with the words come first. Enter opens the first game, Down moves to it.
+- [ ] Ctrl+F focuses search and does nothing under an overlay or while the library is still arriving.
+- [x] With no match, the shelf says "Nothing found".
+- [ ] The field has no border; hover and focus lift its fill.
+- [ ] Verify in the running app.
+
+#### US-024: Set the width of the rail
+**Status:** Verified
+**Description:** As a player, I want to drag the rail wider or narrower, so that long names fit or the covers get more room.
+
+**Acceptance Criteria:**
+- [x] Dragging the right edge of the rail sets its width between 200 and 400; the page beside it keeps at least 740, also when the window shrinks.
+- [x] The width is saved and restored, and a double click on the edge brings 240 back.
+- [x] The edge can be reached with Tab and moved with Left and Right.
+- [x] The rail cannot be hidden.
+- [x] Verify in the running app.
+
+### Game Details
+
+#### US-030: Open a game's page
+**Status:** Verified
+**Description:** As a player, I want to open a game from the shelf or the rail and see its page, so that I can decide whether to play it.
+
+**Acceptance Criteria:**
+- [ ] Clicking a cover or a rail row crossfades to Game Details; Back, Escape, Backspace or right-click return to the shelf one layer at a time.
+- [ ] The art fills the upper three fifths and reaches the window's top edge; the facts sit in the lower two.
+- [ ] Where a game has a logo, the logo is the title; without one, the name stands in a shade.
+- [ ] The top scrim and the corner glow adapt to the art's brightness.
+- [x] A game opened before its details arrived says "Loading details" in their place, under a sweeping hairline; it can be played already.
+- [ ] Verify in the running app.
+
+#### US-031: Facts at a glance
+**Status:** Verified
+**Description:** As a player, I want the key facts in columns, so that I can compare games quickly.
+
+**Acceptance Criteria:**
+- [ ] Facts show as label over value: developer, publisher, release date, genre, game modes, themes, age rating, controller support, price, folder size, Steam reviews, HowLongToBeat (main story, completionist), Steam achievements with a progress hairline, as far as the data exists.
+- [ ] A fact with no data is left out, not shown empty.
+- [ ] The layout switches between comfortable (from 900 px), compact (from 680) and tight, as in `design-system.md`.
+- [ ] Verify in the running app at 980, 1100 and 1400 px.
+
+#### US-032: Description, platforms and links
+**Status:** Verified
+**Description:** As a player, I want the description, platforms and outside links, so that I can read more if I want.
+
+**Acceptance Criteria:**
+- [ ] The description, platforms, and links (Website, Steam, IGDB, RAWG) follow the WinUI page's order.
+- [x] Links open in the default browser.
+- [ ] Verify in the running app.
+
+#### US-033: Media: screenshots and trailers
+**Status:** Verified
+**Description:** As a player, I want to look through a game's screenshots and trailers, so that I see what it plays like.
+
+**Acceptance Criteria:**
+- [ ] Media opens an overlay; Previous and Next, and Left and Right on the keyboard, step through the items.
+- [ ] Trailers do not autoplay; Play, Pause and seeking (click and drag) work; no second VLC window opens.
+- [ ] The overlay's title and close button sit on one centre line.
+- [ ] Clicking the scrim, the close button or Escape closes it.
+- [ ] Verify in the running app.
+
+#### US-034: Franchise timeline
+**Status:** Verified
+**Description:** As a player, I want to see the other games of a franchise on a timeline, so that I know where this one fits.
+
+**Acceptance Criteria:**
+- [ ] The franchise overlay shows a line with a dot per entry, alternating above and below, with platform logos under the year.
+- [x] Mainline, Extended and All chips each show their count; exactly one is selected.
+- [ ] Verify in the running app.
+
+#### US-035: Owned on Steam too
+**Status:** Built, unverified
+**Description:** As a player who has a game from another source and also owns it on Steam, I want to be told, so that I can choose where to play it.
+
+**Acceptance Criteria:**
+- [ ] The page says "You also own this on Steam" for such a game.
+- [ ] Verify in the running app.
+
+### Play and install
+
+#### US-040: Play an installed game
+**Status:** Built, unverified
+**Description:** As a player, I want one Play button that starts the game the right way, so that I never think about launchers.
+
+**Acceptance Criteria:**
+- [x] Play starts the game through its platform (Steam, Epic, Riot URI) or its executable.
+- [ ] Play shows launch feedback ("Launching game") and returns to rest after it.
+- [ ] A launch failure shows "Codec couldn't start this game" and a missing target "Missing launch target".
+- [x] A game whose file is gone keeps Play pressable; pressing it shows "Couldn't start <name>" with the missing file's name and the way out (choose the new file in Game Settings), and does not set last played. (QA LIB-009)
+- [x] The launch sets the game's last-played time and saves the library.
+- [ ] Verify in the running app with a Steam, an Epic and an executable game.
+
+#### US-041: Install a game that is not installed
+**Status:** Built, unverified
+**Description:** As a player, I want to install an owned game from its page, so that I do not have to open Steam first.
+
+**Acceptance Criteria:**
+- [ ] For an uninstalled Steam game the action reads "Install through Steam" and asks Steam to install it.
+- [ ] A failed request shows "Steam install request failed".
+- [ ] Verify in the running app.
+
+#### US-042: Launch Steam quietly
+**Status:** Built, unverified
+**Description:** As a player, I want Steam to start in the background when a game needs it, so that its window does not pop up.
+
+**Acceptance Criteria:**
+- [x] With "Launch Steam quietly" on, Steam starts without its main window before a Steam launch.
+- [ ] Verify in the running app.
+
+### Game Settings
+
+#### US-045: Game Settings drawer
+**Status:** Verified
+**Description:** As a player, I want per-game settings behind the wrench on the art, so that the page stays clean.
+
+**Acceptance Criteria:**
+- [ ] The wrench opens a panel on the right edge of the game's art, never over the facts below it; the wrench, a click outside or Escape closes it.
+- [ ] Verify in the running app.
+
+#### US-046: Change the executable or launch script
+**Status:** Built, unverified
+**Description:** As a player, I want to point a game at a different executable or a launch script, so that I can fix or customise how it starts.
+
+**Acceptance Criteria:**
+- [x] Launch Options let the player change the executable and set a launch script through a file picker, and reset both.
+- [x] Play uses the chosen executable or script.
+- [ ] Verify in the running app.
+
+#### US-047: Open the game's folder
+**Status:** Built, unverified
+**Description:** As a player, I want to open the install folder, so that I can reach mods or saves.
+
+**Acceptance Criteria:**
+- [x] "Open Folder" opens the folder in Explorer; a missing folder shows a notice instead of failing silently.
+- [ ] Verify in the running app.
+
+#### US-048: Hide and ignore a game
+**Status:** Built, unverified
+**Description:** As a player, I want to remove something that is not a game, so that it leaves my library and scans stop adding it.
+
+**Acceptance Criteria:**
+- [ ] "Hide and ignore" asks "Are you sure?" in place before acting.
+- [ ] The game leaves every view and count, and later scans skip it.
+- [ ] Verify in the running app.
+
+#### US-049: Restore hidden games
+**Status:** Built, unverified
+**Description:** As a player, I want to bring back a game I hid, so that a mistake is never permanent.
+
+**Acceptance Criteria:**
+- [x] Options shows "Hidden games" (Library page) with a count only while something is hidden; it opens the list in place.
+- [x] Restore returns the game to the library with a notice; the row leaves with the last one.
+- [ ] Verify in the running app.
+
+### Finding games
+
+#### US-050: Scan the PC
+**Status:** Built, unverified
+**Description:** As a player, I want Codec to find all my installed games, so that I do not add them by hand.
+
+**Acceptance Criteria:**
+- [x] Scan discovers games from Steam, Epic Games and Riot Games libraries and from a heuristic scan of local drives.
+- [x] Known non-game software is filtered out.
+- [x] Duplicates across sources are merged into one game (Riot duplicates included).
+- [x] A game stands on the shelf as soon as its name and cover are known; its details follow, and no game waits for another. The 40 games of the reference PC are there within 1.5 seconds of a first scan.
+- [x] An Epic game counts as installed while an update for it is waiting.
+- [x] A later scan asks the network only about folders that changed. On the reference PC it says after a quarter of a second whether there is something new.
+- [x] The interface stays smooth during a scan: while scrolling, 95 of 100 frames come within 6 ms.
+- [x] Progress shows in a notice with Added and Processing counts; the library stays usable.
+- [x] A scan starts from Find games on the Library page of Options.
+- [x] A scan that finds nothing says "No new games found".
+- [x] A Steam game is found as soon as its manifest and install folder exist, without waiting for Steam to list it in `libraryfolders.vdf`. (QA SCN-008)
+- [x] What a busy server or database left open during a scan is filled in within minutes, without the player doing anything. No game stays without its description or its cover because others were searching at the same time.
+- [ ] A game installed after the first scan appears on the next scan, with no restart. (QA SCN-008)
+- [ ] A game moved to another folder or library is followed: Steam and Epic through their manifests, a standalone game by the same metadata identity at a new executable. The old entry is updated, not duplicated, and it is installed again. (QA SCN-010)
+- [x] Paths and names with Unicode and special characters (`Ü`, `日本語`, `#`, `%`, `&`, `[ ]`) are scanned, looked up and launched like any other. (QA SCN-012)
+- [ ] Verify in the running app.
+
+#### US-051: Scan on startup
+**Status:** Built, unverified
+**Description:** As a player, I want new installs picked up when Codec starts, so that the library keeps itself up to date.
+
+**Acceptance Criteria:**
+- [x] With "Scan on startup" on and onboarding completed, a scan runs in the background after the shelf shows, and again when Codec comes back from the tray after half an hour or more.
+- [x] It takes only what nothing else on the PC needs: a PC under full load is not measurably slower for it. A click on Scan meanwhile makes it run at full speed.
+- [ ] It does not run when the library could not be read.
+- [ ] Verify in the running app.
+
+#### US-052: Add a game by executable
+**Status:** Verified
+**Description:** As a player, I want to add a game Codec missed by choosing its executable, so that any game can be in the library.
+
+**Acceptance Criteria:**
+- [x] Add games, in the Library section of Options, opens a file picker and imports the chosen executable.
+- [x] A non-game shows "That file is not a game"; a duplicate shows "Already in your library"; an import error shows "Could not add that game".
+- [x] The game gets the name and folder a scan would give it, however its program is called; the name of the program is only asked for when nobody knows the folder.
+- [ ] Adding a hidden game restores it instead.
+- [ ] Verify in the running app.
+
+#### US-053: Metadata and artwork follow the source ladder
+**Status:** Built, unverified
+**Description:** As a player, I want every game to get good art and facts, so that the library looks complete.
+
+**Acceptance Criteria:**
+- [ ] Each field and asset comes from Steam first, then IGDB, then RAWG, then SteamGridDB.
+- [ ] Icons rank the game's own local files directly after Steam.
+- [x] HowLongToBeat times are fetched where available.
+- [x] Missing icons are backfilled in the background; their rows wait as skeletons until the lookup ends.
+- [x] Covers and artwork are refreshed silently in the background; only pictures that changed are loaded again.
+- [x] A game without a library cover of its own shows Steam's wide picture, on the first day and after every refresh, never the stand-in Steam draws on a blurred backdrop.
+- [ ] Covered by tests for each provider with fakes.
+
+### Steam
+
+#### US-060: Connect Steam by QR code
+**Status:** Built, unverified
+**Description:** As a player, I want to sign in to Steam by scanning a QR code with the Steam app, so that I never type my password into Codec.
+
+**Acceptance Criteria:**
+- [ ] Connect, with the Steam mark, opens a panel with a skeleton in the code's place, then the QR code, and Cancel throughout.
+- [x] Cancel shows only while signing in and stops the sign-in.
+- [ ] Closing Options while the code is waiting cancels the sign-in.
+- [ ] After approval the account name and "Connected" show.
+- [ ] The sign-in token is stored with DPAPI and reused at the next launch.
+- [ ] An expired token asks for a new sign-in ("Steam needs a new sign-in").
+- [ ] Verify in the running app with a real account.
+
+#### US-061: Sync the owned library
+**Status:** Built, unverified
+**Description:** As a player, I want my owned Steam games in the library, installed or not, so that the library is my whole collection.
+
+**Acceptance Criteria:**
+- [ ] When connected, owned games are added in the background at launch and with "Sync now".
+- [ ] Sync shows progress as a hairline under the Steam row and a notice; the button reads "Syncing" meanwhile.
+- [x] Owned-only games are shown only while Steam is connected.
+- [ ] Verify in the running app.
+
+#### US-062: Achievements
+**Status:** Built, unverified
+**Description:** As a player, I want to see my achievement progress, so that I know how far I am in a game.
+
+**Acceptance Criteria:**
+- [ ] Achievement counts refresh in the background, recently played games first, and every 30 minutes while Codec runs.
+- [ ] Game Details shows the count with a progress hairline.
+- [ ] Verify in the running app.
+
+#### US-063: Disconnect Steam
+**Status:** Built, unverified
+**Description:** As a player, I want to disconnect Steam, so that Codec stops using my account.
+
+**Acceptance Criteria:**
+- [x] Disconnect asks first and says what happens ("Games you own on Steam leave your library until you connect again.").
+- [ ] Cancel, Escape or a click outside closes the question and keeps the account.
+- [x] After confirming, the token is removed and owned-only games leave the library views.
+- [ ] Verify in the running app.
+
+### Options
+
+#### US-070: Options surface
+**Status:** Verified
+**Description:** As a player, I want all app settings and the library actions in one calm panel with three clear sections, so that I find them without hunting.
+
+**Acceptance Criteria:**
+- [x] Options opens from the window controls as one surface over a scrim. It stays fully inside the window, the open page scrolls, and text keeps its size.
+- [x] A rail on its left names three pages, each with an icon: Library (Find games, Add a game, Hidden games), Steam (Steam account, Launch Steam quietly) and App (Scan on startup, Close to tray, Start with Windows, Design, Updates, Start over). Options opens on Library.
+- [x] Up and Down move between the pages and open them, Right goes into the page. The GitHub link stays visible on every page; the version stands with Updates.
+- [x] Every row that does something says so with a verb on its right.
+- [x] Toggles: Scan on startup, Launch Steam quietly, Close to tray, Start with Windows; each saves at once.
+- [x] A click anywhere on a toggle, Design or action row does what its control does, and a click on the control itself does it once.
+- [x] Rows keep their places and the surface its size while a question is open.
+- [x] The scrim, the close button and Escape close it; the GitHub link opens the project page.
+- [ ] Every control in Options is clicked by a UI test on the real window.
+- [ ] Verify in the running app.
+
+#### US-071: Choose a design
+**Status:** Verified
+**Description:** As a player, I want to choose between the quiet Classic design and the warm Codec one, so that the app looks the way I like.
+
+**Acceptance Criteria:**
+- [x] Options shows both designs as small pictures of the player's own shelf; a click recolours the whole app at once, without a restart. Classic is the default.
+- [ ] The choice is saved and applied before the first frame at the next launch.
+- [x] Classic is near-black grey with one accent, a calm orange-red, on what is active or comes next; the favourite gold stays.
+- [ ] Onboarding and the startup overlay look right in both designs.
+- [ ] Verify in the running app.
+
+#### US-072: Check for updates
+**Status:** Built, unverified
+**Description:** As a player, I want Codec to update itself, so that I always have the latest version without reinstalling.
+
+**Acceptance Criteria:**
+- [x] Updates are checked and downloaded through Velopack; "Check" beside Updates does it on demand and, in a build that is not installed, does nothing worse than say so.
+- [ ] A ready update shows a notice with an action that applies it and restarts.
+- [x] "Codec is up to date" and "Update failed" are shown as notices.
+- [x] Version 0.8.0 updates to the native app through the same feed. (`scripts/try-package.ps1`)
+- [ ] Verify with a packaged build against a test release feed.
+
+#### US-073: Reset Codec
+**Status:** Built, unverified
+**Description:** As a player, I want to wipe Codec back to a clean state, so that I can start over.
+
+**Acceptance Criteria:**
+- [x] "Start over" asks "Reset Codec?" and names what is removed (library, artwork, settings, logs, Steam sign-in) and that the games stay installed.
+- [x] Cancel closes only the question; Escape closes the question first and Options second; a click outside is not an answer. Nothing is deleted until Reset is pressed.
+- [x] The keyboard lands on Cancel when the question opens and returns to the Reset row when it closes.
+- [x] A search that is running ends before anything is deleted.
+- [x] When another program holds one of the files, the reset stops and the library is still there.
+- [ ] A notice then says so, and Codec goes on.
+- [ ] During the reset a full-screen veil says "Your data is being deleted"; Codec restarts clean into onboarding.
+- [x] Uninstalling through Velopack deletes the app data too.
+- [ ] Verify in the running app against a copy of the data folder.
+
+#### US-074: Developer tools
+**Status:** Verified
+**Description:** As the developer, I want debug tools in debug builds only, so that players never see them.
+
+**Acceptance Criteria:**
+- [x] A Debug section (Debug data, Refresh covers, Check IDs, Start Steam silent) appears only in debug builds.
+- [ ] Debug builds close the window outright, with no tray and no close question.
+
+### Window and system
+
+#### US-080: A Windows window
+**Status:** Verified
+**Description:** As a player, I want Codec to behave like any Windows window, so that snapping, dragging and maximising just work.
+
+**Acceptance Criteria:**
+- [x] Options, minimize, maximize and close share one round plate at the top right that covers pass beneath; close turns to the accent. The corner of the window still closes, and maximize offers Snap Layouts.
+- [x] The caption strip drags the window, double-click maximises, and the system menu works.
+- [x] There is one Codec per library, however quickly it is started again.
+- [ ] Starting it again brings the running one to the front, also out of the tray, when it is minimized, and when it runs as administrator.
+- [ ] Verify in the running app.
+
+#### US-081: The window remembers its place
+**Status:** Verified
+**Description:** As a player, I want Codec to open where I left it, so that I do not resize it every time.
+
+**Acceptance Criteria:**
+- [x] Position, size and maximised state are saved and restored, validated against the screens that still exist, also when Windows shuts down while Codec is open or in the tray.
+- [ ] The window does not grow by its frame on each launch.
+
+#### US-082: Close to tray
+**Status:** Built, unverified
+**Description:** As a player, I want to keep Codec running in the tray when I close the window, so that it is ready when I come back.
+
+**Acceptance Criteria:**
+- [ ] The first close asks "Keep Codec open?" with "Keep open" and "Close Codec"; Escape dismisses the question.
+- [x] The answer is saved and changeable in Options (Close to tray).
+- [ ] In the tray, "Open Codec" restores the window and "Exit" quits.
+- [ ] Verify in the running app.
+
+#### US-083: Running as administrator is flagged
+**Status:** Built, unverified
+**Description:** As a player who started Codec elevated, I want to be told some features may not work, so that odd behaviour is explained.
+
+**Acceptance Criteria:**
+- [x] When elevated, a notice says "Running as Administrator" with "Some features may not work correctly."
+
+#### US-084: Start with Windows
+**Status:** Built, unverified
+**Description:** As a player, I want Codec to start with Windows without my noticing, so that my library is up to date when I open it.
+
+**Acceptance Criteria:**
+- [x] "Start with Windows" in Options is off until the player switches it on. It shows what is true, also when the Task Manager switched it off.
+- [x] Codec then is an icon in the tray and nothing else: no window, under 5 MB of memory, no processor time.
+- [x] The search at the start waits until the PC has little to do and no game fills the screen.
+- [x] Opening Codec, from the tray or by its shortcut, brings its window to the front as fast as a normal start, also in the middle of that search.
+- [x] When Windows restarts its taskbar, the icon comes back.
+- [x] Reset and uninstalling take Codec out of the start of Windows.
+- [ ] Verify after signing in to Windows on a real PC.
+
+### Notices
+
+#### US-090: Notices report background work
+**Status:** Verified
+**Description:** As a player, I want to see what Codec is doing and how far along it is, and nothing more, so that I am informed without being interrupted.
+
+**Acceptance Criteria:**
+- [ ] Notices stack from the bottom right, newest on top, and never block the library.
+- [x] A working notice shows one activity and one progress value, never an internal stage.
+- [x] A scan says "Looking for games" while it searches and "Adding games" with a percentage once there are games to add; the percentage never moves back. (QA UI-007)
+- [x] Every failure notice says what happened and what the player can do next, in plain words, and never shows an exception text. This covers Update failed, Library could not be read, Scan failed, a game that could not be added, a folder that could not be opened, and each reason a scan lists for a game. (QA UI-008)
+- [ ] A result can be dismissed; a notice with details can expand them.
+- [ ] Notices sit above Options but take no clicks while a modal is open.
+- [ ] Verify in the running app.
+
+#### US-091: Whole-library work locks the controls it would race with
+**Status:** Verified
+**Description:** As a player, I want controls that would interfere with a running library job to be disabled, so that nothing runs twice or conflicts.
+
+**Acceptance Criteria:**
+- [x] While refresh covers or add-by-executable runs, search, the list, Add and Scan (in Options) and Options' maintenance actions are disabled, not queued.
+
+### Data safety and technical
+
+#### US-100: The library is never lost
+**Status:** Built, unverified
+**Description:** As a player, I want my library saved safely, so that a crash or power cut cannot destroy it.
+
+**Acceptance Criteria:**
+- [x] `library.json`, `settings.json` and `scan-cache.json` are written with a `.bak` copy kept beside them.
+- [x] A failed write never leaves a truncated main file.
+- [x] Covered by tests in a temp folder.
+
+#### US-101: One place decides where data lives
+**Status:** Verified
+**Description:** As the developer, I want every app data path to come from one place, so that storage can be redirected and audited.
+
+**Acceptance Criteria:**
+- [x] All paths resolve through `AppDataPaths.Root` (`%LOCALAPPDATA%\Codec Game Library`).
+- [x] No code builds an app data path any other way.
+
+#### US-102: Tests never touch real data
+**Status:** Verified
+**Description:** As the developer, I want tests to be unable to reach the real library, so that running them can never damage a player's data.
+
+**Acceptance Criteria:**
+- [x] `Codec.Tests` redirects `AppDataPaths.Root` to a temp folder before any test runs.
+- [x] `AppDataPaths.Root` throws in a test host when no redirect is set.
+- [x] All tests pass (434 at the time of writing).
+
+#### US-103: Crashes are logged
+**Status:** Built, unverified
+**Description:** As the developer, I want unhandled errors written to a log, so that a silent disappearance can be diagnosed.
+
+**Acceptance Criteria:**
+- [ ] Unhandled, unobserved-task and dispatcher exceptions are appended to `crash.log` in the data folder.
+- [ ] A crash during XAML loading before the dispatcher runs is also logged.
+
+#### US-104: Numbers and dates in English format
+**Status:** Verified
+**Description:** As a player on a non-English system, I want numbers and dates shown in English format, so that they match the English text.
+
+**Acceptance Criteria:**
+- [ ] Formatting uses en-US whatever the system's regional settings ("$6.99", not "$6,99").
+
+### Performance
+
+#### US-110: Images decode at their drawn size
+**Status:** Verified
+**Description:** As a player with a large library, I want images to cost only what they show, so that scrolling stays fast and memory low.
+
+**Acceptance Criteria:**
+- [ ] Images decode to their drawn width times render scaling times 1.06, and re-decode 150 ms after a resize settles.
+- [ ] A recycled card drops its previous image at once.
+
+#### US-111: Smooth scrolling
+**Status:** Built, unverified
+**Description:** As a player, I want the shelf to scroll without stutter, so that browsing a big library feels fluid.
+
+**Acceptance Criteria:**
+- [ ] Scrolling a library of 300+ games in a Release build without a debugger keeps every frame under 16 ms.
+- [ ] A notch of the wheel starts softly, goes half a row and rolls out within a second; quick notches add up and reach further.
+- [ ] The scroll goes on when the cover it began on has left the shelf, and lands softly at either end.
+- [ ] A press stops it and hits what is under the pointer. With Windows' animations off the shelf moves at once.
+- [ ] Verify in the running app.
+
+#### US-112: Memory stays modest
+**Status:** Built, unverified
+**Description:** As a player, I want Codec to use little memory, so that it can stay open beside a game.
+
+**Acceptance Criteria:**
+- [ ] Working set with a 300+ game library stays at or under 450 MB after the startup work is done (measured 370 MB on 2026-12-04, 421 MB on 2026-12-06).
+
+### Design rules
+
+#### US-120: One icon language
+**Status:** Verified
+**Description:** As a player, I want icons that look like one family, so that the app reads as one product.
+
+**Acceptance Criteria:**
+- [x] Icons are Lucide outline at stroke 1.75; brand marks (Steam, GitHub) come from Simple Icons; no Unicode symbols or emoji as icons.
+- [x] A button whose action is a brand carries the brand's mark (Connect Steam).
+
+#### US-121: Motion follows the contract
+**Status:** Verified
+**Description:** As a player, I want motion that is quick and calm, so that the app feels responsive without showing off.
+
+**Acceptance Criteria:**
+- [ ] Every coming and going uses `Reveal` with `CodecEase`; nothing bounces.
+- [ ] Endless animations pause when unseen; lists never animate per row.
+- [ ] Timings match the motion table in `design-system.md`.
+
+#### US-122: Closing a surface keeps its data
+**Status:** Verified
+**Description:** As a player, I want panels to fade out showing what they showed, so that nothing flickers empty on the way out.
+
+**Acceptance Criteria:**
+- [ ] Closing Details, Game Settings, an overlay, Settings, a notice or the hidden list flips only its open flag; its data stays until the next open.
+
+#### US-123: Destructive actions confirm in place
+**Status:** Verified
+**Description:** As a player, I want every destructive action to ask first, so that one stray click cannot delete anything.
+
+**Acceptance Criteria:**
+- [ ] Hide and ignore, Disconnect Steam and Reset Codec each require an in-app confirmation, and light dismiss never answers it.
+
+#### US-124: The keyboard reaches everything
+**Status:** Built, unverified
+**Description:** As a player, I want to use Codec without a mouse, so that every action is within reach of the keyboard.
+
+**Acceptance Criteria:**
+- [ ] Tab reaches every control and Enter or Space operates it: covers, rail rows, the choices in the search, chips, Options and the overlays.
+- [ ] The arrow keys move between controls, so the shelf and the rail can be walked without Tab.
+- [ ] Every focusable control draws Codec's own ring for keyboard focus and never for a click.
+- [ ] Escape steps back one layer; in the search box it clears the text first and then hands the keyboard back.
+- [ ] The Menu key or Shift+F10 opens the game menu on a focused cover or rail row, since favouriting has no other way in.
+- [ ] Opening Options or an overlay puts focus inside it, and closing it returns focus to where it came from.
+- [ ] Verify in the running app with the keyboard only. (QA UI-010)
+
+## 5. Functional requirements
+
+- FR-1: Codec must find games from Steam, Epic Games and Riot Games libraries, from a heuristic scan of local drives, and from executables chosen by the player.
+- FR-2: Codec must merge the same game found through several sources into one library entry.
+- FR-3: Codec must store the library, settings and scan cache as JSON in `%LOCALAPPDATA%\Codec Game Library`, each with a backup copy.
+- FR-4: Codec must take every metadata field and asset from the source ladder Steam, IGDB, RAWG, SteamGridDB, with a game's own local icon files directly after Steam for icons.
+- FR-5: Codec must show installed games as a cover grid with favourites first, let a search or one of its choices fill the grid instead, and show the play history in the rail.
+- FR-6: The history must contain only games with a last-played time, newest first, grouped by time.
+- FR-7: Codec must launch a game through its platform's URI or its executable or the player's launch script, and must request installs from Steam for uninstalled Steam games.
+- FR-8: Codec must record the last-played time on every launch it starts and take Steam's play history during sync.
+- FR-9: Codec must sign in to Steam only by QR code, keep the token encrypted with DPAPI, and use it to sync owned games and achievements.
+- FR-10: Codec must let the player hide a game from all views and scans and restore it from Options.
+- FR-11: Codec must report background work through notices with one activity and one progress value.
+- FR-12: Codec must ask for confirmation in the app before hiding a game, disconnecting Steam or resetting.
+- FR-13: Codec must offer two colour-only designs, Codec and Classic, switchable live and saved in settings.
+- FR-14: Codec must save and restore window placement, rail width, design and the Options toggles.
+- FR-15: Codec must update itself through Velopack and remove its data on uninstall.
+- FR-16: Debug builds must show the Debug tools and close without the tray question; release builds must not show them.
+- FR-17: All user-facing text must be English, with "." as the decimal separator.
+
+## 6. Non-goals
+
+- No other operating system: Codec is Windows-only.
+- No store, purchasing or social features; Codec launches through existing launchers and does not replace them.
+- No password sign-in to Steam; QR only.
+- No Electron, Tauri or other web UI; any other UI would be a sidecar on the C# core.
+- No Mica or translucent window.
+- No full-screen scan overlay after onboarding; later scans report in notices.
+- No titles under covers, no Continue hero, no "not installed only" view.
+- No cloud sync or accounts of Codec's own.
+
+## 7. Design considerations
+
+`design-system.md` holds every visual and motion rule; stories here refer to it rather than repeat it. The approved Codec v2 references set the direction; the sleeping red panda is the single brand illustration.
+
+## 8. Technical considerations
+
+- Rust for the window, the renderer and the library; TypeScript, Preact and Tailwind for the interface; the C# core on .NET 10 as a native program with SteamKit2 for Steam; Velopack for install and updates. See `architecture.md`.
+- `Codec.Core` stays free of UI-framework types.
+- Runtime checks use the `PrintWindow` harness without stealing focus.
+
+## 9. Success metrics
+
+- Every story is Verified before the Avalonia branch is merged and released.
+- No reported stutter at startup or while hovering and scrolling in a Release build (US-002, US-022, US-111).
+- Working set under 450 MB with a 300+ game library (US-112).
+- All tests pass, and none can reach real data.
+
+## 9a. QA report of 2026-12-06
+
+QA tested build v0.9.0 (commit `d19a2d4`) and recorded seven FAILs. Each is a criterion above and an automated test tagged `QA`:
+
+| QA ID | Case | Story |
+| --- | --- | --- |
+| SCN-008 | A newly installed game is not found | US-050 |
+| SCN-010 | A moved game's new path is not processed | US-050 |
+| SCN-012 | Unicode and special characters in paths | US-050 |
+| LIB-009 | Invalid game path gives no clear message | US-040 |
+| UI-007 | Scan progress is not understandable | US-090 |
+| UI-008 | Error messages are not actionable | US-090 |
+| UI-010 | Keyboard navigation | US-124 |
+
+Every case of the QA catalogue maps to a story. `QA` means a test tagged `Trait("QA", id)`, `Story` means the story's own tests cover it, `Manual` means it needs a real machine, account or installer.
+
+| QA ID | Story | Check |
+| --- | --- | --- |
+| SMK-001 | US-001 | Story |
+| SMK-002 | US-080 | Manual |
+| SMK-003 | US-050 | Story |
+| SMK-004 | US-010 | Story |
+| SMK-005 | US-001 | Manual |
+| SCN-001 | US-050 | Story |
+| SCN-002 | US-050 | Story |
+| SCN-003 | US-050 | Story |
+| SCN-004 | US-050 | Story |
+| SCN-005 | US-050 | Story |
+| SCN-006 | US-050 | Story |
+| SCN-007 | US-050 | Story |
+| SCN-008 | US-050 | QA |
+| SCN-009 | US-050 | Story |
+| SCN-010 | US-050 | QA |
+| SCN-011 | US-050 | Story |
+| SCN-012 | US-050 | QA |
+| SCN-013 | US-050 | Story |
+| LIB-001 | US-030 | Story |
+| LIB-002 | US-023 | Story |
+| LIB-003 | US-015 | Story |
+| LIB-004 | US-013 | Story |
+| LIB-005 | US-010 | Story |
+| LIB-006 | US-040 | Story |
+| LIB-007 | US-042 | Story |
+| LIB-008 | US-100 | Story |
+| LIB-009 | US-040 | QA |
+| NEG-001 | US-053 | Story |
+| NEG-002 | US-050 | Story |
+| NEG-003 | US-050 | Story |
+| NEG-004 | US-050 | Story |
+| NEG-005 | US-100 | Story |
+| NEG-006 | US-100 | Story |
+| NEG-007 | US-050 | Manual |
+| NEG-008 | US-050 | Story |
+| PRF-001 | US-002 | Manual |
+| PRF-002 | US-002 | Manual |
+| PRF-003 | US-050 | Manual |
+| PRF-004 | US-050 | Manual |
+| PRF-005 | US-050 | Manual |
+| PRF-006 | US-050 | Manual |
+| PRF-007 | US-050 | Manual |
+| PRF-008 | US-091 | Story |
+| SEC-001 | US-083 | Story |
+| SEC-002 | US-083 | Manual |
+| SEC-003 | US-103 | Story |
+| UI-001 | US-080 | Story |
+| UI-002 | US-010 | QA |
+| UI-003 | US-010 | Manual |
+| UI-004 | US-010 | Manual |
+| UI-005 | US-010 | QA |
+| UI-006 | US-010 | QA |
+| UI-007 | US-090 | QA |
+| UI-008 | US-090 | QA |
+| UI-009 | US-003 | Story |
+| UI-010 | US-124 | QA |
+| CMP-001 | US-072 | Manual |
+| CMP-002 | US-072 | Manual |
+
+QA's retest is what moves these stories to Verified. Recall was 70.59 percent (60 of 85 supported games); the unlisted-manifest fix under SCN-008 is the likely main cause, and the next scan on the same machine measures it.
+
+## 10. Open questions
+
+- Does the startup and rail-hover stutter stay away in a Release build started without a debugger (US-002, US-022)?
+- Should the context menu carry more than favouriting (Play, Open Folder, Hide) later?

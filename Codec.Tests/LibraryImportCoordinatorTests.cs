@@ -1,24 +1,23 @@
 using Codec.Models;
-using Codec.Services.Fetching;
 using Codec.Services.Importing;
-using Codec.Services.Resolving;
 using Codec.Services.Scanning;
-using Codec.Services.Storage;
 using Xunit;
 
 namespace Codec.Tests
 {
+    [Trait("Story", "US-050")]
+    [Trait("Story", "US-052")]
     public sealed class LibraryImportCoordinatorTests
     {
         [Fact]
-        public async Task EnqueueManualExecutableAsync_ReturnsInvalid_ForMissingFile()
+        public async Task EnqueueManualExecutableAsync_ReturnsMissing_ForMissingFile()
         {
             var pipeline = new FakePipeline(_ => GameImportResult.Invalid("invalid"));
             using var coordinator = CreateCoordinator(pipeline);
 
             var result = await coordinator.EnqueueManualExecutableAsync(Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.exe"));
 
-            Assert.Equal(ImportEnqueueResultStatus.Invalid, result.Status);
+            Assert.Equal(ImportEnqueueResultStatus.Missing, result.Status);
             Assert.Equal(0, pipeline.CallCount);
         }
 
@@ -42,6 +41,50 @@ namespace Codec.Tests
             finally
             {
                 DeleteIfExists(exePath);
+            }
+        }
+
+        [Fact]
+        [Trait("QA", "SCN-010")]
+        public async Task EnqueueManualExecutableAsync_CommitsAGameThatMovedFromAnUninstalledEntry()
+        {
+            string exePath = CreateTempExe();
+            string[] assetPaths = Array.Empty<string>();
+            var committed = new TaskCompletionSource<Game>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            try
+            {
+                var old = new Game
+                {
+                    Name = "Moved",
+                    Executable = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "game.exe"),
+                    IgdbId = 77,
+                    IsInstalled = false
+                };
+                var pipeline = new FakePipeline(request =>
+                {
+                    var game = CreateReadyImportedGame(request, out assetPaths);
+                    game.IgdbId = 77;
+                    return GameImportResult.Added(game, "added");
+                });
+                using var coordinator = CreateCoordinator(
+                    pipeline,
+                    () => Task.FromResult<IReadOnlyCollection<Game>>(new[] { old }),
+                    commitImportedGameAsync: game =>
+                    {
+                        committed.TrySetResult(game);
+                        return Task.CompletedTask;
+                    });
+
+                await coordinator.EnqueueManualExecutableAsync(exePath);
+                Game imported = await committed.Task.WaitAsync(TimeSpan.FromSeconds(3));
+
+                Assert.Equal(exePath, imported.Executable);
+            }
+            finally
+            {
+                DeleteIfExists(exePath);
+                DeleteIfExists(assetPaths);
             }
         }
 
@@ -78,6 +121,36 @@ namespace Codec.Tests
             {
                 DeleteIfExists(exePath);
                 DeleteIfExists(assetPaths);
+            }
+        }
+
+        [Fact]
+        public async Task EnqueueManualExecutableAsync_AsksForTheFolderFirst_AndForTheProgramWhenNobodyKnowsThat()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), $"codec-manual-{Guid.NewGuid():N}", "My old copy");
+            Directory.CreateDirectory(folder);
+            string exePath = Path.Combine(folder, "Celeste.exe");
+            File.WriteAllText(exePath, "stub");
+            File.WriteAllText(Path.Combine(folder, "steam_api64.dll"), "stub");
+            var asked = new List<string>();
+
+            try
+            {
+                var pipeline = new FakePipeline(request =>
+                {
+                    asked.Add(request.NameHint);
+                    return GameImportResult.Invalid("unknown");
+                });
+                using var coordinator = CreateCoordinator(pipeline);
+
+                await coordinator.EnqueueManualExecutableAsync(exePath);
+                await coordinator.WaitForIdleAsync().WaitAsync(TimeSpan.FromSeconds(3));
+
+                Assert.Equal(["My old copy", "Celeste"], asked);
+            }
+            finally
+            {
+                Directory.Delete(Path.GetDirectoryName(folder)!, recursive: true);
             }
         }
 
@@ -153,20 +226,50 @@ namespace Codec.Tests
         }
 
         [Fact]
+        public async Task Coordinator_CommitsAGameWhoseDetailsFollow()
+        {
+            string exePath = CreateTempExe();
+            var committed = new TaskCompletionSource<Game>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            try
+            {
+                var pipeline = new FakePipeline(request => GameImportResult.Added(
+                    new Game { Name = request.NameHint, Executable = request.ExecutablePath, ImportedFrom = request.ImportSource },
+                    "added") with { DetailsFollow = true });
+                using var coordinator = CreateCoordinator(
+                    pipeline,
+                    commitImportedGameAsync: game =>
+                    {
+                        committed.TrySetResult(game);
+                        return Task.CompletedTask;
+                    });
+
+                await coordinator.EnqueueManualExecutableAsync(exePath);
+                Game game = await committed.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+
+                Assert.False(game.IsFullyImported);
+            }
+            finally
+            {
+                DeleteIfExists(exePath);
+            }
+        }
+
+        [Fact]
         public async Task Coordinator_ContinuesProcessingAfterFailure()
         {
             string firstExe = CreateTempExe();
             string secondExe = CreateTempExe();
             string[] assetPaths = Array.Empty<string>();
             var commitSeen = new TaskCompletionSource<Game>(TaskCreationOptions.RunContinuationsAsynchronously);
-            int callCount = 0;
 
             try
             {
+                // Keyed on the file, not on call order: two workers may take the items in
+                // either order, and a shared counter raced between them.
                 var pipeline = new FakePipeline(request =>
                 {
-                    callCount++;
-                    if (callCount == 1)
+                    if (string.Equals(request.ExecutablePath, firstExe, StringComparison.OrdinalIgnoreCase))
                     {
                         return GameImportResult.Failed("boom");
                     }
@@ -186,6 +289,7 @@ namespace Codec.Tests
                 await coordinator.EnqueueManualExecutableAsync(firstExe);
                 await coordinator.EnqueueManualExecutableAsync(secondExe);
                 var committedGame = await commitSeen.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                await coordinator.WaitForIdleAsync().WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
                 Assert.Equal(secondExe, committedGame.Executable);
                 Assert.Equal(2, pipeline.CallCount);
@@ -355,16 +459,14 @@ namespace Codec.Tests
             Func<Game, Task>? commitImportedGameAsync = null,
             ScanConcurrencyOptions? concurrency = null)
         {
-            var cache = new MetadataCache();
-            var gameDetails = new GameDetailsService(cache);
-            var gameName = new GameNameService(gameDetails);
-            var scanner = new GameScanner(gameName, new IgdbService());
-
+            // None of these tests start a scan, and a fake keeps the real scanner's disk and
+            // network out of reach.
             return new LibraryImportCoordinator(
                 pipeline,
-                scanner,
+                FakeScanSource.Empty,
                 librarySnapshotProvider ?? (() => Task.FromResult<IReadOnlyCollection<Game>>(Array.Empty<Game>())),
                 commitImportedGameAsync ?? (_ => Task.CompletedTask),
+                postScanMaintenanceAsync: null,
                 concurrency);
         }
 
@@ -419,27 +521,30 @@ namespace Codec.Tests
             }
         }
 
-        private sealed class FakePipeline : IGameImportPipeline
+    }
+
+    internal sealed class FakePipeline : IGameImportPipeline
+    {
+        private readonly Func<GameImportRequest, Task<GameImportResult>> _handler;
+        private int _callCount;
+
+        public FakePipeline(Func<GameImportRequest, GameImportResult> handler)
+            : this(request => Task.FromResult(handler(request)))
         {
-            private readonly Func<GameImportRequest, Task<GameImportResult>> _handler;
+        }
 
-            public FakePipeline(Func<GameImportRequest, GameImportResult> handler)
-                : this(request => Task.FromResult(handler(request)))
-            {
-            }
+        public FakePipeline(Func<GameImportRequest, Task<GameImportResult>> handler)
+        {
+            _handler = handler;
+        }
 
-            public FakePipeline(Func<GameImportRequest, Task<GameImportResult>> handler)
-            {
-                _handler = handler;
-            }
+        public int CallCount => Volatile.Read(ref _callCount);
 
-            public int CallCount { get; private set; }
-
-            public async Task<GameImportResult> ImportAsync(GameImportRequest request, IReadOnlyCollection<Game> librarySnapshot, CancellationToken cancellationToken = default)
-            {
-                CallCount++;
-                return await _handler(request);
-            }
+        public async Task<GameImportResult> ImportAsync(GameImportRequest request, IReadOnlyCollection<Game> librarySnapshot, CancellationToken cancellationToken = default)
+        {
+            // Import workers run in parallel; a plain ++ lost counts between them.
+            Interlocked.Increment(ref _callCount);
+            return await _handler(request);
         }
     }
 }

@@ -1,0 +1,277 @@
+using Codec.Helpers;
+using Codec.Models;
+using Codec.Services.Fetching;
+using Codec.Services.Importing;
+
+namespace Codec.Host;
+
+internal sealed partial class Session
+{
+    private readonly SemaphoreSlim _completing;
+    private readonly HashSet<Task> _completions = [];
+    private readonly TaskCompletionSource _scanBegan = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private bool _isWarm;
+    private bool _scanIsBackground;
+    private readonly object _scanStart = new();
+    private volatile bool _importActive;
+
+    private bool IsImporting => _importActive || Read(() => _completions.Count > 0);
+
+    /// <summary>
+    /// Lets the coordinator add a game as soon as it is clear which one it is and its cover is there.
+    /// The details follow in <see cref="CompleteAsync"/> and hold no other game up.
+    /// </summary>
+    private sealed class FirstStage(Session session, GameImportPipeline pipeline) : IGameImportPipeline
+    {
+        public async Task<GameImportResult> ImportAsync(GameImportRequest request, IReadOnlyCollection<Game> librarySnapshot, CancellationToken cancellationToken = default)
+        {
+            GameImportResult result = await pipeline.IdentifyAsync(request, librarySnapshot, cancellationToken);
+            return result.Game is { } game && await session.IsAnotherLaunchersGameAsync(game)
+                ? GameImportResult.Duplicate("This game is already in your library.")
+                : result;
+        }
+    }
+
+    /// <summary>
+    /// A Steam game has no IGDB id yet when it is identified. It is asked for here when the shelf could already hold the
+    /// same game from another launcher, which would otherwise take it off again after every scan.
+    /// </summary>
+    private async Task<bool> IsAnotherLaunchersGameAsync(Game found)
+    {
+        if (found is not { SteamID: int appId, SteamMetadataAppId: null, IgdbId: null, ImportedFrom: PlatformSourceNames.Steam } ||
+            !Read(() => _games.All(game => game.SteamID != appId) && _games.Any(game => game.IsFullyImported && game.IgdbId != null && !game.IsSteamLaunchTarget)))
+        {
+            return false;
+        }
+        found.IgdbId = await _services.Igdb.FindIgdbIdBySteamIdAsync(appId);
+        return Read(() => LibraryImportCoordinator.IsAnyTheSameGame(found, _games.Where(game => game.IsFullyImported)));
+    }
+
+    /// <summary>Gets everything ready for the first scan while the greeting is on screen, then waits for the scan.</summary>
+    private Task PrepareAsync()
+    {
+        WarmUp();
+        return Task.WhenAny(_scanBegan.Task, Task.Delay(TimeSpan.FromMinutes(5)));
+    }
+
+    /// <summary>Opens the connections before the first game needs them.</summary>
+    private void WarmUp()
+    {
+        if (Interlocked.Exchange(ref _isWarm, true))
+            return;
+        _ = _services.Igdb.WarmUpAsync();
+        _ = _services.OfficialArt.WarmUpAsync();
+        _ = _services.SteamKit.EnsureConnectedAsync();
+    }
+
+    private async Task ScanAsync(bool background)
+    {
+        using IDisposable pause = _artworkPause.Hold();
+        _hasScanned = true;
+        _scanBegan.TrySetResult();
+        if (Read(() => _games.Count == 0))
+            WarmUp();
+        if (!background)
+            CodecServer.AskAgain();
+        List<Guid> unfinished = Unfinished();
+        Task started;
+        lock (_scanStart)
+        {
+            // Work that already runs stays in front; only the player's own click may bring it there.
+            if (!_importActive || !background)
+                _scanIsBackground = background;
+            started = _imports.StartScanAsync();
+        }
+        await started;
+        await _imports.WaitForIdleAsync();
+        await RefreshInstallStatesAsync();
+        await Task.WhenAll(Read(() => _completions.ToArray()));
+        // First, because it finds out more about a game nobody could name than its title does.
+        await CompleteAsync(unfinished);
+        await CompleteMetadataAsync(CancellationToken.None);
+    }
+
+    /// <summary>Asks again for what Codec's server or a database was too busy to answer.</summary>
+    private async Task CatchUpAsync(bool scan)
+    {
+        CodecServer.AskAgain();
+        await (scan ? ScanAsync(background: true) : CompleteAsync(Unfinished()));
+    }
+
+    private void ReportImport(GameImportStatusSnapshot snapshot)
+    {
+        _importActive = snapshot.IsActive;
+        if (!snapshot.IsActive)
+        {
+            if (!string.IsNullOrEmpty(_imports.DetectedSteamClientPath))
+                _settings.SteamClientPath = _imports.DetectedSteamClientPath;
+            if (!string.IsNullOrEmpty(_imports.DetectedEpicLauncherPath))
+                _settings.EpicLauncherPath = _imports.DetectedEpicLauncherPath;
+            ReportSettings();
+        }
+        _wire.Send("import", writer =>
+        {
+            writer.WriteBoolean("active", snapshot.IsActive);
+            writer.WriteBoolean("scanning", snapshot.IsScanning);
+            writer.WriteBoolean("background", _scanIsBackground);
+            writer.WriteString("message", snapshot.Message);
+            writer.WriteNumber("queued", snapshot.QueuedCount);
+            writer.WriteNumber("processing", snapshot.ProcessingCount);
+            writer.WriteNumber("added", snapshot.AddedCount);
+            writer.WriteNumber("skipped", snapshot.SkippedCount);
+            writer.WriteNumber("failed", snapshot.FailedCount);
+            writer.WriteString("outcome", snapshot.Outcome.ToString());
+            bool comesBack = Connections.Shared.LeftOpenSince(_began);
+            writer.WriteStartArray("issues");
+            foreach (ImportIssue issue in snapshot.Issues)
+            {
+                writer.WriteStartObject();
+                writer.WriteString("name", issue.Name);
+                writer.WriteString("reason", comesBack ? issue.ReasonTextWithRetry : issue.ReasonText);
+                writer.WriteEndObject();
+            }
+            writer.WriteEndArray();
+        });
+        if (!snapshot.IsActive)
+            _scanIsBackground = false;
+    }
+
+    private void ReportAdd(string status) => _wire.Send("add", writer => writer.WriteString("status", status));
+
+    private async Task AddAsync(string path)
+    {
+        ImportEnqueueResult result = await _imports.EnqueueManualExecutableAsync(path);
+        if (!result.IsAccepted)
+            ReportAdd(result.Status.ToString());
+        await _imports.WaitForIdleAsync();
+    }
+
+    /// <summary>A record the Steam sync left for a game that nobody imported yet; it must not count as a duplicate.</summary>
+    private static bool IsPendingSteamRecord(Game game) =>
+        game.IsSteamOwned && !game.IsFullyImported && !game.IsHidden && string.IsNullOrWhiteSpace(game.LibraryCapsuleCache);
+
+    private Game? FindSameGame(Game scanned)
+    {
+        foreach (Game existing in _games)
+        {
+            if ((scanned.SteamID is int appId && existing.SteamID == appId) || existing.IsMovedInstallOf(scanned))
+                return existing;
+            if (IsPendingSteamRecord(existing) &&
+                !string.IsNullOrWhiteSpace(scanned.Executable) &&
+                string.Equals(existing.Executable, scanned.Executable, StringComparison.OrdinalIgnoreCase))
+            {
+                return existing;
+            }
+        }
+        return null;
+    }
+
+    private Task CommitAsync(Game game)
+    {
+        Change(() =>
+        {
+            if (RiotGameDuplicateHelper.IsDuplicateGame(game.ImportedFrom, game.FolderLocation, game.LaunchScript, _games))
+                return DropRiotDuplicates();
+
+            if (FindSameGame(game) is { } existing)
+            {
+                bool wasSteamOwned = existing.IsSteamOwned;
+                bool moved = existing.IsMovedInstallOf(game);
+                existing.MergeFetchedMetadataFrom(game);
+                if (moved)
+                    existing.MoveInstallTo(game);
+                existing.IsSteamOwned |= wasSteamOwned;
+                Complete(existing.Id, isAwaited: !_scanIsBackground);
+                return [existing, .. DropRiotDuplicates()];
+            }
+            _games.Add(game);
+            Complete(game.Id, isAwaited: !_scanIsBackground);
+            return [game, .. DropRiotDuplicates()];
+        });
+        return Task.CompletedTask;
+    }
+
+    private void Complete(Guid id, bool isAwaited)
+    {
+        ReportDetails(id, loading: true);
+        lock (_gate)
+        {
+            Task completion = Start("details", () => CompleteAsync(id), isAwaited);
+            _completions.Add(completion);
+            _ = completion.ContinueWith(done => Read(() => _completions.Remove(done)), TaskScheduler.Default);
+        }
+    }
+
+    /// <summary>
+    /// Loads what is still missing on a game that already stands on the shelf. It waits a moment for
+    /// the others to get there, since games completed together share their requests.
+    /// </summary>
+    private async Task CompleteAsync(Guid id)
+    {
+        await Task.WhenAny(_imports.WaitForIdleAsync(), Task.Delay(TimeSpan.FromSeconds(5)));
+        await _completing.WaitAsync();
+        try
+        {
+            if (Read(() => _games.Find(item => item.Id == id)?.CreateHydrationSnapshot()) is not { } found)
+                return;
+            await _services.GameImportPipeline.CompleteAsync(found);
+            Change(() =>
+            {
+                if (_games.Find(item => item.Id == id) is not { } game)
+                    return [];
+                // Only now it can turn out that another launcher already brought the same game.
+                if (!game.IsSteamOwned && found.IsFullyImported &&
+                    LibraryImportCoordinator.IsAnyTheSameGame(found, _games.Where(other => other != game && other.IsFullyImported)))
+                {
+                    Remove(game);
+                    return [];
+                }
+                (found.IsInstalled, found.IsSteamOwned) = (game.IsInstalled, game.IsSteamOwned);
+                (found.Executable, found.FolderLocation) = (game.Executable, game.FolderLocation);
+                game.MergeFetchedMetadataFrom(found);
+                return [game];
+            });
+        }
+        finally
+        {
+            _completing.Release();
+            ReportDetails(id, loading: false);
+        }
+    }
+
+    private void ReportDetails(Guid id, bool loading) => _wire.Send("details", writer =>
+    {
+        writer.WriteString("id", id);
+        writer.WriteBoolean("loading", loading);
+    });
+
+    /// <summary>Games whose details could not be loaded so far, because the app was closed or a server did not answer.</summary>
+    private List<Guid> Unfinished() => Read(() => _games
+        .Where(game => (!game.IsFullyImported || game.LacksDetails) && !game.IsHidden && !IsPendingSteamRecord(game))
+        .Select(game => game.Id)
+        .ToList());
+
+    private async Task CompleteAsync(List<Guid> games)
+    {
+        foreach (Guid id in games)
+            Complete(id, isAwaited: false);
+        await Task.WhenAll(Read(() => _completions.ToArray()));
+    }
+
+    private void Remove(Game game)
+    {
+        _games.Remove(game);
+        _sent.Remove(game.Id);
+        _wire.Send("gone", writer => writer.WriteString("id", game.Id));
+    }
+
+    private IEnumerable<Game> DropRiotDuplicates()
+    {
+        List<Game> kept = RiotGameDuplicateHelper.DeduplicateByIdentity(_games);
+        if (kept.Count == _games.Count)
+            return [];
+        foreach (Game gone in _games.Except(kept).ToList())
+            Remove(gone);
+        return kept.Where(game => game.IsRiotLaunchTarget);
+    }
+}

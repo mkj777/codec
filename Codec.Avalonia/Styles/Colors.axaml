@@ -1,0 +1,98 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:infra="using:Codec.Infrastructure">
+  <Styles.Resources>
+    <ResourceDictionary>
+    <!--
+      Codec has two designs, and a design changes colours only. Each one is a file of colour
+      tokens in Themes/ (Codec.axaml is the default, Classic.axaml the neutral grey one),
+      selected through Application.RequestedThemeVariant. Everything below is shared: a brush
+      per token, bound with DynamicResource so it follows the design when it changes.
+    -->
+    <ResourceDictionary.ThemeDictionaries>
+      <ResourceDictionary x:Key="Dark">
+        <ResourceDictionary.MergedDictionaries>
+          <ResourceInclude Source="avares://Codec/Styles/Themes/Codec.axaml" />
+        </ResourceDictionary.MergedDictionaries>
+      </ResourceDictionary>
+      <ResourceDictionary x:Key="{x:Static infra:CodecThemes.Classic}">
+        <ResourceDictionary.MergedDictionaries>
+          <ResourceInclude Source="avares://Codec/Styles/Themes/Classic.axaml" />
+        </ResourceDictionary.MergedDictionaries>
+      </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+
+    <SolidColorBrush x:Key="CodecBackgroundBrush" Color="{DynamicResource CodecBackgroundColor}" />
+    <SolidColorBrush x:Key="CodecSurfaceBrush" Color="{DynamicResource CodecSurfaceColor}" />
+    <SolidColorBrush x:Key="CodecSurfaceRaisedBrush" Color="{DynamicResource CodecSurfaceRaisedColor}" />
+    <SolidColorBrush x:Key="CodecSurfaceHoverBrush" Color="{DynamicResource CodecSurfaceHoverColor}" />
+    <SolidColorBrush x:Key="CodecPrimaryBrush" Color="{DynamicResource CodecPrimaryColor}" />
+    <SolidColorBrush x:Key="CodecPrimaryHoverBrush" Color="{DynamicResource CodecPrimaryHoverColor}" />
+    <SolidColorBrush x:Key="CodecPrimaryPressedBrush" Color="{DynamicResource CodecPrimaryPressedColor}" />
+    <SolidColorBrush x:Key="CodecOnPrimaryBrush" Color="{DynamicResource CodecOnPrimaryColor}" />
+    <SolidColorBrush x:Key="CodecAccentBrush" Color="{DynamicResource CodecAccentColor}" />
+    <SolidColorBrush x:Key="CodecSecondaryBrush" Color="{DynamicResource CodecSecondaryColor}" />
+    <SolidColorBrush x:Key="CodecTextBrush" Color="{DynamicResource CodecTextColor}" />
+    <SolidColorBrush x:Key="CodecTextBlurbBrush" Color="{DynamicResource CodecTextBlurbColor}" />
+    <SolidColorBrush x:Key="CodecTextMutedBrush" Color="{DynamicResource CodecTextMutedColor}" />
+    <SolidColorBrush x:Key="CodecTextDisabledBrush" Color="{DynamicResource CodecTextDisabledColor}" />
+    <SolidColorBrush x:Key="CodecScrimBrush" Color="{DynamicResource CodecScrimColor}" />
+    <SolidColorBrush x:Key="CodecLineBrush" Color="{DynamicResource CodecLineColor}" />
+    <SolidColorBrush x:Key="CodecLine2Brush" Color="{DynamicResource CodecLine2Color}" />
+    <SolidColorBrush x:Key="CodecLineStrongBrush" Color="{DynamicResource CodecLineStrongColor}" />
+    <SolidColorBrush x:Key="CodecOnArtLineBrush" Color="{DynamicResource CodecOnArtLineColor}" />
+    <SolidColorBrush x:Key="CodecSinkBrush" Color="{DynamicResource CodecSinkColor}" />
+    <SolidColorBrush x:Key="CodecSidebarBrush" Color="{DynamicResource CodecSidebarColor}" />
+    <SolidColorBrush x:Key="CodecHoverWashBrush" Color="{DynamicResource CodecHoverWashColor}" />
+    <SolidColorBrush x:Key="CodecPressWashBrush" Color="{DynamicResource CodecPressWashColor}" />
+    <SolidColorBrush x:Key="CodecSelectedWashBrush" Color="{DynamicResource CodecSelectedWashColor}" />
+    <SolidColorBrush x:Key="CodecCaptionHoverBrush" Color="{DynamicResource CodecCaptionHoverColor}" />
+    <SolidColorBrush x:Key="CodecPrimaryWashBrush" Color="{DynamicResource CodecPrimaryWashColor}" />
+    <SolidColorBrush x:Key="CodecPrimaryLineBrush" Color="{DynamicResource CodecPrimaryLineColor}" />
+    <SolidColorBrush x:Key="CodecPrimaryLineHoverBrush" Color="{DynamicResource CodecPrimaryLineHoverColor}" />
+    <SolidColorBrush x:Key="CodecPrimaryWashHoverBrush" Color="{DynamicResource CodecPrimaryWashHoverColor}" />
+    <SolidColorBrush x:Key="CodecPrimarySelectedBrush" Color="{DynamicResource CodecPrimarySelectedColor}" />
+    <SolidColorBrush x:Key="CodecVeilBrush" Color="{DynamicResource CodecVeilColor}" />
+    <SolidColorBrush x:Key="CodecVeilStepBrush" Color="{DynamicResource CodecVeilStepColor}" />
+    <SolidColorBrush x:Key="CodecVeilStepHoverBrush" Color="{DynamicResource CodecVeilStepHoverColor}" />
+    <SolidColorBrush x:Key="CodecVeilStepPressedBrush" Color="{DynamicResource CodecVeilStepPressedColor}" />
+    <SolidColorBrush x:Key="CodecVeilTransportBrush" Color="{DynamicResource CodecVeilTransportColor}" />
+    <SolidColorBrush x:Key="CodecVeilCinemaBrush" Color="{DynamicResource CodecVeilCinemaColor}" />
+    <SolidColorBrush x:Key="CodecFieldLineBrush" Color="{DynamicResource CodecFieldLineColor}" />
+    <SolidColorBrush x:Key="CodecFieldLineHoverBrush" Color="{DynamicResource CodecFieldLineHoverColor}" />
+    <SolidColorBrush x:Key="CodecScrollThumbBrush" Color="{DynamicResource CodecScrollThumbColor}" />
+    <SolidColorBrush x:Key="CodecScrollThumbHoverBrush" Color="{DynamicResource CodecScrollThumbHoverColor}" />
+    <SolidColorBrush x:Key="CodecScrollThumbDragBrush" Color="{DynamicResource CodecScrollThumbDragColor}" />
+    <SolidColorBrush x:Key="CodecSkeletonBrush" Color="{DynamicResource CodecSkeletonColor}" />
+    <SolidColorBrush x:Key="CodecSkeletonOnArtBrush" Color="{DynamicResource CodecSkeletonOnArtColor}" />
+    <SolidColorBrush x:Key="CodecHeroPlayFillBrush" Color="{DynamicResource CodecHeroPlayFillColor}" />
+    <SolidColorBrush x:Key="CodecCoverTagScrimBrush" Color="{DynamicResource CodecCoverTagScrimColor}" />
+    <SolidColorBrush x:Key="CodecStartupRingBrush" Color="{DynamicResource CodecStartupRingColor}" />
+    <SolidColorBrush x:Key="CodecCrateBackBrush" Color="{DynamicResource CodecCrateBackColor}" />
+    <SolidColorBrush x:Key="CodecCrateBackLineBrush" Color="{DynamicResource CodecCrateBackLineColor}" />
+    <SolidColorBrush x:Key="CodecCrateFrontLineBrush" Color="{DynamicResource CodecCrateFrontLineColor}" />
+    <SolidColorBrush x:Key="CodecCrateFrontTopBrush" Color="{DynamicResource CodecCrateFrontTopColor}" />
+    <SolidColorBrush x:Key="CodecCrateFrontBottomBrush" Color="{DynamicResource CodecCrateFrontBottomColor}" />
+    <SolidColorBrush x:Key="CodecCrateRimBrush" Color="{DynamicResource CodecCrateRimColor}" />
+    <SolidColorBrush x:Key="CodecCrateSlatBrush" Color="{DynamicResource CodecCrateSlatColor}" />
+
+    <SolidColorBrush x:Key="ThemeBackgroundBrush" Color="{DynamicResource ThemeBackgroundColor}" />
+    <SolidColorBrush x:Key="ThemeBorderLowBrush" Color="{DynamicResource ThemeBorderLowColor}" />
+    <SolidColorBrush x:Key="ThemeBorderMidBrush" Color="{DynamicResource ThemeBorderMidColor}" />
+    <SolidColorBrush x:Key="ThemeBorderHighBrush" Color="{DynamicResource ThemeBorderHighColor}" />
+    <SolidColorBrush x:Key="ThemeControlLowBrush" Color="{DynamicResource ThemeControlLowColor}" />
+    <SolidColorBrush x:Key="ThemeControlMidBrush" Color="{DynamicResource ThemeControlMidColor}" />
+    <SolidColorBrush x:Key="ThemeControlMidHighBrush" Color="{DynamicResource ThemeControlMidHighColor}" />
+    <SolidColorBrush x:Key="ThemeControlHighBrush" Color="{DynamicResource ThemeControlHighColor}" />
+    <SolidColorBrush x:Key="ThemeControlHighlightHighBrush" Color="{DynamicResource ThemeControlHighlightHighColor}" />
+    <SolidColorBrush x:Key="ThemeForegroundLowBrush" Color="{DynamicResource ThemeForegroundLowColor}" />
+    <SolidColorBrush x:Key="HighlightForegroundBrush" Color="{DynamicResource HighlightForegroundColor}" />
+    <SolidColorBrush x:Key="ThemeAccentBrush2" Color="{DynamicResource ThemeAccentColor2}" />
+    <SolidColorBrush x:Key="ThemeAccentBrush3" Color="{DynamicResource ThemeAccentColor3}" />
+    <SolidColorBrush x:Key="ThemeAccentBrush4" Color="{DynamicResource ThemeAccentColor4}" />
+
+    <!-- Retained so existing references keep resolving; CodecLine is the real token. -->
+    <SolidColorBrush x:Key="CodecBorderBrush" Color="{DynamicResource CodecLineColor}" />
+    </ResourceDictionary>
+  </Styles.Resources>
+</Styles>

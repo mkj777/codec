@@ -3,6 +3,7 @@ using Xunit;
 
 namespace Codec.Tests
 {
+    [Trait("Story", "US-046")]
     public sealed class GameLaunchOptionsTests
     {
         [Fact]

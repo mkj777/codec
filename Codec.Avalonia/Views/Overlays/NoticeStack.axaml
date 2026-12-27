@@ -1,0 +1,174 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Codec.Controls"
+             xmlns:converters="using:Codec.Converters"
+             x:Class="Codec.Views.Overlays.NoticeStack"
+             x:CompileBindings="False"
+             ClipToBounds="False">
+  <!--
+    Background work and finished results report here, one card each, stacked up from the
+    bottom right corner. Newest on top, so a card arriving moves none of the others.
+
+    A templated control clips to its bounds, which are the stack's own, so the UserControl and
+    the ItemsControl are told not to: the cards' shadows reach well past them.
+  -->
+  <UserControl.Resources>
+    <converters:NoticeKindToIconConverter x:Key="NoticeKindToIcon" />
+    <converters:NoticeCountKindConverter x:Key="NoticeCountKind" />
+  </UserControl.Resources>
+
+  <ItemsControl ItemsSource="{Binding Notices}" ClipToBounds="False">
+    <ItemsControl.ItemsPanel>
+      <ItemsPanelTemplate>
+        <controls:NoticeStackPanel Spacing="8" />
+      </ItemsPanelTemplate>
+    </ItemsControl.ItemsPanel>
+
+    <ItemsControl.ItemTemplate>
+      <DataTemplate>
+        <Border Classes="notice-card reveal"
+                Classes.error="{Binding IsError}"
+                IsVisible="False"
+                controls:Reveal.IsOpen="{Binding IsShown}">
+          <Grid ColumnDefinitions="16,*,Auto"
+                RowDefinitions="Auto,Auto,Auto"
+                ColumnSpacing="12">
+            <!-- The icon sits on the first line, not in the middle of a two-line card. -->
+            <LucideIcon Classes="notice-icon"
+                        Classes.spin="{Binding IsSpinning}"
+                        VerticalAlignment="Top"
+                        Margin="0,2,0,0"
+                        Size="16"
+                        StrokeWidth="1.75"
+                        Kind="{Binding Kind, Converter={StaticResource NoticeKindToIcon}}" />
+
+            <!--
+              One line, and a second only where the first would be a fact without a meaning:
+              knowing Codec is running as Administrator is no use without knowing what it costs.
+            -->
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+              <TextBlock Classes="notice-text" Text="{Binding Text}" />
+              <TextBlock Classes="caption"
+                         TextWrapping="Wrap"
+                         MaxLines="3"
+                         TextTrimming="CharacterEllipsis"
+                         IsVisible="{Binding HasDetail}"
+                         Text="{Binding Detail}" />
+              <!-- Live tallies: an icon and a number each, named by a tooltip and for screen readers. -->
+              <ItemsControl ItemsSource="{Binding Counts}" IsVisible="{Binding HasCounts}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" Spacing="14" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Orientation="Horizontal"
+                                Spacing="4"
+                                Background="Transparent"
+                                AutomationProperties.Name="{Binding Kind, Converter={StaticResource NoticeCountKind}, ConverterParameter=label}"
+                                ToolTip.Tip="{Binding Kind, Converter={StaticResource NoticeCountKind}, ConverterParameter=label}">
+                      <LucideIcon VerticalAlignment="Center"
+                                  Size="12"
+                                  StrokeWidth="1.75"
+                                  Foreground="{DynamicResource CodecTextMutedBrush}"
+                                  Kind="{Binding Kind, Converter={StaticResource NoticeCountKind}}" />
+                      <TextBlock Classes="caption" VerticalAlignment="Center" Text="{Binding Value}" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+
+            <!-- Kept out of the line's height, so a card gaining or losing its X does not resize. -->
+            <StackPanel Grid.Column="2"
+                        Orientation="Horizontal"
+                        VerticalAlignment="Top"
+                        Margin="0,-2,-6,-2"
+                        Spacing="4">
+              <!-- Only a card with rows to show has this; it opens the list below the text. -->
+              <Button Classes="icon-quiet notice-expand"
+                      Classes.expanded="{Binding IsExpanded}"
+                      Width="22"
+                      Height="22"
+                      VerticalAlignment="Center"
+                      Foreground="{DynamicResource CodecTextMutedBrush}"
+                      IsVisible="{Binding HasItems}"
+                      Command="{Binding ToggleExpandedCommand}"
+                      AutomationProperties.Name="Show details"
+                      ToolTip.Tip="Show details">
+                <LucideIcon Kind="ChevronDown" Size="13" StrokeWidth="1.75" />
+              </Button>
+              <Button Classes="text-btn notice-action"
+                      VerticalAlignment="Center"
+                      IsVisible="{Binding HasAction}"
+                      Content="{Binding ActionText}"
+                      Command="{Binding $parent[ItemsControl].DataContext.RestartToUpdateCommand}" />
+              <Button Classes="icon-quiet"
+                      Width="22"
+                      Height="22"
+                      VerticalAlignment="Center"
+                      Foreground="{DynamicResource CodecTextMutedBrush}"
+                      IsVisible="{Binding IsDismissible}"
+                      Command="{Binding $parent[ItemsControl].DataContext.DismissNoticeCommand}"
+                      CommandParameter="{Binding}"
+                      AutomationProperties.Name="Dismiss"
+                      ToolTip.Tip="Dismiss">
+                <LucideIcon Kind="X" Size="13" StrokeWidth="1.75" />
+              </Button>
+            </StackPanel>
+
+            <!--
+              The line keeps its room once a card has had it and only fades, so a card whose
+              work ends does not shrink under the cards above it.
+            -->
+            <controls:Hairline Grid.Row="1"
+                               Grid.Column="1"
+                               Grid.ColumnSpan="2"
+                               Classes="hold"
+                               Classes.shown="{Binding IsBusy}"
+                               Margin="0,8,0,0"
+                               IsVisible="{Binding HasProgressTrack}"
+                               IsIndeterminate="{Binding IsIndeterminate}"
+                               Value="{Binding Progress}"
+                               Maximum="100" />
+
+            <!--
+              The rows behind the card's count, opened in place. Capped, so a long list scrolls
+              inside the card instead of pushing the stack off the window.
+            -->
+            <Border Grid.Row="2"
+                    Grid.Column="1"
+                    Grid.ColumnSpan="2"
+                    Classes="reveal notice-details"
+                    IsVisible="False"
+                    controls:Reveal.IsOpen="{Binding IsExpanded}">
+              <ScrollViewer MaxHeight="220"
+                            HorizontalScrollBarVisibility="Disabled"
+                            VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding Items}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <StackPanel Spacing="8" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <StackPanel Spacing="1">
+                        <TextBlock Classes="notice-row-name" Text="{Binding Name}" />
+                        <TextBlock Classes="caption"
+                                   TextTrimming="CharacterEllipsis"
+                                   MaxLines="1"
+                                   Text="{Binding Reason}" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </Border>
+          </Grid>
+        </Border>
+      </DataTemplate>
+    </ItemsControl.ItemTemplate>
+  </ItemsControl>
+</UserControl>

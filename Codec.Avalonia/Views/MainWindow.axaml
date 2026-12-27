@@ -1,0 +1,503 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:chrome="using:Avalonia.Controls.Chrome"
+        xmlns:controls="using:Codec.Controls"
+        xmlns:converters="using:Codec.Converters"
+        xmlns:media="using:Codec.Media"
+        xmlns:overlays="using:Codec.Views.Overlays"
+        xmlns:views="using:Codec.Views"
+        x:Class="Codec.Views.MainWindow"
+        x:CompileBindings="False"
+        XYFocus.NavigationModes="Keyboard"
+        Title="Codec"
+        Width="1280"
+        Height="760"
+        MinWidth="980"
+        MinHeight="620"
+        Background="{DynamicResource CodecBackgroundBrush}"
+        Foreground="{DynamicResource CodecTextBrush}"
+        Icon="/Assets/icon.ico"
+        WindowStartupLocation="CenterScreen"
+        ExtendClientAreaToDecorationsHint="True"
+        WindowDecorations="BorderOnly"
+        ExtendClientAreaTitleBarHeightHint="36">
+  <Window.Styles>
+    <!-- Onboarding sits at 50 and covers the strip; its window buttons must stay reachable. -->
+    <Style Selector="Grid.caption-strip">
+      <Setter Property="ZIndex" Value="10" />
+    </Style>
+    <Style Selector="Grid.caption-strip.over-onboarding">
+      <Setter Property="ZIndex" Value="55" />
+    </Style>
+  </Window.Styles>
+  <Window.Resources>
+    <converters:BooleanNegationConverter x:Key="NotConverter" />
+    <converters:BooleanToDoubleConverter x:Key="SidebarWidthConverter"
+                                         Expanded="240"
+                                         Collapsed="0" />
+  </Window.Resources>
+
+  <Grid ColumnDefinitions="Auto,*"
+        RowDefinitions="36,*">
+    <!-- The rail runs the full height, so the sink reaches the top edge. -->
+    <Border x:Name="Sidebar"
+            Classes="rail-shell"
+            Classes.collapsed="{Binding IsSidebarCollapsed}"
+            Grid.Row="0"
+            Grid.RowSpan="2"
+            Grid.Column="0"
+            Width="{Binding IsSidebarCollapsed, Converter={StaticResource SidebarWidthConverter}}"
+            Background="{DynamicResource CodecSidebarBrush}"
+            BorderBrush="{DynamicResource CodecLine2Brush}"
+            BorderThickness="0,0,1,0"
+            ClipToBounds="True"
+            PointerPressed="Sidebar_PointerPressed">
+      <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
+        <!--
+          Exactly the height of the caption strip. The collapse toggle here and the expand
+          toggle over there then share a centre line, so the control does not appear to jump
+          when the rail closes.
+        -->
+        <!--
+          The rail's own caption line: the wordmark reads at its own size, the toggle sits at
+          the far edge, and both centre on the same line as the window buttons opposite.
+        -->
+        <Grid Height="36"
+              Margin="0,0,0,10"
+              Background="Transparent"
+              ColumnDefinitions="*,Auto"
+              chrome:WindowDecorationProperties.ElementRole="TitleBar">
+          <Button Grid.Column="0"
+                  Classes="wordmark-home"
+                  Margin="16,6,0,0"
+                  HorizontalAlignment="Left"
+                  VerticalAlignment="Center"
+                  Command="{Binding BackCommand}"
+                  chrome:WindowDecorationProperties.ElementRole="User"
+                  AutomationProperties.Name="Back to the library"
+                  ToolTip.Tip="Back to the library">
+            <TextBlock Classes="wordmark" Text="Codec" />
+          </Button>
+
+          <Button Grid.Column="1"
+                  Classes="icon-quiet"
+                  Width="28"
+                  Height="26"
+                  Margin="0,0,10,0"
+                  VerticalAlignment="Center"
+                  Opacity="0.7"
+                  Foreground="{DynamicResource CodecTextMutedBrush}"
+                  Command="{Binding ToggleSidebarCommand}"
+                  chrome:WindowDecorationProperties.ElementRole="User"
+                  AutomationProperties.Name="Hide the sidebar"
+                  ToolTip.Tip="Hide the sidebar">
+            <LucideIcon Kind="PanelLeftClose" Size="15" StrokeWidth="1.75" />
+          </Button>
+        </Grid>
+
+        <Grid Grid.Row="1"
+              Margin="10,0,10,6"
+              ColumnDefinitions="*,Auto"
+              ColumnSpacing="4"
+              IsVisible="{Binding HasGames}">
+          <Panel>
+            <TextBox x:Name="SearchBox"
+                     Classes="rail-search"
+                     IsEnabled="{Binding IsUiEnabled}"
+                     PlaceholderText="Search"
+                     Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <!-- Over the box rather than in it, so a click on the glyph still lands in the field. -->
+            <LucideIcon Margin="11,0,0,0"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center"
+                        IsHitTestVisible="False"
+                        Foreground="{DynamicResource CodecTextMutedBrush}"
+                        Kind="Search"
+                        Size="13"
+                        StrokeWidth="1.75" />
+          </Panel>
+
+          <!-- View, sort and source: everything that narrows or orders the shelf. -->
+          <ToggleButton x:Name="FilterToggle"
+                        Grid.Column="1"
+                        Classes="icon-quiet"
+                        Width="28"
+                        Height="28"
+                        CornerRadius="{DynamicResource CodecRadiusMedium}"
+                        ToolTip.Tip="Filter and sort"
+                        AutomationProperties.Name="Filter and sort">
+            <LucideIcon Kind="SlidersHorizontal" Size="15" StrokeWidth="1.75" />
+          </ToggleButton>
+          <Popup PlacementTarget="{Binding #FilterToggle}"
+                 Placement="BottomEdgeAlignedRight"
+                 VerticalOffset="6"
+                 IsLightDismissEnabled="True"
+                 ShouldUseOverlayLayer="True"
+                 IsOpen="{Binding #FilterToggle.IsChecked, Mode=TwoWay}">
+            <Border Classes="dropdown-popup reveal-soft"
+                    MinWidth="200"
+                    Padding="10"
+                    IsVisible="False"
+                    controls:Reveal.IsOpen="{Binding #FilterToggle.IsChecked}">
+              <StackPanel Spacing="14">
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="meta-label" Margin="8,0,0,0" Text="View" />
+                  <ListBox Classes="dropdown-list" SelectedIndex="{Binding LibraryTab, Mode=TwoWay}">
+                    <ListBoxItem>All</ListBoxItem>
+                    <ListBoxItem>Installed</ListBoxItem>
+                    <ListBoxItem>Recent</ListBoxItem>
+                  </ListBox>
+                </StackPanel>
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="meta-label" Margin="8,0,0,0" Text="Sort" />
+                  <ListBox Classes="dropdown-list" SelectedIndex="{Binding SelectedSortIndex, Mode=TwoWay}">
+                    <ListBoxItem AutomationProperties.Name="Alphabetic, A to Z"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Alphabetic" /><LucideIcon Kind="ArrowDown" Size="12" StrokeWidth="1.75" VerticalAlignment="Center" /></StackPanel></ListBoxItem>
+                    <ListBoxItem AutomationProperties.Name="Alphabetic, Z to A"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Alphabetic" /><LucideIcon Kind="ArrowUp" Size="12" StrokeWidth="1.75" VerticalAlignment="Center" /></StackPanel></ListBoxItem>
+                    <ListBoxItem AutomationProperties.Name="Folder size, largest first"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Folder size" /><LucideIcon Kind="ArrowDown" Size="12" StrokeWidth="1.75" VerticalAlignment="Center" /></StackPanel></ListBoxItem>
+                    <ListBoxItem AutomationProperties.Name="Folder size, smallest first"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Folder size" /><LucideIcon Kind="ArrowUp" Size="12" StrokeWidth="1.75" VerticalAlignment="Center" /></StackPanel></ListBoxItem>
+                    <ListBoxItem AutomationProperties.Name="Date added, newest first"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Date added" /><LucideIcon Kind="ArrowDown" Size="12" StrokeWidth="1.75" VerticalAlignment="Center" /></StackPanel></ListBoxItem>
+                    <ListBoxItem AutomationProperties.Name="Date added, oldest first"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Date added" /><LucideIcon Kind="ArrowUp" Size="12" StrokeWidth="1.75" VerticalAlignment="Center" /></StackPanel></ListBoxItem>
+                  </ListBox>
+                </StackPanel>
+                <!-- a single source needs no chips, so the section is absent entirely -->
+                <StackPanel Spacing="6" IsVisible="{Binding HasMultipleImportSources}">
+                  <TextBlock Classes="meta-label" Margin="8,0,0,0" Text="Source" />
+                  <ItemsControl ItemsSource="{Binding AvailableImportSources}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <WrapPanel Orientation="Horizontal" />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <ToggleButton Classes="chip"
+                                      Margin="0,0,6,6"
+                                      Content="{Binding Name}"
+                                      IsChecked="{Binding IsSelected, Mode=TwoWay}" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </Popup>
+        </Grid>
+
+        <Grid Grid.Row="2">
+          <!--
+            The list dissolves into the rail rather than ending on a hard line above the mascot.
+            The style's bottom padding lets the last row scroll clear of the fade.
+
+            The list does not scroll to its own selection: a row clicked here is already under
+            the pointer, and a game opened elsewhere is brought to the top from code instead
+            (MainWindow.RevealRailRow), clear of the fade.
+          -->
+          <ListBox x:Name="RailList"
+                   Classes="rail-list"
+                   AutoScrollToSelectedItem="False"
+                   controls:EdgeFade.Bottom="40"
+                   IsEnabled="{Binding IsUiEnabled}"
+                   ItemContainerTheme="{StaticResource RailItemTheme}"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                   ItemsSource="{Binding SidebarFilteredGames}"
+                   SelectedItem="{Binding SidebarSelectedItem, Mode=TwoWay}">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <Grid>
+                  <Button Classes="rail-item"
+                          HorizontalAlignment="Stretch"
+                          Command="{Binding DataContext.SelectGameFromRailCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                          CommandParameter="{Binding}"
+                          Opacity="{Binding SidebarOpacity}">
+                    <!-- A favourite is marked here too, so the rail and the shelf agree. -->
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                      <!--
+                        The square is always held, so the name never moves when an icon lands.
+                        While a lookup is out it waits as a skeleton; once a game is known to have
+                        no icon, the cover stands in, cropped to the square. Each image draws the
+                        same skeleton while it decodes. All of it is static: the list sits under
+                        an opacity mask, and motion here would redraw every row.
+                      -->
+                      <Panel Classes="rail-icon">
+                        <Border Classes="rail-icon-placeholder"
+                                IsVisible="{Binding ShowsRailIconPlaceholder}" />
+                        <Border Classes="skeleton"
+                                CornerRadius="3"
+                                IsVisible="{Binding ShowsRailIconSkeleton}" />
+                        <media:CodecImage Source="{Binding RailIconCover}"
+                                          Stretch="UniformToFill"
+                                          ClipToBounds="True"
+                                          ClearOnSourceChange="True"
+                                          SkeletonBrush="{DynamicResource CodecSkeletonBrush}"
+                                          SkeletonCornerRadius="3" />
+                        <media:CodecImage Source="{Binding LibraryIcon}"
+                                          Stretch="Uniform"
+                                          ClearOnSourceChange="True"
+                                          SkeletonBrush="{DynamicResource CodecSkeletonBrush}"
+                                          SkeletonCornerRadius="3" />
+                      </Panel>
+                      <TextBlock Grid.Column="1"
+                                 Text="{Binding Name}"
+                                 TextTrimming="CharacterEllipsis"
+                                 MaxLines="1" />
+                      <!-- The shelf's ribbon in small: square start, swallowtail end. -->
+                      <Path Grid.Column="2"
+                            VerticalAlignment="Center"
+                            Data="M0,0 H14 L11.2,4 L14,8 H0 Z"
+                            Fill="{DynamicResource CodecAccentBrush}"
+                            IsVisible="{Binding IsFavorite}" />
+                    </Grid>
+                  </Button>
+                  <Border Classes="rail-marker" Margin="2,7" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+
+          <TextBlock Margin="18,8"
+                     VerticalAlignment="Top"
+                     FontSize="12.5"
+                     Opacity="0.7"
+                     Foreground="{DynamicResource CodecTextMutedBrush}"
+                     Text="{Binding SidebarEmptyMessage}"
+                     IsVisible="{Binding IsSidebarEmpty}" />
+        </Grid>
+
+        <!-- The mascot rests here only while there is a collection to rest beside. -->
+        <Image Grid.Row="3"
+               Margin="13,2,13,5"
+               Height="140"
+               Stretch="Uniform"
+               IsVisible="{Binding HasGames}"
+               Source="/Assets/shrimpSleep.png" />
+
+        <Border Grid.Row="4"
+                BorderBrush="{DynamicResource CodecLine2Brush}"
+                BorderThickness="0,1,0,0">
+          <Button Classes="rail-settings"
+                  HorizontalAlignment="Stretch"
+                  IsEnabled="{Binding IsUiEnabled}"
+                  Click="SettingsButton_Click">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <LucideIcon Kind="Settings" Size="14" StrokeWidth="1.75" />
+              <TextBlock Text="Options" FontSize="12.5" />
+            </StackPanel>
+          </Button>
+        </Border>
+      </Grid>
+    </Border>
+
+
+    <!-- The shelf runs up under the caption strip, so covers scroll to the window's top edge. -->
+    <Grid x:Name="ContentHost"
+          Grid.Row="0"
+          Grid.RowSpan="2"
+          Grid.Column="1"
+          Background="{DynamicResource CodecBackgroundBrush}">
+      <views:LibraryView Classes="reveal-soft"
+                         IsVisible="False"
+                         controls:Reveal.IsOpen="{Binding IsLibraryGridVisible}" />
+    </Grid>
+
+    <!--
+      Details spans the caption row as well, so its artwork reaches the top edge of the window
+      and the caption strip sits on the picture rather than beside it.
+    -->
+    <views:GameDetailView x:Name="DetailsHost"
+                          Grid.Row="0"
+                          Grid.RowSpan="2"
+                          Grid.Column="1"
+                          Classes="reveal-soft"
+                          IsVisible="False"
+                          PointerPressed="Details_PointerPressed"
+                          controls:Reveal.IsOpen="{Binding IsDetailsVisible}" />
+
+    <!-- caption strip, drawn over whatever the content column is showing -->
+    <Grid Classes="caption-strip"
+          Classes.over-onboarding="{Binding IsOnboardingVisible}"
+          Grid.Row="0"
+          Grid.Column="1">
+      <Border x:Name="DragRegion"
+              Background="Transparent"
+              chrome:WindowDecorationProperties.ElementRole="TitleBar" />
+
+      <!--
+        The left of the strip is one line of chrome, the same line the window buttons sit on.
+        The toggle only appears here while the rail is closed, so with the rail open Back takes
+        the leading position on its own.
+      -->
+      <StackPanel HorizontalAlignment="Left"
+                  VerticalAlignment="Center"
+                  Orientation="Horizontal"
+                  Spacing="6"
+                  Margin="10,0,0,0">
+        <Button Classes="icon-quiet"
+                Width="28"
+                Height="26"
+                Opacity="0.7"
+                Foreground="{DynamicResource CodecTextMutedBrush}"
+                Command="{Binding ToggleSidebarCommand}"
+                IsVisible="{Binding IsSidebarCollapsed}"
+                chrome:WindowDecorationProperties.ElementRole="User"
+                AutomationProperties.Name="Show the sidebar"
+                ToolTip.Tip="Show the sidebar">
+          <LucideIcon Kind="PanelLeftOpen" Size="15" StrokeWidth="1.75" />
+        </Button>
+
+        <Button Classes="icon-quiet"
+                Width="28"
+                Height="26"
+                Opacity="0.7"
+                Foreground="{DynamicResource CodecTextMutedBrush}"
+                controls:Interaction.PulseOnClick="True"
+                IsVisible="{Binding IsDetailsVisible}"
+                Command="{Binding BackCommand}"
+                chrome:WindowDecorationProperties.ElementRole="User"
+                AutomationProperties.Name="Back to the library"
+                ToolTip.Tip="Back to the library">
+          <LucideIcon Kind="ChevronLeft" Size="16" StrokeWidth="1.75" />
+        </Button>
+      </StackPanel>
+
+      <StackPanel HorizontalAlignment="Right"
+                  VerticalAlignment="Stretch"
+                  Orientation="Horizontal"
+                  Spacing="0">
+        <Button Classes="chrome"
+                Click="MinimizeWindow_Click"
+                chrome:WindowDecorationProperties.ElementRole="MinimizeButton"
+                AutomationProperties.Name="Minimize"
+                ToolTip.Tip="Minimize">
+          <Border Classes="chrome-pad">
+            <LucideIcon HorizontalAlignment="Center" VerticalAlignment="Center" Kind="Minus" Size="14" StrokeWidth="1.75" />
+          </Border>
+        </Button>
+        <Button Classes="chrome"
+                Click="MaximizeWindow_Click"
+                chrome:WindowDecorationProperties.ElementRole="MaximizeButton"
+                AutomationProperties.Name="Maximize or restore"
+                ToolTip.Tip="Maximize or restore">
+          <Border Classes="chrome-pad">
+            <LucideIcon x:Name="MaximizeGlyph" HorizontalAlignment="Center" VerticalAlignment="Center" Kind="Square" Size="12" StrokeWidth="1.75" />
+          </Border>
+        </Button>
+        <Button Classes="chrome close"
+                Click="CloseWindow_Click"
+                chrome:WindowDecorationProperties.ElementRole="CloseButton"
+                AutomationProperties.Name="Close"
+                ToolTip.Tip="Close">
+          <Border Classes="chrome-pad">
+            <LucideIcon HorizontalAlignment="Center" VerticalAlignment="Center" Kind="X" Size="14" StrokeWidth="1.75" />
+          </Border>
+        </Button>
+      </StackPanel>
+    </Grid>
+
+    <!--
+      The notices, stacked up from the bottom right corner, never blocking the shelf: only the
+      cards take the pointer. They sit above every overlay, since work started from Settings
+      must still report back, but never accept input that an overlay should have taken.
+
+      Onboarding sits above them: nothing reports on top of the welcome flow.
+
+      The right inset keeps the cards clear of the shelf's scroll bar (6 px wide, 12 px from
+      the edge) and of the window's resize border; the top one keeps them under the caption.
+    -->
+    <Popup x:Name="GameMenu"
+           Placement="Pointer"
+           IsLightDismissEnabled="True"
+           ShouldUseOverlayLayer="True">
+      <views:GameContextMenu Classes="reveal-soft"
+                             IsVisible="False"
+                             controls:Reveal.IsOpen="{Binding #GameMenu.IsOpen}" />
+    </Popup>
+
+    <overlays:NoticeStack Grid.RowSpan="2"
+                          Grid.ColumnSpan="2"
+                          ZIndex="70"
+                          IsVisible="{Binding !IsOnboardingVisible}"
+                          IsHitTestVisible="{Binding !IsAnyModalOpen}"
+                          HorizontalAlignment="Right"
+                          VerticalAlignment="Stretch"
+                          Margin="0,48,24,24" />
+
+    <Grid Classes="reveal-soft"
+          Grid.RowSpan="2"
+          Grid.ColumnSpan="2"
+          ZIndex="40"
+          IsVisible="False"
+          controls:Reveal.IsOpen="{Binding IsSettingsVisible}">
+      <Border Background="{DynamicResource CodecScrimBrush}" PointerPressed="SettingsScrim_PointerPressed" />
+      <views:SettingsView Classes="reveal"
+                          IsVisible="False"
+                          controls:Reveal.IsOpen="{Binding IsSettingsVisible}"
+                          MaxHeight="480"
+                          Margin="0,32"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Stretch" />
+
+    </Grid>
+
+    <!--
+      A full reset replaces the process. This is the only moment it can be explained, so it
+      is held on screen rather than flashed, with the hairline carrying the wait.
+    -->
+    <Grid Classes="reveal-soft"
+          Grid.RowSpan="2"
+          Grid.ColumnSpan="2"
+          ZIndex="80"
+          IsVisible="False"
+          controls:Reveal.IsOpen="{Binding IsResetting}">
+      <Border Background="{DynamicResource CodecVeilCinemaBrush}" />
+      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16">
+        <TextBlock Classes="screen-title"
+                   HorizontalAlignment="Center"
+                   Text="Your data is being deleted" />
+        <controls:Hairline Width="190" HorizontalAlignment="Center" IsIndeterminate="True" />
+        <TextBlock Classes="caption"
+                   HorizontalAlignment="Center"
+                   Text="Codec will restart with a clean slate." />
+      </StackPanel>
+    </Grid>
+
+    <views:OnboardingView Classes="reveal-soft"
+                          Grid.RowSpan="2"
+                          Grid.ColumnSpan="2"
+                          ZIndex="50"
+                          IsVisible="False"
+                          controls:Reveal.IsOpen="{Binding IsOnboardingVisible}" />
+
+    <Grid Classes="reveal-soft"
+          Grid.RowSpan="2"
+          Grid.ColumnSpan="2"
+          ZIndex="60"
+          IsVisible="False"
+          controls:Reveal.IsOpen="{Binding IsCloseChoiceVisible}">
+      <Border Background="{DynamicResource CodecScrimBrush}" PointerPressed="CloseChoiceScrim_PointerPressed" />
+      <Border Classes="overlay reveal"
+              IsVisible="False"
+              controls:Reveal.IsOpen="{Binding IsCloseChoiceVisible}"
+              Width="360"
+              Padding="24"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Center">
+        <StackPanel Spacing="16">
+          <TextBlock Classes="heading" Text="Keep Codec open?" />
+          <TextBlock Classes="body" Foreground="{DynamicResource CodecTextMutedBrush}" Text="Codec can stay in the tray when you close the window." TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,8,0,0">
+            <Button Classes="play" Content="Keep open" Click="KeepCodecOpen_Click" />
+            <Button Classes="text-btn" Content="Close Codec" Click="CloseCodec_Click" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
+    <!--
+      The launch sequence. It owns the window until the library is ready, so it sits above
+      every other layer and takes itself down from code.
+    -->
+    <overlays:StartupOverlay x:Name="Startup"
+                             Grid.RowSpan="2"
+                             Grid.ColumnSpan="2"
+                             ZIndex="100" />
+  </Grid>
+</Window>

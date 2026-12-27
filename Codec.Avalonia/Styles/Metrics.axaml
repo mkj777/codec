@@ -1,0 +1,21 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Styles.Resources>
+    <!--
+      The corner scale. Every rounded thing in Codec takes one of these by its role:
+
+      small   chips, tags, menu items, small buttons, inline controls
+      medium  fields, cards, covers, popups and menus, tiles
+      large   panels, dialogs, overlays
+      pill    anything fully round: the play pills, the notice, toggles, the scroll thumb
+
+      A shape inside a 1 px border clips one less than its frame, so the inner corner follows
+      the outer one: that is the inset value. A side that sits flush against an edge stays 0.
+    -->
+    <CornerRadius x:Key="CodecRadiusSmall">6</CornerRadius>
+    <CornerRadius x:Key="CodecRadiusMedium">10</CornerRadius>
+    <CornerRadius x:Key="CodecRadiusMediumInset">9</CornerRadius>
+    <CornerRadius x:Key="CodecRadiusLarge">14</CornerRadius>
+    <CornerRadius x:Key="CodecRadiusPill">999</CornerRadius>
+  </Styles.Resources>
+</Styles>

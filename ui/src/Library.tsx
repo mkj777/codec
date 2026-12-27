@@ -1,0 +1,165 @@
+import { Download, LoaderCircle, Play, Plus } from "lucide-preact";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { menuOn } from "./input";
+import type { PictureTones } from "./native";
+import { tell } from "./native";
+import { Button, useWindowed } from "./parts";
+import { ago, favouritesFirst, story, unplayed } from "./shelf";
+import { type Game, play, scan, set, useAnswer, useApp, useReady } from "./store";
+
+const INSET = 32;
+const GAP = 24;
+/** How wide a cover wants to be: next to nothing else, or below a row of larger ones. */
+const LARGE = 204;
+const SMALL = 148;
+/** The first heading stands on the line of the window controls, so nothing above it is empty. */
+const TOP = 54;
+const BETWEEN = 68;
+const FOOT = 32;
+
+/** So many covers fit beside each other, and so tall is a row of them. */
+function fit(width: number, target: number) {
+  const columns = Math.max(1, Math.floor((width + GAP) / (target + GAP)));
+  return { columns, row: (Math.max(1, width - GAP * (columns - 1)) / columns) * 1.5 + GAP };
+}
+
+export function Library() {
+  const all = useReady();
+  const answer = useAnswer();
+  const behind = useApp((s) => s.game !== null);
+  const ready = useApp((s) => s.ready);
+  const asked = useApp((s) => s.choice ?? s.query);
+  const begun = useApp((s) => s.begun);
+  const [width, setWidth] = useState(0);
+  const inner = width - INSET * 2;
+  const large = fit(inner, LARGE);
+  const { next, games } = useMemo(() => {
+    if (answer) return { next: [], games: answer.games };
+    const next = unplayed(all, begun).slice(0, large.columns);
+    return { next, games: all.filter((g) => g.installed && !next.includes(g)).sort(favouritesFirst) };
+  }, [all, answer, begun, large.columns]);
+  const { columns, row } = next.length ? fit(inner, SMALL) : large;
+  const lead = TOP + (next.length ? large.row - GAP + BETWEEN : 0);
+  const changes = useRef({ columns, count: 0 });
+  if (width > 0 && changes.current.columns !== columns) {
+    changes.current = { columns, count: changes.current.count + 1 };
+  }
+  const dip = changes.current.count > 1 ? `dip-${changes.current.count % 2}` : "";
+  const rows = Math.ceil(games.length / columns);
+  const shelf = useWindowed(rows, row, 1, lead);
+  if (shelf.width !== width) setWidth(shelf.width);
+  useEffect(() => {
+    if (shelf.ref.current) shelf.ref.current.scrollTop = 0;
+  }, [asked]);
+  return (
+    <div class={`reveal absolute inset-0 ${behind ? "" : "shown"}`} inert={behind}>
+      <div ref={shelf.ref} onScroll={shelf.onScroll} class="h-full overflow-y-scroll">
+        <div style={{ height: lead + rows * row - GAP + FOOT }} class="relative">
+          {width > 0 && next.length > 0 && (
+            <>
+              <Heading top={14}>Not played yet</Heading>
+              <Covers games={next} columns={large.columns} top={TOP} says={story} />
+            </>
+          )}
+          {width > 0 && games.length > 0 && (
+            <>
+              <Heading top={lead - TOP + 14}>{answer?.name ?? "Installed"}</Heading>
+              <Covers
+                class={dip}
+                games={games.slice(shelf.first * columns, shelf.last * columns)}
+                columns={columns}
+                top={lead + shelf.first * row}
+                says={answer?.says}
+              />
+            </>
+          )}
+        </div>
+      </div>
+      {ready && !games.length && !next.length && (all.length ? <Nothing asked={!!answer} /> : <EmptyShelf />)}
+    </div>
+  );
+}
+
+const Heading = (props: { top: number; children: string }) => (
+  <h2 class="absolute left-8 text-[16px] leading-6 font-bold" style={{ top: props.top }}>{props.children}</h2>
+);
+
+const Covers = (props: { games: Game[]; columns: number; top: number; class?: string; says?: (g: Game) => string }) => (
+  <div
+    class={`absolute inset-x-8 grid ${props.class ?? ""}`}
+    style={{ top: props.top, gridTemplateColumns: `repeat(${props.columns}, minmax(0, 1fr))`, gap: GAP }}
+  >
+    {props.games.map((game) => (
+      <Cover key={game.id} game={game} says={props.says?.(game)} />
+    ))}
+  </div>
+);
+
+const Nothing = (props: { asked: boolean }) => (
+  <div class="absolute inset-0 flex items-center justify-center text-[15px] text-muted">
+    {props.asked ? "Nothing found" : "None installed! Wow, do you even need me?"}
+  </div>
+);
+
+function EmptyShelf() {
+  const busy = useApp((s) => s.importing.active);
+  return (
+    <div class="absolute inset-0 flex flex-col items-center justify-center gap-4">
+      <img src="shrimpSleep.png" class="h-[150px] w-[228px] object-contain" />
+      <h2 class="text-[24px] leading-8 font-bold">Nothing here yet.</h2>
+      <div class="flex gap-2">
+        <Button kind="primary" disabled={busy} onClick={() => tell("pick", { what: "game" })}>
+          <Plus size={14} strokeWidth={2} />
+          Add games
+        </Button>
+        <Button disabled={busy} onClick={scan}>Scan this PC</Button>
+      </div>
+    </div>
+  );
+}
+
+/** Without `says` the cover tells about itself only under the pointer: when it was played, or where it can be had. */
+const Cover = memo(({ game, says }: { game: Game; says?: string }) => {
+  const [art, setArt] = useState<string>();
+  const hint = says || (!game.installed ? game.source : game.played ? ago(game.played) : story(game));
+  return (
+    <div class={`cover ${game.installed ? "" : "away"}`} style={art ? { "--art": art } : undefined} {...menuOn(game.id)}>
+      <button aria-label={game.name} class="face" onClick={() => set({ game: game.id, overlay: null })}>
+        <img src={game.cover!} onLoad={(e) => setArt((e as PictureTones).accent)} />
+      </button>
+      {hint && <span class={`says ${says ? "always" : ""}`}>{hint}</span>}
+      <Go game={game} />
+    </div>
+  );
+});
+
+const ANSWER = 4000;
+
+/** Starts the game without a detour over its page. The keyboard has the page for that. */
+function Go({ game }: { game: Game }) {
+  const [busy, setBusy] = useState(false);
+  const failed = useApp((s) => s.failed === game.id);
+  useEffect(() => {
+    if (failed) setBusy(false);
+  }, [failed]);
+  useEffect(() => {
+    if (!busy) return;
+    const timer = setTimeout(() => setBusy(false), ANSWER);
+    return () => clearTimeout(timer);
+  }, [busy]);
+  const Icon = busy ? LoaderCircle : game.installed ? Play : Download;
+  return (
+    <button
+      aria-label={`${game.installed ? "Play" : "Install"} ${game.name}`}
+      tabIndex={-1}
+      disabled={busy}
+      class={`go ${busy ? "busy" : ""}`}
+      onClick={() => {
+        setBusy(true);
+        play(game.id);
+      }}
+    >
+      <Icon size={17} strokeWidth={2} class={busy ? "spin" : ""} />
+    </button>
+  );
+}

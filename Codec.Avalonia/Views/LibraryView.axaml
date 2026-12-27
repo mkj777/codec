@@ -1,0 +1,169 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Codec.Controls"
+             xmlns:views="using:Codec.Views"
+             xmlns:media="using:Codec.Media"
+             x:Class="Codec.Views.LibraryView"
+             x:CompileBindings="False">
+  <!--
+    The caption strip above is 36px, so the library's own top inset makes up the
+    rest. Together they land on the reference's opening measure.
+  -->
+  <Grid Margin="32,0,32,46">
+    <Grid>
+      <!--
+        The scroller reaches every edge of the window, caption strip included, and the shelf's
+        inset is the repeater's margin inside it. A hovered card grows into that inset rather
+        than being cut at it, and rows scroll under the caption strip above and the window's
+        bottom edge below. The repeater's 44 top margin is the strip's 36 plus an 8 gap, so at
+        rest the first row sits 8px below the strip.
+      -->
+      <ScrollViewer x:Name="Shelf"
+                    Classes="shelf"
+                    HorizontalScrollBarVisibility="Disabled"
+                    VerticalScrollBarVisibility="Auto"
+                    Margin="-32,0,-32,-46"
+                    IsVisible="{Binding HasGames}">
+        <!--
+          Fill decides the width, CoverGrid derives the matching height, so columns
+          fill the shelf, the gap stays fixed and the card stays 2:3.
+
+          The repeater clips its children to its own bounds unless told otherwise, and a card
+          on the edge of the shelf grows past them on hover.
+        -->
+        <StackPanel>
+        <ItemsRepeater ItemsSource="{Binding DisplayedGames}"
+                       ClipToBounds="False"
+                       Margin="32,44,32,0"
+                       controls:CoverGrid.TargetWidth="204"
+                       controls:CoverGrid.Gap="26">
+          <ItemsRepeater.Layout>
+            <UniformGridLayout MinItemWidth="204"
+                               MinItemHeight="283"
+                               MinColumnSpacing="26"
+                               MinRowSpacing="26"
+                               ItemsStretch="Fill"
+                               ItemsJustification="Start" />
+          </ItemsRepeater.Layout>
+          <ItemsRepeater.ItemTemplate>
+            <DataTemplate>
+              <Grid Classes="cover-card"
+                    controls:Interaction.PressClass="True">
+                <!--
+                  The cover's own tile is its skeleton, static like everything in a list, and the
+                  art fades in over it. A recycled card drops the last game's cover the moment it
+                  is handed a new game, rather than showing it until the new one has decoded.
+                  A game that is not installed shows its cover grey, and hover gives the colour back.
+                -->
+                <Border Classes="cover">
+                  <Border Classes="cover-clip">
+                    <media:CodecImage Source="{Binding LibraryCapsule}"
+                                      Stretch="UniformToFill"
+                                      LetterboxWideArt="True"
+                                      ClearOnRebind="True"
+                                      Grayscale="{Binding IsNotInstalled}" />
+                  </Border>
+                </Border>
+
+                <!-- hover ring and glow, lit by the cover's own colour -->
+                <Border Classes="cover-ring"
+                        media:ArtTint.RingSource="{Binding LibraryCapsule}" />
+
+                <Button Classes="cover-hitbox"
+                        Command="{Binding DataContext.SelectGameCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}" />
+
+
+                <StackPanel HorizontalAlignment="Left"
+                            VerticalAlignment="Bottom"
+                            Margin="8"
+                            Spacing="4">
+                  <Border Classes="cover-tag"
+                          IsVisible="{Binding DataContext.ShowFolderSizeTag, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                    <TextBlock Classes="caption"
+                               Foreground="{DynamicResource CodecTextBrush}"
+                               Text="{Binding FolderSizeDisplay}" />
+                  </Border>
+                  <Border Classes="cover-tag"
+                          IsVisible="{Binding DataContext.ShowDateAddedTag, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                    <TextBlock Classes="caption"
+                               Foreground="{DynamicResource CodecTextBrush}"
+                               Text="{Binding DateAddedDisplay}" />
+                  </Border>
+                </StackPanel>
+              </Grid>
+            </DataTemplate>
+          </ItemsRepeater.ItemTemplate>
+        </ItemsRepeater>
+        <!-- The tally sits at the foot of the shelf, so it takes a scroll to reach. -->
+        <TextBlock Classes="lib-count"
+                   Margin="32,28,32,46"
+                   Text="{Binding LibrarySummaryText}" />
+        </StackPanel>
+      </ScrollViewer>
+
+      <StackPanel Classes="reveal"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center"
+                  Spacing="16"
+                  IsVisible="False"
+                  controls:Reveal.IsOpen="{Binding IsEmptyLibraryVisible}">
+        <Image Width="200"
+               Height="144"
+               Stretch="Uniform"
+               Source="/Assets/shrimpSleep.png" />
+        <TextBlock Classes="empty-title"
+                   HorizontalAlignment="Center"
+                   Text="Nothing here yet." />
+        <StackPanel Orientation="Horizontal"
+                    HorizontalAlignment="Center"
+                    Spacing="12">
+          <Button Classes="play play-lg"
+                  controls:Interaction.PulseOnClick="True"
+                  Command="{Binding AddGameFromPickerCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <LucideIcon Kind="Plus" Size="13" StrokeWidth="1.75" />
+              <TextBlock Text="Add games" FontWeight="700" FontSize="14.5" />
+            </StackPanel>
+          </Button>
+          <Button Classes="text-btn"
+                  Content="Scan a folder"
+                  Command="{Binding ScanGamesCommand}" />
+        </StackPanel>
+      </StackPanel>
+
+      <StackPanel Classes="reveal"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center"
+                  Spacing="16"
+                  IsVisible="False"
+                  controls:Reveal.IsOpen="{Binding IsEmptyViewVisible}">
+        <Image Width="200"
+               Height="144"
+               Stretch="Uniform"
+               Source="/Assets/shrimpSleep.png" />
+        <TextBlock Classes="empty-title"
+                   HorizontalAlignment="Center"
+                   Text="{Binding EmptyViewText}" />
+      </StackPanel>
+
+      <StackPanel Classes="reveal"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center"
+                  Spacing="16"
+                  IsVisible="False"
+                  controls:Reveal.IsOpen="{Binding IsInitialLoading}">
+        <TextBlock Classes="screen-title"
+                   HorizontalAlignment="Center"
+                   Text="{Binding LoadingTitle}" />
+        <controls:Hairline Width="190"
+                           IsIndeterminate="{Binding IsLoadingIndeterminate}"
+                           Value="{Binding LoadingProgress}"
+                           Maximum="100" />
+        <TextBlock Classes="caption"
+                   HorizontalAlignment="Center"
+                   Text="{Binding LoadingSubtitle}" />
+      </StackPanel>
+    </Grid>
+  </Grid>
+</UserControl>

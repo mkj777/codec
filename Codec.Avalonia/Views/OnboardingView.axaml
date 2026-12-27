@@ -1,0 +1,209 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Codec.Controls"
+             xmlns:converters="using:Codec.Converters"
+             x:Class="Codec.Views.OnboardingView"
+             x:CompileBindings="False">
+  <UserControl.Styles>
+    <!-- the active dot stretches into a bar rather than swapping places -->
+    <Style Selector="Border.step-dot">
+      <Setter Property="Width" Value="5" />
+      <Setter Property="Height" Value="5" />
+      <Setter Property="CornerRadius" Value="{DynamicResource CodecRadiusPill}" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <DoubleTransition Property="Width" Duration="0:0:0.24" Easing="CubicEaseOut" />
+          <DoubleTransition Property="Opacity" Duration="0:0:0.24" />
+          <BrushTransition Property="Background" Duration="0:0:0.24" />
+        </Transitions>
+      </Setter>
+    </Style>
+  </UserControl.Styles>
+
+  <UserControl.Resources>
+    <converters:PngBytesToBitmapConverter x:Key="PngConverter" />
+  </UserControl.Resources>
+
+  <Grid Background="{DynamicResource CodecBackgroundBrush}">
+    <!-- one warm bloom behind the first thing anyone sees of Codec -->
+    <Border Background="{DynamicResource CodecBloomBrush}" />
+
+    <Grid x:Name="IntroStep"
+          Classes="reveal"
+          Margin="80,0"
+          IsVisible="False"
+          ColumnDefinitions="*,288"
+          ColumnSpacing="48">
+      <StackPanel VerticalAlignment="Center" Spacing="20">
+        <TextBlock Classes="ob-title" Text="Welcome to your new&#x0a;Game Library." />
+        <TextBlock MaxWidth="330"
+                   HorizontalAlignment="Left"
+                   FontSize="15"
+                   LineHeight="25"
+                   Foreground="{DynamicResource CodecTextMutedBrush}"
+                   Text="Codec finds all your games and keeps track of them for you, wherever they live."
+                   TextWrapping="Wrap" />
+        <Button Classes="play play-lg"
+                Margin="0,4,0,0"
+                HorizontalAlignment="Left"
+                Click="Begin_Click">
+          <TextBlock Text="Begin" FontWeight="700" FontSize="14.5" />
+        </Button>
+      </StackPanel>
+      <Image Grid.Column="1"
+             Width="288"
+             Height="216"
+             Stretch="Uniform"
+             Opacity="0.95"
+             Source="/Assets/shrimpSleep.png" />
+    </Grid>
+
+    <!--
+      The first-run scan. Each game it adds drops into the crate as it lands, and the count
+      under the crate is the scan's own. A sweeping hairline goes solid when the shelf is ready.
+    -->
+    <Grid x:Name="ScanStep"
+          Classes="reveal"
+          IsVisible="False">
+      <StackPanel HorizontalAlignment="Center"
+                  VerticalAlignment="Center"
+                  Spacing="16">
+        <TextBlock Classes="screen-title" HorizontalAlignment="Center" Text="{Binding ScanScreenTitle}" />
+        <controls:Hairline Width="190"
+                           HorizontalAlignment="Center"
+                           IsIndeterminate="{Binding IsScanScreenBusy}"
+                           IsComplete="{Binding IsScanScreenComplete}" />
+
+        <!--
+          The crate. Its inside sits behind the flying covers and its front in front of them,
+          so a cover that reaches the mouth sinks into the crate rather than fading on top of it.
+          The flyers are placed by the code-behind on render transforms only, never by layout.
+        -->
+        <Grid x:Name="CrateStage"
+              Width="240"
+              Height="196"
+              Margin="0,8,0,0"
+              HorizontalAlignment="Center"
+              ClipToBounds="False">
+          <Border x:Name="CrateBack"
+                  Width="150"
+                  Height="84"
+                  VerticalAlignment="Bottom"
+                  HorizontalAlignment="Center"
+                  CornerRadius="7,7,0,0"
+                  Background="{DynamicResource CodecCrateBackBrush}"
+                  BorderBrush="{DynamicResource CodecCrateBackLineBrush}"
+                  BorderThickness="1,1,1,0" />
+
+          <Canvas x:Name="FlightLayer"
+                  IsHitTestVisible="False"
+                  ClipToBounds="False" />
+
+          <Border x:Name="CrateFront"
+                  Width="166"
+                  Height="70"
+                  VerticalAlignment="Bottom"
+                  HorizontalAlignment="Center"
+                  CornerRadius="5,5,12,12"
+                  Background="{DynamicResource CodecCrateFrontBrush}"
+                  BorderBrush="{DynamicResource CodecCrateFrontLineBrush}"
+                  BorderThickness="1">
+            <Grid RowDefinitions="2,*">
+              <!-- the rim catches the light; one slat gives it a crate's build -->
+              <Border Background="{DynamicResource CodecCrateRimBrush}" CornerRadius="5,5,0,0" />
+              <Border Grid.Row="1"
+                      Height="1"
+                      Margin="14,0"
+                      VerticalAlignment="Center"
+                      Background="{DynamicResource CodecCrateSlatBrush}" />
+            </Grid>
+          </Border>
+        </Grid>
+
+        <!-- What the scan is doing and how many games it has added. The count stays after the scan. -->
+        <StackPanel Spacing="4" HorizontalAlignment="Center">
+          <TextBlock FontSize="15"
+                     FontWeight="600"
+                     HorizontalAlignment="Center"
+                     Foreground="{DynamicResource CodecTextBrush}"
+                     Text="{Binding OnboardingAddedText}" />
+          <TextBlock Classes="caption hold"
+                     Classes.shown="{Binding IsScanScreenBusy}"
+                     HorizontalAlignment="Center"
+                     Text="{Binding OnboardingScanActivity}" />
+        </StackPanel>
+
+        <!--
+          Holds its box during the scan, so the step does not move when the button arrives.
+          Faded on a wrapper, because the button's own disabled style sets its opacity.
+        -->
+        <Panel Classes="hold"
+               Classes.shown="{Binding IsScanScreenComplete}"
+               HorizontalAlignment="Center">
+          <Button Classes="play play-lg"
+                  IsEnabled="{Binding IsScanScreenComplete}"
+                  Click="OpenLibrary_Click">
+            <TextBlock Text="Open library" FontWeight="700" FontSize="14.5" />
+          </Button>
+        </Panel>
+      </StackPanel>
+
+      <!--
+        Steam can be connected while the scan runs. It sits in the corner opposite the step
+        dots, so the code opening above it never moves the centred step.
+      -->
+      <StackPanel HorizontalAlignment="Right"
+                  VerticalAlignment="Bottom"
+                  Margin="0,0,80,28"
+                  Spacing="16">
+        <!-- Opens on Connect, with a skeleton holding the code's place until Steam hands it over. -->
+        <StackPanel Classes="reveal"
+                    Width="220"
+                    HorizontalAlignment="Right"
+                    Spacing="12"
+                    IsVisible="False"
+                    controls:Reveal.IsOpen="{Binding IsSteamQrPanelOpen}">
+          <Grid Width="180" Height="180" HorizontalAlignment="Center">
+            <Panel Classes="reveal-soft"
+                   IsVisible="False"
+                   controls:Reveal.IsOpen="{Binding IsSteamQrPending}">
+              <Border Classes="skeleton breathing" CornerRadius="{DynamicResource CodecRadiusMedium}" />
+            </Panel>
+            <Image Classes="reveal-soft"
+                   IsVisible="False"
+                   controls:Reveal.IsOpen="{Binding IsSteamQrVisible}"
+                   Source="{Binding SteamQrCodePng, Converter={StaticResource PngConverter}}" />
+          </Grid>
+          <TextBlock Classes="caption" Text="Scan with the Steam mobile app." HorizontalAlignment="Center" />
+          <Button Classes="text-btn" HorizontalAlignment="Center" Content="Cancel" Command="{Binding CancelSteamSignInCommand}" />
+        </StackPanel>
+
+        <Button x:Name="ConnectSteamButton"
+                Classes="ghost"
+                HorizontalAlignment="Right"
+                IsVisible="{Binding !IsSteamConnected}"
+                Command="{Binding ConnectSteamCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <!-- Steam's mark, from Simple Icons (CC0). Lucide carries no brand marks. -->
+            <Path Width="14"
+                  Height="14"
+                  Stretch="Uniform"
+                  VerticalAlignment="Center"
+                  Fill="{Binding $parent[Button].Foreground}"
+                  Data="M11.979 0C5.678 0 .511 4.86.022 11.037l6.432 2.658c.545-.371 1.203-.59 1.912-.59.063 0 .125.004.188.006l2.861-4.142V8.91c0-2.495 2.028-4.524 4.524-4.524 2.494 0 4.524 2.031 4.524 4.527s-2.03 4.525-4.524 4.525h-.105l-4.076 2.911c0 .052.004.105.004.159 0 1.875-1.515 3.396-3.39 3.396-1.635 0-3.016-1.173-3.331-2.727L.436 15.27C1.862 20.307 6.486 24 11.979 24c6.627 0 11.999-5.373 11.999-12S18.605 0 11.979 0zM7.54 18.21l-1.473-.61c.262.543.714.999 1.314 1.25 1.297.539 2.793-.076 3.332-1.375.263-.63.264-1.319.005-1.949s-.75-1.121-1.377-1.383c-.624-.26-1.29-.249-1.878-.03l1.523.63c.956.4 1.409 1.5 1.009 2.455-.397.957-1.497 1.41-2.454 1.012H7.54zm11.415-9.303c0-1.662-1.353-3.015-3.015-3.015-1.665 0-3.015 1.353-3.015 3.015 0 1.665 1.35 3.015 3.015 3.015 1.663 0 3.015-1.35 3.015-3.015zm-5.273-.005c0-1.252 1.013-2.266 2.265-2.266 1.249 0 2.266 1.014 2.266 2.266 0 1.251-1.017 2.265-2.266 2.265-1.253 0-2.265-1.014-2.265-2.265z" />
+            <TextBlock Text="Connect Steam" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </Grid>
+
+    <StackPanel HorizontalAlignment="Left"
+                VerticalAlignment="Bottom"
+                Margin="80,0,0,40"
+                Orientation="Horizontal"
+                Spacing="8">
+      <Border x:Name="Progress0" Classes="step-dot" Width="18" Background="{DynamicResource CodecPrimaryBrush}" />
+      <Border x:Name="Progress1" Classes="step-dot" Opacity="0.35" Background="{DynamicResource CodecTextMutedBrush}" />
+    </StackPanel>
+  </Grid>
+</UserControl>

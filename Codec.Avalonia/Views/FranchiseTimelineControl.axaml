@@ -1,0 +1,127 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:converters="using:Codec.Converters"
+             xmlns:media="using:Codec.Media"
+             x:Class="Codec.Views.FranchiseTimelineControl"
+             x:CompileBindings="False">
+  <UserControl.Resources>
+    <converters:NullToBoolConverter x:Key="NullToBoolConverter" />
+    <!-- Above the line is row 0, below it is row 2; the middle row is the line itself. -->
+    <converters:BooleanToIntConverter x:Key="TimelineRowConverter" True="0" False="2" />
+  </UserControl.Resources>
+
+  <Grid>
+    <!--
+      A series is a line through time, so it is drawn as one: a continuous rule with a dot
+      for every entry and the entries alternating above and below it. A flat strip of cards
+      says nothing about the order they came in.
+    -->
+    <ScrollViewer x:Name="Timeline"
+                  HorizontalScrollBarVisibility="Auto"
+                  VerticalScrollBarVisibility="Auto">
+        <!--
+          Rows 0 and 2 of every entry share one size group, so both halves are as tall as the
+          tallest entry and every dot lands on the line, however the entries differ. Star rows
+          would collapse to their content here: the ScrollViewer measures with infinite height.
+        -->
+        <ItemsControl Grid.IsSharedSizeScope="True"
+                      HorizontalAlignment="Left"
+                      VerticalAlignment="Center"
+                      ItemsSource="{Binding FranchiseTimelineItems}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Orientation="Horizontal" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Grid Width="152">
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" SharedSizeGroup="TimelineHalf" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" SharedSizeGroup="TimelineHalf" />
+                </Grid.RowDefinitions>
+                <Border Grid.Row="1"
+                        Height="1"
+                        VerticalAlignment="Center"
+                        IsHitTestVisible="False"
+                        Background="{DynamicResource CodecPrimaryLineBrush}" />
+
+                <StackPanel Classes="tl-entry"
+                            Classes.above="{Binding IsAbove}"
+                            Grid.Row="{Binding IsAbove, Converter={StaticResource TimelineRowConverter}}"
+                            HorizontalAlignment="Center"
+                            Spacing="8">
+                  <Border Classes="taxonomy-chip tl-badge"
+                          HorizontalAlignment="Center"
+                          IsVisible="{Binding BadgeText, Converter={StaticResource NullToBoolConverter}}">
+                    <TextBlock Classes="caption"
+                               FontSize="10"
+                               FontWeight="700"
+                               Foreground="{DynamicResource CodecAccentBrush}"
+                               Text="{Binding BadgeText}" />
+                  </Border>
+
+                  <!--
+                    The tile is the cover's skeleton: static, since a series can run to thirty
+                    entries, and the cover fades in over it. An entry without a cover keeps the
+                    tile, which is also its final look. The outer border casts the shadow and the
+                    inner one cuts the cover to the corners: a border that clips cuts away its own
+                    shadow too.
+                  -->
+                  <Border Width="120"
+                          Height="164"
+                          CornerRadius="{DynamicResource CodecRadiusMedium}"
+                          HorizontalAlignment="Center"
+                          Background="{DynamicResource CodecSurfaceBrush}"
+                          BoxShadow="0 10 26 0 #5C000000">
+                    <Border CornerRadius="{DynamicResource CodecRadiusMedium}" ClipToBounds="True">
+                      <media:CodecImage Source="{Binding Entry.CoverUrl}"
+                                        Stretch="UniformToFill"
+                                        ClearOnRebind="True" />
+                    </Border>
+                  </Border>
+
+                  <TextBlock Classes="meta-value"
+                             MaxWidth="128"
+                             HorizontalAlignment="Center"
+                             TextAlignment="Center"
+                             TextWrapping="Wrap"
+                             MaxLines="2"
+                             TextTrimming="CharacterEllipsis"
+                             Text="{Binding Entry.Name}" />
+
+                  <StackPanel Orientation="Horizontal"
+                              Spacing="8"
+                              HorizontalAlignment="Center">
+                    <TextBlock Classes="caption"
+                               VerticalAlignment="Center"
+                               Text="{Binding ReleaseYearDisplay}" />
+                    <ItemsControl VerticalAlignment="Center" ItemsSource="{Binding PlatformLogoUris}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <StackPanel Orientation="Horizontal" Spacing="4" />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <media:CodecImage Width="14" Height="14" Stretch="Uniform" Opacity="0.85" Source="{Binding}" />
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </StackPanel>
+
+                <Ellipse Grid.Row="1"
+                         Width="11"
+                         Height="11"
+                         HorizontalAlignment="Center"
+                         VerticalAlignment="Center"
+                         Fill="{DynamicResource CodecPrimaryBrush}" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </ScrollViewer>
+  </Grid>
+</UserControl>
