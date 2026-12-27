@@ -16,6 +16,18 @@ test('US-130 the first screen says what Sundown is and offers the download', asy
   await expect(page.getByRole('main').getByRole('link', { name: 'Download for Windows' }).first()).toBeInViewport({ ratio: 1 });
 });
 
+test('US-130 the header waits until the large name has set', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const header = page.getByRole('banner');
+  await expect(header).toBeHidden();
+  await page.locator('#features').evaluate((section) => section.scrollIntoView({ behavior: 'instant' }));
+  await expect(header).toBeVisible();
+  await expect(header.getByRole('link', { name: 'Sundown' })).toBeInViewport();
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+  await expect(header).toBeHidden();
+});
+
 test('US-130 at most one download button is in view, all the way down', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
@@ -160,6 +172,7 @@ test('US-137 no accessibility violations, no sideways scrolling, no errors', asy
 test('US-137 on a phone the menu opens, leads to a section and closes', async ({ page }, info) => {
   test.skip(info.project.name !== 'phone');
   await page.goto('/');
+  await page.locator('#speed').evaluate((section) => section.scrollIntoView({ behavior: 'instant' }));
   await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('dialog').getByRole('link', { name: 'Questions' }).click();
   await expect(page.getByRole('dialog')).toBeHidden();

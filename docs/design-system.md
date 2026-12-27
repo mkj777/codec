@@ -197,6 +197,7 @@ The new name is Sundown; the app still says Codec until its own renaming, and th
 - **Colours** are tokens in `website/src/index.css`: dusk `#26384A`, night `#121A25`, paper `#FFF0DC`, haze `#B3BCC6` for quiet text and the sun `#FF6A3D`, which marks actions. Text on the sun is dark, `#1F0D08`.
 - **Motion** happens once: the sun falls into the word, the cases onto the shelf, an icon plays when it comes into view. After that only scrolling, the pointer and clicks move anything.
 - **The download button** is a sunset of its own: under the pointer its sun sets, it turns to night and lit cases rise at its lower edge; a click answers with "On its way". Only one download button is in view at a time.
+- **The header** stays away while the large name stands: it slides in once the name has set, so "Sundown" is on the screen once.
 - **Shrimp** sleeps at the very end of the page.
 
 ## Brand

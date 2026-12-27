@@ -12,13 +12,15 @@ const links = [
 
 export const Header = () => {
   const [open, setOpen] = useState(false);
+  const [shown, setShown] = useState(false);
   const [away, setAway] = useState(false);
   const [offering, setOffering] = useState(false);
   useEffect(() => {
     let ending = false;
     const update = () => {
+      setShown(scrollY > innerHeight * 0.6);
       setAway(scrollY > innerHeight * 0.95);
-      setOffering(scrollY > 160 && !ending);
+      setOffering(!ending);
     };
     const finale = new IntersectionObserver(([entry]) => {
       ending = entry.isIntersecting;
@@ -33,10 +35,10 @@ export const Header = () => {
     };
   }, []);
   return (
-    <header className={`fixed inset-x-0 top-0 z-10 transition-colors duration-300 ${away ? 'bg-night' : ''}`}>
-      <div className={`mx-auto flex max-w-[1560px] items-center px-5 transition-[padding] duration-300 md:px-10 ${away ? 'py-3' : 'py-5 md:py-8'}`}>
+    <header className={`fixed inset-x-0 top-0 z-10 transition-[translate,visibility,background-color] duration-400 ease-settle ${shown ? '' : 'invisible -translate-y-full'} ${away ? 'bg-night' : ''}`}>
+      <div className="mx-auto flex max-w-[1560px] items-center px-5 py-3 md:px-10">
         <a href="/" className="group mr-auto flex items-center gap-3 text-[1.75rem] leading-none font-bold">
-          <Mark className={`transition-[width,height] duration-300 ${away ? 'size-9' : 'size-10 md:size-13'}`} />
+          <Mark className="size-9" />
           Sundown
         </a>
         <nav aria-label="Main" className="hidden gap-8 md:flex">
