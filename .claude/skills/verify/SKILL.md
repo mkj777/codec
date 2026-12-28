@@ -10,7 +10,7 @@ Never point the app at the real library in `%LOCALAPPDATA%\Codec Game Library`. 
 1. Build once: `scripts/check.sh`. While working, these are enough:
    - interface: `cd ui && pnpm exec tsc --noEmit && pnpm exec vite build`. A running app reloads by itself.
    - app: `cargo build --profile fast -p codec`, result in `target/fast/sundown.exe`
-   - core: `dotnet publish core/core.csproj -c Release -o target/core`
+   - core: `dotnet publish core/core.csproj -c Release -o target/core`, with the folder of `vswhere.exe` in `PATH` as `scripts/check.sh` sets it
 2. Create the sample library: `node scripts/demo.mjs`, then copy `demo/` to a folder that may be changed.
 3. Run a session and look at the pictures it saves:
 

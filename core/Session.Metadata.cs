@@ -120,11 +120,11 @@ internal sealed partial class Session
         await File.WriteAllBytesAsync(marker, []);
     }
 
-    private async Task BackfillIconsAsync()
+    private async Task BackfillIconsAsync(Func<Game, bool> isMeant)
     {
         await _imports.WaitForIdleAsync();
         await _services.GameIcons.BackfillAsync(
-            Read(() => _games.Where(game => !game.IsHidden).Select(game => game.CreateHydrationSnapshot()).ToList()),
+            Read(() => _games.Where(game => !game.IsHidden && isMeant(game)).Select(game => game.CreateHydrationSnapshot()).ToList()),
             _services.ScanConcurrency.BackgroundWorkers,
             _artworkPause.WaitAsync,
             CancellationToken.None,
@@ -197,14 +197,19 @@ internal sealed partial class Session
         await _imports.WaitForIdleAsync();
         DateTime oldest = DateTime.UtcNow - ArtworkLifetime;
         List<Guid> stale = Read(() => _games.Where(game => !game.IsHidden && NeedsArtwork(game, oldest)).Select(game => game.Id).ToList());
-        await ForEachAsync(stale, async (id, _) =>
+        await RefreshArtworkAsync(stale, force: true);
+    }
+
+    /// <param name="force">Asks for pictures that are already here as well.</param>
+    private Task RefreshArtworkAsync(IEnumerable<Guid> games, bool force) =>
+        ForEachAsync(games, async (id, _) =>
         {
             await _artworkPause.WaitAsync();
             if (Read(() => _games.Find(item => item.Id == id)?.CreateHydrationSnapshot()) is not { } copy)
                 return;
             try
             {
-                var found = await _services.DisplayedAssets.EnsureDisplayedAssetsAsync(copy, force: true);
+                var found = await _services.DisplayedAssets.EnsureDisplayedAssetsAsync(copy, force);
                 Change(() =>
                 {
                     if (_games.Find(item => item.Id == id) is not { } game)
@@ -226,9 +231,14 @@ internal sealed partial class Session
             {
             }
         });
-    }
+
+    /// <summary>True when the library names a picture whose file is gone, as those that 0.8.0 kept in its own folder are.</summary>
+    private static bool HasLostArtwork(Game game) =>
+        new[] { game.LibraryCapsuleCache, game.LibraryHeroCache, game.LibraryLogoCache }
+            .Any(path => !string.IsNullOrWhiteSpace(path) && !File.Exists(FileOf(path)));
 
     private static bool NeedsArtwork(Game game, DateTime oldest) =>
+        HasLostArtwork(game) ||
         IsMissingOrOld(game.LibraryCapsuleCache, oldest) ||
         ((game.HasHeroAssetSource || !string.IsNullOrWhiteSpace(game.LibraryHeroUrl)) && IsMissingOrOld(game.LibraryHeroCache, oldest)) ||
         ((game.HasLogoAssetSource || !string.IsNullOrWhiteSpace(game.LibraryLogoUrl)) && IsMissingOrOld(game.LibraryLogoCache, oldest));
@@ -237,7 +247,10 @@ internal sealed partial class Session
     {
         if (string.IsNullOrWhiteSpace(path))
             return true;
-        string file = Uri.TryCreate(path, UriKind.Absolute, out Uri? address) && address.IsFile ? address.LocalPath : path;
+        string file = FileOf(path);
         return !File.Exists(file) || File.GetLastWriteTimeUtc(file) < oldest;
     }
+
+    private static string FileOf(string path) =>
+        Uri.TryCreate(path, UriKind.Absolute, out Uri? address) && address.IsFile ? address.LocalPath : path;
 }
