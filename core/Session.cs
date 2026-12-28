@@ -311,7 +311,7 @@ internal sealed partial class Session
 
     private async Task MaintainAsync(bool scan)
     {
-        HashSet<Guid> lost = Read(() => _games.Where(game => !game.IsHidden && HasLostArtwork(game)).Select(game => game.Id).ToHashSet());
+        HashSet<Guid> lost = Read(() => _games.Where(game => !game.IsHidden && game.IsFullyImported && HasLostArtwork(game)).Select(game => game.Id).ToHashSet());
         await Task.WhenAll(
             StepAsync("lost artwork", () => RefreshArtworkAsync(lost, force: false)),
             StepAsync("icons of games with lost artwork", () => BackfillIconsAsync(game => lost.Contains(game.Id))),
