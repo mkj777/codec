@@ -1,4 +1,4 @@
-import { LoaderCircle, Play, Wrench } from "lucide-preact";
+import { Download, LoaderCircle, Play, Wrench } from "lucide-preact";
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useState } from "react";
 import { Franchise, timeline } from "./Franchise";
@@ -63,6 +63,7 @@ function PlayButton({ game }: { game: Detail }) {
   }, [feedback]);
   if (!launch || launch === "none") return null;
   const busy = feedback === "play" || feedback === "install";
+  const Icon = launch === "install" ? Download : Play;
   return (
     <button
       disabled={busy}
@@ -74,7 +75,7 @@ function PlayButton({ game }: { game: Detail }) {
       }}
       class={`${pulse} play absolute bottom-5 left-5 flex h-11 min-w-[116px] items-center justify-center gap-[9px] rounded-full px-5 text-[15px] font-semibold`}
     >
-      {busy ? <LoaderCircle size={16} strokeWidth={1.75} class="spin" /> : <Play size={16} strokeWidth={1.75} />}
+      {busy ? <LoaderCircle size={16} strokeWidth={1.75} class="spin" /> : <Icon size={16} strokeWidth={1.75} />}
       {feedback ? answers[feedback][0] : launch === "install" ? "Install" : "Play"}
     </button>
   );
