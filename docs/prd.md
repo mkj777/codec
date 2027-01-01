@@ -323,6 +323,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Acceptance Criteria:**
 - [ ] For an uninstalled Steam game the action reads "Install through Steam" and asks Steam to install it.
 - [ ] A failed request shows "Steam install request failed".
+- [ ] While Steam installs the game, its page says "Installing" instead of "Install", and so does its cover wherever it shows. A paused download offers "Install" again.
 - [ ] Verify in the running app.
 
 #### US-041a: Uninstall a Steam game
@@ -334,6 +335,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - [ ] Sundown asks first, names the game and says that Steam removes it. Cancel changes nothing.
 - [x] Steam does the uninstalling (`steam://uninstall/<id>`); Sundown never deletes a game's files or saves.
 - [ ] Afterwards the game shows as not installed without a scan (US-012) and an owned one stays in the library with "Install".
+- [x] Once it is gone a notice says "Uninstalled". Without a Steam connection its page closes, since nothing on it can be done any more.
 - [ ] When Steam cannot be asked, a notice says so.
 - [ ] Verify with a real Steam game.
 
@@ -342,6 +344,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want Steam to start in the background when a game needs it, so that its window does not pop up.
 
 **Acceptance Criteria:**
+- [ ] "Launch Steam quietly" is on from the first start.
 - [x] With "Launch Steam quietly" on, Steam starts without its main window before a Steam launch.
 - [ ] Verify in the running app.
 
@@ -469,7 +472,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 **Acceptance Criteria:**
 - [ ] When connected, owned games are added in the background at launch and with "Sync now".
-- [ ] Sync shows progress as a hairline under the Steam row and a notice; the button reads "Syncing" meanwhile.
+- [ ] Sync shows its progress in a notice and nowhere else; the button reads "Syncing" meanwhile.
 - [x] Owned-only games are shown only while Steam is connected.
 - [ ] Verify in the running app.
 

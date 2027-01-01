@@ -61,7 +61,7 @@ function Scan() {
   const failed = over && importing.outcome === "Stopped";
   const activity = importing.left ? "Adding games" : importing.scanning || !started ? "Looking for games" : "Finishing up";
   const finish = () => {
-    configure({ OnboardingCompleted: true, ScanOnStartup: true, LaunchSteamSilent: false });
+    configure({ OnboardingCompleted: true, ScanOnStartup: true, LaunchSteamSilent: true });
     set({ welcome: null });
   };
   return (

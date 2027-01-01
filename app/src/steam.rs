@@ -11,6 +11,8 @@ use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetV
 use windows::Win32::System::Threading::{INFINITE, WaitForMultipleObjects};
 use windows::core::{PCWSTR, w};
 
+use crate::launch::is_steam_running;
+
 /// Steam writes several files in a row, and it writes again and again while it downloads.
 const SETTLE: Duration = Duration::from_secs(1);
 /// How often to look whether a library is back, on a drive that was unplugged for example.
@@ -19,9 +21,31 @@ const ABSENCE: Duration = Duration::from_secs(60);
 const MOST: usize = 64;
 /// Set in StateFlags once every file is there; it stays set while an update waits or loads.
 const FULLY_INSTALLED: u32 = 4;
+/// Uninstalled, paused and uninstalling: no game is on its way.
+const AT_REST: u32 = 1 | 512 | 2048;
 
-/// The manifests in one library by file name, and whether their games are installed. None: it cannot be read right now.
-type Manifests = BTreeMap<String, Option<bool>>;
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum State {
+    Installed,
+    Installing,
+    Away,
+}
+
+/// The manifests in one library by file name, and how far their games are. None: it cannot be read right now.
+type Manifests = BTreeMap<String, Option<State>>;
+
+fn installed(manifests: &Manifests) -> impl Iterator<Item = &String> {
+    manifests.iter().filter(|(_, state)| **state == Some(State::Installed)).map(|(name, _)| name)
+}
+
+/// What the watch has to say.
+#[derive(Debug, PartialEq)]
+pub enum News {
+    /// A game was installed or removed.
+    Changed,
+    /// The Steam ids of all games that Steam is installing now.
+    Installing(Vec<u32>),
+}
 
 /// Where Steam says it is. The variable CODEC_STEAM names another folder, a made-up one for example.
 fn root() -> Option<PathBuf> {
@@ -59,16 +83,25 @@ fn libraries(root: &Path) -> Vec<PathBuf> {
     found
 }
 
+/// A made-up Steam always runs.
+fn is_running() -> bool {
+    cfg!(test) || std::env::var_os("CODEC_STEAM").is_some() || is_steam_running()
+}
+
 fn same(one: &Path, other: &Path) -> bool {
     let plain = |path: &Path| path.to_string_lossy().replace('/', "\\").to_lowercase();
     plain(one) == plain(other)
 }
 
-fn is_installed(manifest: &Path) -> Option<bool> {
+fn state(manifest: &Path) -> Option<State> {
     let content = std::fs::read(manifest).ok()?;
     let content = String::from_utf8_lossy(&content);
     let flags = content.lines().filter_map(words).find(|(name, _)| *name == "StateFlags")?.1;
-    Some(flags.parse::<u32>().ok()? & FULLY_INSTALLED != 0)
+    Some(match flags.parse::<u32>().ok()? {
+        flags if flags & FULLY_INSTALLED != 0 => State::Installed,
+        flags if flags & AT_REST != 0 => State::Away,
+        _ => State::Installing,
+    })
 }
 
 fn manifests(library: &Path) -> std::io::Result<Manifests> {
@@ -77,7 +110,7 @@ fn manifests(library: &Path) -> std::io::Result<Manifests> {
         let file = file?;
         let name = file.file_name().to_string_lossy().to_lowercase();
         if name.starts_with("appmanifest_") && name.ends_with(".acf") {
-            found.insert(name, is_installed(&file.path()));
+            found.insert(name, state(&file.path()));
         }
     }
     Ok(found)
@@ -99,13 +132,19 @@ impl Seen {
                         whole &= state.is_some();
                         *state = state.or_else(|| *before?.get(name)?);
                     }
-                    changed |= before != Some(&now);
+                    changed |= !before.is_some_and(|before| installed(before).eq(installed(&now)));
                     self.0.insert(library.clone(), now);
                 }
                 Err(_) => whole = false,
             }
         }
         (changed, whole)
+    }
+
+    fn installing(&self, libraries: &[PathBuf]) -> Vec<u32> {
+        let manifests = libraries.iter().filter_map(|library| self.0.get(library)).flatten();
+        let on_their_way = manifests.filter(|(_, state)| **state == Some(State::Installing));
+        on_their_way.filter_map(|(name, _)| name.strip_prefix("appmanifest_")?.strip_suffix(".acf")?.parse().ok()).collect()
     }
 }
 
@@ -138,14 +177,15 @@ impl Drop for Bells {
     }
 }
 
-/// Calls `changed` whenever Steam has finished installing a game or has removed one. Sleeps until Windows reports that
+/// Tells whenever Steam begins or finishes installing a game or has removed one. Sleeps until Windows reports that
 /// something in a library folder was written.
-pub fn watch(changed: impl Fn() + Send + 'static) {
-    std::thread::spawn(move || follow(root, changed));
+pub fn watch(tell: impl Fn(News) + Send + 'static) {
+    std::thread::spawn(move || follow(root, tell));
 }
 
-fn follow(root: impl Fn() -> Option<PathBuf>, changed: impl Fn()) {
+fn follow(root: impl Fn() -> Option<PathBuf>, tell: impl Fn(News)) {
     let mut seen = Seen::default();
+    let mut told = Vec::new();
     let mut is_first = true;
     loop {
         let folders = root().map(|root| libraries(&root)).unwrap_or_default();
@@ -153,10 +193,18 @@ fn follow(root: impl Fn() -> Option<PathBuf>, changed: impl Fn()) {
         let bells = Bells::hang(&folders);
         let (is_new, whole) = seen.look(&folders);
         if is_new && !is_first {
-            changed();
+            tell(News::Changed);
         }
         is_first = false;
-        bells.wait((!whole || bells.0.len() < folders.len() || folders.is_empty()).then_some(ABSENCE));
+        // Steam leaves a download as it is when it ends, so as long as there is one, Steam has to be looked for too.
+        let on_their_way = seen.installing(&folders);
+        let is_left = !on_their_way.is_empty();
+        let installing = if is_left && is_running() { on_their_way } else { Vec::new() };
+        if installing != told {
+            told = installing.clone();
+            tell(News::Installing(installing));
+        }
+        bells.wait((is_left || !whole || bells.0.len() < folders.len() || folders.is_empty()).then_some(ABSENCE));
         std::thread::sleep(SETTLE);
     }
 }
@@ -196,8 +244,13 @@ mod tests {
 
         write(&folders[1], 620, 1026 | 1 << 20);
         assert_eq!(seen.look(&folders), (false, true));
+        assert_eq!(seen.installing(&folders), [620]);
+        write(&folders[1], 620, 1026 | 512);
+        assert_eq!(seen.look(&folders), (false, true));
+        assert!(seen.installing(&folders).is_empty());
         write(&folders[1], 620, 4);
         assert_eq!(seen.look(&folders), (true, true));
+        assert!(seen.installing(&folders).is_empty());
         write(&folders[1], 620, 6);
         assert_eq!(seen.look(&folders), (false, true));
 
@@ -220,12 +273,15 @@ mod tests {
     fn us_012_a_change_in_any_library_is_told_within_seconds() {
         let (root, folders) = steam("steam-watch");
         let (tell, told) = mpsc::channel();
-        std::thread::spawn(move || follow(move || Some(root.clone()), move || drop(tell.send(()))));
+        std::thread::spawn(move || follow(move || Some(root.clone()), move |news| drop(tell.send(news))));
         assert!(told.recv_timeout(Duration::from_millis(300)).is_err());
-        for folder in &folders {
-            write(folder, 620, 4);
-            assert!(told.recv_timeout(Duration::from_secs(5)).is_ok());
-        }
+        let next = || told.recv_timeout(Duration::from_secs(5)).unwrap();
+        write(&folders[0], 620, 4);
+        assert_eq!(next(), News::Changed);
+        write(&folders[1], 400, 1026);
+        assert_eq!(next(), News::Installing(vec![400]));
+        write(&folders[1], 400, 4);
+        assert_eq!((next(), next()), (News::Changed, News::Installing(vec![])));
         assert!(told.recv_timeout(Duration::from_millis(1500)).is_err());
     }
 }

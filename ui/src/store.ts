@@ -13,6 +13,8 @@ export type Game = {
   /** The name as the search reads it. */
   words: string;
   source: string;
+  /** Its number on Steam, 0 without one. */
+  steam: number;
   installed: boolean;
   owned: boolean;
   favourite: boolean;
@@ -81,6 +83,8 @@ type State = {
   loading: string[];
   /** What the play button of a game does, once its drive has answered. */
   launches: Record<string, NonNullable<Detail["Launch"]>>;
+  /** The Steam ids of the games Steam is installing now. */
+  installing: number[];
   /** The game that would not start just now. */
   failed: string | null;
   welcome: "hello" | "scanning" | "done" | null;
@@ -92,7 +96,7 @@ type State = {
 };
 
 const fresh: Omit<Game, "id" | "name" | "key" | "words"> = {
-  source: "", installed: false, owned: false, favourite: false, hidden: false,
+  source: "", steam: 0, installed: false, owned: false, favourite: false, hidden: false,
   cover: null, icon: null, played: null, added: "", size: 0, length: 0, program: "",
 };
 
@@ -118,6 +122,7 @@ export const useApp = create<State>()(() => ({
   importing: { active: false, scanning: false, added: 0, left: 0, outcome: "None" },
   loading: [],
   launches: {},
+  installing: [],
   failed: null,
   welcome: null,
   resetting: false,
@@ -147,10 +152,11 @@ export function begin(start: Start) {
     ready: true,
     welcome: welcome ? "hello" : null,
     arrived: !!start.afterReset,
+    installing: start.installing ?? [],
     steam: { token: start.steam, busy: false, waiting: false, share: null, code: null },
   });
   // Games on the shelf mean the first start is over, even when it was cut off before its last click.
-  if (games.length && !start.settings.OnboardingCompleted && !unreadable) configure({ OnboardingCompleted: true, ScanOnStartup: true });
+  if (games.length && !start.settings.OnboardingCompleted && !unreadable) configure({ LaunchSteamSilent: start.settings.LaunchSteamSilent ?? true, OnboardingCompleted: true, ScanOnStartup: true });
   if (start.administrator)
     notify({ id: "admin", kind: "warning", text: "Running as Administrator", detail: "Some features may not work correctly.", closes: true });
   if (unreadable)
@@ -239,12 +245,27 @@ const addProblems: Record<string, Parameters<typeof notify>[0]> = {
 };
 
 let reached = 0;
+let underway: number[] = [];
+const SETTLES = 4000;
+/** The games the player asked to uninstall. */
+const leaving = new Set<string>();
 
 export function receive(message: Message) {
   switch (message.on) {
-    case "game":
+    case "game": {
+      const before = now().games.find((g) => g.id === message.id);
       merge(message.id, message.set);
+      if (before?.installed && message.set.IsInstalled === false) showUninstalled(before);
       break;
+    }
+    case "installing": {
+      const { installing } = now();
+      underway = message.ids;
+      set({ installing: [...new Set([...installing, ...message.ids])] });
+      // The core says a moment later that a finished game is installed. Until then it is not offered for installing.
+      setTimeout(() => set({ installing: underway }), SETTLES);
+      break;
+    }
     case "gone":
       set((s) => ({
         games: s.games.filter((g) => g.id !== message.id),
@@ -443,8 +464,11 @@ function chooseLaunch(what: string, path: string, folder: string | null) {
 }
 
 /** What the play button of a game does. Until the drive has answered, which takes a while when it sleeps, an installed game counts as ready to play. */
-export const useLaunch = (game?: Detail) =>
-  useApp((s) => (game ? s.launches[game.Id] : undefined)) ?? game?.Launch ?? (game?.IsInstalled ? "play" : undefined);
+export function useLaunch(game?: Detail) {
+  const known = useApp((s) => (game ? s.launches[game.Id] : undefined));
+  const installing = useApp((s) => !!game && !game.IsInstalled && s.installing.includes(Number(game.SteamID)));
+  return installing ? "installing" : (known ?? game?.Launch ?? (game?.IsInstalled ? "play" : undefined));
+}
 
 /** Starts a game. How it went arrives later, as a `played` message. */
 export function play(id: string) {
@@ -461,9 +485,20 @@ export function uninstall({ Id, Name, Uninstalls }: Detail) {
       text: `${Uninstalls} removes the game from your PC. To only take it out of the library, use Hide and ignore in Game Settings.`,
       yes: "Uninstall",
       danger: true,
-      answer: () => tell("uninstall", Id),
+      answer: () => {
+        leaving.add(Id);
+        tell("uninstall", Id);
+      },
     },
   });
+}
+
+/** Says that a game is gone when the player waits for it. Without Steam's library its page has nothing left to offer, so it closes. */
+function showUninstalled({ id, name, source }: Game) {
+  const isOpen = now().game === id;
+  if (!leaving.delete(id) && !isOpen) return;
+  notify({ id: "action", kind: "done", text: "Uninstalled", detail: name, ownDetail: true, hides: true });
+  if (isOpen && /^steam/i.test(source) && !isConnected(now())) set({ game: null, overlay: null });
 }
 
 function showPlayed({ id, state, title, detail }: Extract<Message, { on: "played" }>) {

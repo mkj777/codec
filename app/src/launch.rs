@@ -128,7 +128,7 @@ fn execute(what: &OsStr, arguments: Option<&str>, folder: Option<&Path>) -> bool
     result.0 as isize > 32
 }
 
-fn is_steam_running() -> bool {
+pub fn is_steam_running() -> bool {
     let mut process = 0u32;
     let mut size = 4u32;
     unsafe {

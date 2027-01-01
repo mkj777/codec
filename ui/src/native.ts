@@ -21,6 +21,8 @@ export type Start = {
   quiet: boolean;
   /** Animations are switched off in Windows. */
   still: boolean;
+  /** The Steam ids of the games Steam is installing now. */
+  installing?: number[];
   /** A reset has just emptied Sundown. */
   afterReset?: boolean;
 };
@@ -50,6 +52,7 @@ export type Message =
   | { on: "steam-code"; rows: string[] }
   | { on: "played"; id: string; state: "play" | "install" | "failed"; title?: string; detail?: string }
   | { on: "uninstall"; failed?: boolean; title: string; detail: string }
+  | { on: "installing"; ids: number[] }
   | { on: "launch"; id: string; state: "play" | "install" | "broken" | "none" }
   | { on: "picked"; what: string; path: string | null; folder: string | null }
   | { on: "update"; status: "Checking" | "Downloading" | "Ready" | "NoUpdateFound" | "Error" | "DevelopmentMode"; percent: number; asked: boolean }
@@ -104,6 +107,7 @@ export function toGame(record: GameRecord): Partial<Game> {
   }
   if ("Id" in record) game.id = String(record.Id);
   if ("ImportedFrom" in record) game.source = String(record.ImportedFrom ?? "");
+  if ("SteamID" in record) game.steam = Number(record.SteamID) || 0;
   if ("IsInstalled" in record) game.installed = !!record.IsInstalled;
   if ("IsSteamOwned" in record) game.owned = !!record.IsSteamOwned;
   if ("IsFavorite" in record) game.favourite = !!record.IsFavorite;

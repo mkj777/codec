@@ -45,7 +45,7 @@ const shade = (light = 0, strongest: number) =>
   Math.min(1, Math.max(0, (light - 0.22) / 0.4)) * strongest;
 
 const answers = { play: ["Launching", 12_000], install: ["Requesting", 4000], failed: ["Failed", 1400] } as const;
-const tips = { play: "Launch game", install: "Install through Steam", broken: "Missing launch target", none: "" };
+const tips = { play: "Launch game", install: "Install through Steam", installing: "Steam is installing it", broken: "Missing launch target", none: "" };
 
 function PlayButton({ game }: { game: Detail }) {
   const [pulse, answer] = usePulse();
@@ -61,12 +61,13 @@ function PlayButton({ game }: { game: Detail }) {
     return () => clearTimeout(timer);
   }, [feedback]);
   if (!launch || launch === "none") return null;
-  const busy = feedback === "play" || feedback === "install";
+  const installing = launch === "installing";
+  const busy = installing || feedback === "play" || feedback === "install";
   const Icon = launch === "install" ? Download : Play;
   return (
     <button
       disabled={busy}
-      data-tip={feedback ? "" : tips[launch]}
+      data-tip={feedback && !installing ? "" : tips[launch]}
       onClick={() => {
         answer();
         setFeedback(launch === "install" ? "install" : "play");
@@ -75,7 +76,7 @@ function PlayButton({ game }: { game: Detail }) {
       class={`${pulse} play absolute bottom-5 left-5 flex h-11 min-w-[116px] items-center justify-center gap-[9px] rounded-full px-5 text-[15px] font-semibold`}
     >
       {busy ? <LoaderCircle size={16} strokeWidth={1.75} class="spin" /> : <Icon size={16} strokeWidth={1.75} />}
-      {feedback ? answers[feedback][0] : launch === "install" ? "Install" : "Play"}
+      {installing ? "Installing" : feedback ? answers[feedback][0] : launch === "install" ? "Install" : "Play"}
     </button>
   );
 }

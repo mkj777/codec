@@ -60,7 +60,7 @@ While the greeting of a first start is on screen, the interface sends `prepare`:
 
 ## Following Steam
 
-`app/src/steam.rs` lets Windows report writes in the `steamapps` folder of every Steam library and sleeps until then, so it costs nothing while Steam rests. It waits a second for Steam to finish writing and compares which games have a manifest whose `StateFlags` say that every file is there. Only when that differs does it send `installs`, and the core checks the Steam games as it does after every start. A library that is missing keeps what was last seen of it and is looked for once a minute.
+`app/src/steam.rs` lets Windows report writes in the `steamapps` folder of every Steam library and sleeps until then, so it costs nothing while Steam rests. It waits a second for Steam to finish writing and compares which games have a manifest whose `StateFlags` say that every file is there. Only when that differs does it send `installs`, and the core checks the Steam games as it does after every start. Which games are on their way goes straight to the interface as `installing` and is never stored. While there are any, it also looks once a minute whether Steam still runs. A library that is missing keeps what was last seen of it and is looked for once a minute.
 
 The variable `CODEC_STEAM` names another folder as Steam's, which is how `scripts/steam.mjs` stands in for it.
 

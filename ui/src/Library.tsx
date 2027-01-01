@@ -121,14 +121,15 @@ function EmptyShelf() {
 /** Without `says` the cover tells about itself only under the pointer: when it was played, or where it can be had. */
 const Cover = memo(({ game, says }: { game: Game; says?: string }) => {
   const [art, setArt] = useState<string>();
-  const hint = says || (!game.installed ? game.source : game.played ? ago(game.played) : story(game));
+  const installing = useApp((s) => !game.installed && s.installing.includes(game.steam));
+  const hint = installing ? "Installing" : says || (!game.installed ? game.source : game.played ? ago(game.played) : story(game));
   return (
     <div class={`cover ${game.installed ? "" : "away"}`} style={art ? { "--art": art } : undefined} {...menuOn(game.id)}>
       <button aria-label={game.name} class="face" onClick={() => set({ game: game.id, overlay: null })}>
         <img src={game.cover!} onLoad={(e) => setArt((e as PictureTones).accent)} />
       </button>
-      {hint && <span class={`says ${says ? "always" : ""}`}>{hint}</span>}
-      <Go game={game} />
+      {hint && <span class={`says ${says || installing ? "always" : ""}`}>{hint}</span>}
+      {!installing && <Go game={game} />}
     </div>
   );
 });

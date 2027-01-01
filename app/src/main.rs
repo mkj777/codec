@@ -14,7 +14,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread::JoinHandle;
 
 use serde_json::{Value, json};
@@ -89,6 +89,8 @@ struct App {
     messenger: Messenger,
     autostart: Autostart,
     first: Cell<Option<Value>>,
+    /// The Steam ids of the games Steam is installing now.
+    installing: Arc<Mutex<Vec<u32>>>,
     /// True from the start of a reset until the new page takes over, or until the reset failed.
     resetting: Arc<AtomicBool>,
     deletion: Cell<Option<JoinHandle<()>>>,
@@ -99,7 +101,11 @@ impl App {
         let text = |field: &str| value.get(field).and_then(Value::as_str).unwrap_or_default();
         let game = |id: &str| self.data.library.lock().unwrap().game(id);
         match name {
-            "start" => self.first.take(),
+            "start" => {
+                let mut first = self.first.take()?;
+                first["installing"] = json!(*self.installing.lock().unwrap());
+                Some(first)
+            }
             "game" => {
                 let id = value.as_str()?.to_owned();
                 let game = game(&id)?;
@@ -365,12 +371,19 @@ fn main() {
     let first = greeting(&data, &autostart, games, outcome);
     let listener = messenger.clone();
     let core = Core::new(core, data.clone(), Arc::new(move |message| listener.send(message)));
+    let installing = Arc::<Mutex<Vec<u32>>>::default();
     // A session for pictures or measurements only follows a Steam that was made up for it.
     if std::env::var_os("CODEC_QUIET").is_none() || std::env::var_os("CODEC_STEAM").is_some() {
-        let core = core.clone();
-        steam::watch(move || core.send(&json!({ "do": "installs" })));
+        let (core, messenger, installing) = (core.clone(), messenger.clone(), installing.clone());
+        steam::watch(move |news| match news {
+            steam::News::Changed => core.send(&json!({ "do": "installs" })),
+            steam::News::Installing(ids) => {
+                *installing.lock().unwrap() = ids.clone();
+                messenger.send(json!({ "on": "installing", "ids": ids }).to_string());
+            }
+        });
     }
-    let app = Rc::new(App { data, core, messenger, autostart, first: Cell::new(Some(first)), resetting: Arc::default(), deletion: Cell::default() });
+    let app = Rc::new(App { data, core, messenger, autostart, first: Cell::new(Some(first)), installing, resetting: Arc::default(), deletion: Cell::default() });
     let (closing, leaving) = (app.clone(), app.clone());
 
     shell.run(shell::Config {

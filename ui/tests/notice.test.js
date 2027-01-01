@@ -6,7 +6,7 @@ registerHooks({
   resolve: (name, context, next) =>
     next(name === "react" ? "preact/compat" : name.startsWith("./") && context.parentURL.includes("/src/") ? `${name}.ts` : name, context),
 });
-const { receive, scan } = await import("../src/store.ts");
+const { receive, scan, useApp } = await import("../src/store.ts");
 const { useNotices } = await import("../src/notice.ts");
 
 const report = (more) =>
@@ -40,4 +40,34 @@ test("a search in the background that finds nothing says nothing and leaves no o
   report({ background: true });
   ended("Completed", { background: true });
   assert.deepEqual(cards(), []);
+});
+
+test("a game that leaves the disk says so, and its page closes only without Steam's library", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const record = { Id: "a", Name: "Portal", ImportedFrom: "Steam", SteamID: 400, IsInstalled: true, IsSteamOwned: true };
+  const left = { on: "game", id: "a", set: { IsInstalled: false } };
+  for (const [token, page] of [[false, null], [true, "a"]]) {
+    receive({ on: "game", id: "a", set: record });
+    useApp.setState({ game: "a", settings: { SteamAccountName: "player" }, steam: { ...useApp.getState().steam, token } });
+    receive(left);
+    assert.equal(useApp.getState().game, page);
+    assert.deepEqual(cards(), ["done: Uninstalled"]);
+    t.mock.timers.tick(5000);
+  }
+  receive({ on: "game", id: "a", set: record });
+  useApp.setState({ game: null });
+  receive(left);
+  assert.deepEqual(cards(), []);
+});
+
+test("a finished download counts as installing until the core has looked", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const installing = () => useApp.getState().installing;
+  receive({ on: "installing", ids: [400] });
+  t.mock.timers.tick(10_000);
+  assert.deepEqual(installing(), [400]);
+  receive({ on: "installing", ids: [] });
+  assert.deepEqual(installing(), [400]);
+  t.mock.timers.tick(10_000);
+  assert.deepEqual(installing(), []);
 });

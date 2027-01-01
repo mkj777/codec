@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { SteamCode } from "./Code";
 import { GitHubMark, SteamMark } from "./marks";
 import { tell } from "./native";
-import { Button, Hairline, openLink, Reveal } from "./parts";
+import { Button, openLink, Reveal } from "./parts";
 import { Group, Heading, Row, Switch, Verb } from "./popup";
 import { configure, connectSteam, isConnected, restore, scan, type Settings, set, syncSteam, useApp, useReady } from "./store";
 
@@ -126,7 +126,6 @@ function SteamPage() {
                 <Button onClick={() => set({ question: disconnect })}>Disconnect</Button>
               </div>
             </Row>
-            {steam.busy && <Hairline share={steam.share} class="mx-3" />}
           </>
         ) : (
           <Row name="Steam account" note={steam.waiting ? "Waiting for your phone" : "Adds the games you own and your achievements. Not needed to start Steam games."}>
