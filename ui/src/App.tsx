@@ -6,10 +6,11 @@ import { walk } from "./input";
 import { kept, windowAction } from "./native";
 import { Notices } from "./notices";
 import { Options } from "./Options";
-import { ContextMenu, Resetting } from "./Overlays";
+import { ContextMenu } from "./Overlays";
 import { Tip } from "./parts";
 import { Question } from "./popup";
 import { Edge, Rail } from "./Rail";
+import { Resetting } from "./Reset";
 import { back, isModal, maintain, set, useApp } from "./store";
 import { Welcome } from "./Welcome";
 

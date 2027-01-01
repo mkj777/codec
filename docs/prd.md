@@ -525,7 +525,8 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - [x] A search that is running ends before anything is deleted.
 - [x] When another program holds one of the files, the reset stops and the library is still there.
 - [x] A notice then says so, the library comes back on screen, and Sundown goes on.
-- [x] The reset happens in the open window: library and sidebar are gone at once, and the greeting of a first start follows as soon as everything is deleted, without an animation.
+- [x] The reset happens in the open window: names and covers leave one after another, the sidebar slides out, and the greeting of a first start follows once everything is deleted.
+- [x] With Windows animations off nothing moves: the window is empty until the greeting.
 - [x] Sundown does not restart, and the close button does nothing while data is being deleted.
 - [x] Afterwards nothing is left in memory either (games, pictures, design, Steam sign-in), and search and Steam sign-in work at once.
 - [x] Uninstalling through Velopack deletes the app data too.

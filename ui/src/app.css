@@ -625,6 +625,36 @@ aside > div > button:focus-visible {
     animation: rise 0.4s var(--ease-codec) 1.48s both;
   }
 }
+/* A reset: the library leaves piece by piece. */
+@keyframes leave-fade {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes leave-row {
+  to {
+    opacity: 0;
+    transform: translateX(-36px);
+  }
+}
+@keyframes leave-cover {
+  to {
+    opacity: 0;
+    transform: translateY(56px) scale(0.9);
+  }
+}
+@keyframes leave-side {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes come-back {
+  from {
+    opacity: 0;
+  }
+}
+
 /* With Windows' animations off, everything is at rest from the start. */
 :root[data-still] * {
   transition: none !important;
