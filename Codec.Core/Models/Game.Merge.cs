@@ -39,6 +39,7 @@ namespace Codec.Models
             }
 
             LastPlayedUtc = MergeNewer(source.LastPlayedUtc, LastPlayedUtc);
+            InstalledUtc = MergeNewer(source.InstalledUtc, InstalledUtc);
             if (source.SteamAchievementsLastCheckedUtc.HasValue &&
                 (!SteamAchievementsLastCheckedUtc.HasValue || source.SteamAchievementsLastCheckedUtc >= SteamAchievementsLastCheckedUtc))
             {

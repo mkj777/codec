@@ -202,6 +202,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 **Acceptance Criteria:**
 - [x] The rail holds the search and below it every game under headings in the design's colour. What was played comes first, latest on top: This week, This month, months by name, then years.
 - [x] What was never played stands at the end under "Never played", installed games before the others, each by name. Before anything was played that is the whole list, so the first start never shows an empty rail.
+- [x] Above all that stands "Downloads" while there are any: the games Steam is installing, with their share, then those installed within the last two weeks and not played since. Once played a game moves to its place in time. No game stands in the rail twice.
 - [x] Each row shows the game's icon (or a placeholder) and its name, truncated rather than scrolling sideways. A game that is no longer installed is muted.
 - [x] Rows answer in the design's wash on hover and selection; the current game is marked however it was opened.
 - [x] The list fades out at the lower edge of the window. With no games it says "Your games show up here."
@@ -325,7 +326,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - [ ] For an uninstalled Steam game the action reads "Install through Steam" and asks Steam to install it.
 - [ ] A failed request shows "Steam install request failed".
 - [ ] While Steam installs the game, its page says "Installing" instead of "Install", and so does its cover wherever it shows. It also stands on the shelf from then on, in front of the installed games. Once something has loaded it adds the share that is installed, the same number Steam shows, and the page also how much is downloaded and how fast. A paused download offers "Install" again.
-- [ ] Once the player has confirmed Steam's dialog, Sundown comes back to the front and Steam's window is minimized again if it was not open before. Nothing moves when the player has gone on to another program meanwhile.
+- [ ] Once the player has confirmed Steam's dialog, Sundown comes back to the front and Steam's window closes, as with its X; Steam goes on in the tray. Nothing moves when the player has gone on to another program meanwhile.
 - [ ] Verify in the running app.
 
 #### US-041a: Uninstall a Steam game

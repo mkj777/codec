@@ -22,6 +22,8 @@ export type Game = {
   cover: string | null;
   icon: string | null;
   played: string | null;
+  /** When it was last installed, if Sundown knew it before. */
+  fetched: string | null;
   added: string;
   size: number;
   /** Seconds the main story takes; 0 when nobody knows. */
@@ -97,7 +99,7 @@ type State = {
 
 const fresh: Omit<Game, "id" | "name" | "key" | "words"> = {
   source: "", steam: 0, installed: false, owned: false, favourite: false, hidden: false,
-  cover: null, icon: null, played: null, added: "", size: 0, length: 0, program: "",
+  cover: null, icon: null, played: null, fetched: null, added: "", size: 0, length: 0, program: "",
 };
 
 export const useApp = create<State>()(() => ({

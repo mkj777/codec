@@ -56,7 +56,7 @@ public sealed record SteamOwnershipUpdate(
     public void ApplyTo(Game game)
     {
         game.IsSteamOwned = true;
-        game.IsInstalled = IsInstalled;
+        game.ApplyInstallState(IsInstalled);
         game.SteamAppType = SteamAppType;
         if (FolderLocation != null)
             game.FolderLocation = FolderLocation;

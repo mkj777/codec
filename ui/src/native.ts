@@ -118,6 +118,7 @@ export function toGame(record: GameRecord): Partial<Game> {
   if ("LibCapsuleCache" in record) game.cover = (record.LibCapsuleCache as string) || null;
   if ("LibIconCache" in record) game.icon = (record.LibIconCache as string) || null;
   if ("LastPlayedUtc" in record) game.played = (record.LastPlayedUtc as string) || null;
+  if ("InstalledUtc" in record) game.fetched = (record.InstalledUtc as string) || null;
   if ("DateAdded" in record) game.added = String(record.DateAdded ?? "");
   if ("FolderSize" in record) game.size = Number(record.FolderSize) || 0;
   if ("TimeToCompleteMainStory" in record) game.length = Number(record.TimeToCompleteMainStory) || 0;

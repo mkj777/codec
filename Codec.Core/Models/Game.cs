@@ -50,6 +50,8 @@ namespace Codec.Models
         [NotifyPropertyChangedFor(nameof(DateAddedDisplay))]
         private DateTime dateAdded = DateTime.Now;
         [ObservableProperty] private DateTime? lastPlayedUtc;
+        /// <summary>When a game that was known before was last installed; null for one that was there from the start.</summary>
+        [ObservableProperty] private DateTime? installedUtc;
         [ObservableProperty] private DateTime? steamAchievementsLastCheckedUtc;
 
         [ObservableProperty]
@@ -1006,6 +1008,14 @@ namespace Codec.Models
             return wholePart <= 0 ? "½ Hour" : $"{wholePart}½ Hours";
         }
 
+        /// <summary>Takes over what the disk says, and when a game came back.</summary>
+        public void ApplyInstallState(bool isInstalled)
+        {
+            if (isInstalled && !IsInstalled)
+                InstalledUtc = DateTime.UtcNow;
+            IsInstalled = isInstalled;
+        }
+
         public Game CreateHydrationSnapshot()
         {
             return new Game
@@ -1013,6 +1023,7 @@ namespace Codec.Models
                 Id = Id,
                 DateAdded = DateAdded,
                 LastPlayedUtc = LastPlayedUtc,
+                InstalledUtc = InstalledUtc,
                 SteamAchievementsLastCheckedUtc = SteamAchievementsLastCheckedUtc,
                 Executable = Executable,
                 FolderLocation = FolderLocation,
@@ -1093,6 +1104,7 @@ namespace Codec.Models
 
             DateAdded = source.DateAdded;
             LastPlayedUtc = source.LastPlayedUtc;
+            InstalledUtc = source.InstalledUtc;
             SteamAchievementsLastCheckedUtc = source.SteamAchievementsLastCheckedUtc;
             Executable = source.Executable;
             FolderLocation = source.FolderLocation;

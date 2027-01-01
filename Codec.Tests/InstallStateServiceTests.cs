@@ -126,12 +126,14 @@ namespace Codec.Tests
 
             Assert.Single(await CheckAsync(game)).ApplyTo(game);
             Assert.False(game.IsInstalled);
+            Assert.Null(game.InstalledUtc);
 
             InstallSteamApp(_libraryA, AppId, "Hogwarts Legacy");
             Assert.Single(await CheckAsync(game)).ApplyTo(game);
 
             Assert.True(game.IsInstalled);
             Assert.Equal(folder, game.FolderLocation);
+            Assert.Equal(DateTime.UtcNow, game.InstalledUtc!.Value, TimeSpan.FromMinutes(1));
         }
 
         [Theory]

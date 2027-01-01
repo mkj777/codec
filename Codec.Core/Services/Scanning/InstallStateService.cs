@@ -23,7 +23,7 @@ namespace Codec.Services.Scanning
     {
         public void ApplyTo(Game game)
         {
-            game.IsInstalled = IsInstalled;
+            game.ApplyInstallState(IsInstalled);
             if (FolderSize.HasValue)
                 game.FolderSize = FolderSize.Value;
             if (FolderLocation != null)
