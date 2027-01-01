@@ -1,6 +1,6 @@
 # Architecture
 
-Sundown is a Windows app made of two programs. `sundown.exe` is written in Rust: it owns the window, draws the interface on the graphics card and keeps the library. `sundown-core.exe` is written in C# and compiled to native code: it finds games, fetches metadata and artwork and talks to Steam, and it only runs while there is such work. The interface is TypeScript, HTML and CSS. Why it is built this way is in `decisions.md`.
+Sundown is a Windows app made of two programs. `sundown.exe` is written in Rust: it owns the window, draws the interface on the graphics card and keeps the library. `sundown-core.exe` is written in C# and compiled to native code: it finds games, fetches metadata and artwork and talks to Steam, and it only runs while there is such work. The interface is TypeScript, HTML and CSS. Why it is built this way is in `decisions/` and, up to 2027-01-01, in `decisions.md`.
 
 ## Layout
 
