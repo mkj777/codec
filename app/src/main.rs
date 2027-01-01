@@ -7,6 +7,7 @@ mod file;
 mod launch;
 mod library;
 mod settings;
+mod steam;
 
 use std::cell::Cell;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -354,6 +355,11 @@ fn main() {
     let first = greeting(&data, &autostart, games, outcome);
     let listener = messenger.clone();
     let core = Core::new(core, data.clone(), Arc::new(move |message| listener.send(message)));
+    // A session for pictures or measurements only follows a Steam that was made up for it.
+    if std::env::var_os("CODEC_QUIET").is_none() || std::env::var_os("CODEC_STEAM").is_some() {
+        let core = core.clone();
+        steam::watch(move || core.send(&json!({ "do": "installs" })));
+    }
     let app = Rc::new(App { data, core, messenger, autostart, first: Cell::new(Some(first)), resetting: Arc::default(), deletion: Cell::default() });
     let (closing, leaving) = (app.clone(), app.clone());
 

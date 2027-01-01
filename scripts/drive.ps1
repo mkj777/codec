@@ -41,9 +41,9 @@ Add-Type -Namespace Sundown -Name Win -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
 [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
 [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint code, uint type);
-[DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+[DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
 '@
-[void][Sundown.Win]::SetProcessDpiAwarenessContext([IntPtr](-4))
+[void][Sundown.Win]::SetThreadDpiAwarenessContext([IntPtr](-4))
 New-Item -ItemType Directory -Force $Out | Out-Null
 
 function Assert-Call([string]$what, [bool]$worked) {
@@ -140,6 +140,7 @@ foreach ($step in $Do.Split(';')) {
     'type' { $rest[0].ToUpper().ToCharArray() | ForEach-Object { Press ([int]$_) } }
     'key' { Press ([int]$rest[0]) }
     'size' { [void][Sundown.Win]::SetWindowPos($window, 0, 0, 0, [int]$rest[0] + 16, [int]$rest[1] + 8, 0x0016) }
+    'open' { [void][Sundown.Win]::PostMessage($window, 0x8052, 0, 0) }
     'shot' { Save $rest[0] }
   }
 }

@@ -58,6 +58,12 @@ A scan is a chain in which no game waits for another:
 
 While the greeting of a first start is on screen, the interface sends `prepare`: the core opens its connections, so Begin starts with the search itself. `SteamServers` finds the nearest Steam server by knocking at one server of every data centre.
 
+## Following Steam
+
+`app/src/steam.rs` lets Windows report writes in the `steamapps` folder of every Steam library and sleeps until then, so it costs nothing while Steam rests. It waits a second for Steam to finish writing and compares which games have a manifest whose `StateFlags` say that every file is there. Only when that differs does it send `installs`, and the core checks the Steam games as it does after every start. A library that is missing keeps what was last seen of it and is looked for once a minute.
+
+The variable `CODEC_STEAM` names another folder as Steam's, which is how `scripts/steam.mjs` stands in for it.
+
 ## Starting with Windows
 
 `sundown.exe --background` is what Windows runs when the player switched this on. It shows the icon in the tray and nothing else (`shell/src/tray.rs`): no window, no graphics device, no library, 2.5 MB of memory. Opening Sundown goes on with the normal start in the same process.

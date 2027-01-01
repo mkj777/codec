@@ -134,6 +134,35 @@ namespace Codec.Tests
             Assert.Equal(folder, game.FolderLocation);
         }
 
+        [Theory]
+        [InlineData(1026, false)]
+        [InlineData(1042, false)]
+        [InlineData(4, true)]
+        [InlineData(6, true)]
+        [InlineData(1030, true)]
+        public async Task Steam_CountsAsInstalledOnlyOnceEveryFileIsThere(int stateFlags, bool isInstalled)
+        {
+            AddLibrary(_libraryA);
+            AddLibrary(_libraryB, AppId);
+            string folder = InstallSteamApp(_libraryB, AppId, "Hogwarts Legacy", stateFlags: stateFlags);
+            Game game = SteamGame(isInstalled: !isInstalled, folder);
+
+            Assert.Equal(isInstalled, Assert.Single(await CheckAsync(game)).IsInstalled);
+            string list = Path.Combine(_libraryA, "steamapps", "libraryfolders.vdf");
+            Assert.Equal(isInstalled ? 1 : 0, (await new SteamScanner(list).ScanAsync(cancellationToken: TestContext.Current.CancellationToken)).Count);
+        }
+
+        [Fact]
+        public async Task Steam_ManifestBeingWritten_IsReadWithoutBeingLocked()
+        {
+            AddLibrary(_libraryA, AppId);
+            string folder = InstallSteamApp(_libraryA, AppId, "Hogwarts Legacy");
+            string manifest = Path.Combine(_libraryA, "steamapps", $"appmanifest_{AppId}.acf");
+            using var steam = new FileStream(manifest, FileMode.Open, FileAccess.Write, FileShare.Read);
+
+            Assert.True(Assert.Single(await CheckAsync(SteamGame(isInstalled: false, folder))).IsInstalled);
+        }
+
         [Fact]
         public async Task Steam_NoLibraryList_LeavesTheStateAlone()
         {
@@ -282,7 +311,7 @@ namespace Codec.Tests
             File.WriteAllLines(path, lines);
         }
 
-        private static string InstallSteamApp(string library, int appId, string installDir, bool populate = true)
+        private static string InstallSteamApp(string library, int appId, string installDir, bool populate = true, int stateFlags = 4)
         {
             File.WriteAllLines(Path.Combine(library, "steamapps", $"appmanifest_{appId}.acf"),
             [
@@ -290,6 +319,7 @@ namespace Codec.Tests
                 "{",
                 $"\t\"appid\"\t\t\"{appId}\"",
                 $"\t\"name\"\t\t\"{installDir}\"",
+                $"\t\"StateFlags\"\t\t\"{stateFlags}\"",
                 $"\t\"installdir\"\t\t\"{installDir}\"",
                 "}"
             ]);

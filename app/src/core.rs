@@ -128,7 +128,7 @@ impl Core {
         if line.stopped {
             return;
         }
-        if !matches!(command["do"].as_str(), Some("catch-up" | "patch")) {
+        if !matches!(command["do"].as_str(), Some("catch-up" | "installs" | "patch")) {
             line.returns = 0;
         }
         let text = format!("{command}\n");

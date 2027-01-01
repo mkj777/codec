@@ -126,6 +126,9 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 **Acceptance Criteria:**
 - [ ] An uninstalled game's cover rests in greyscale and takes its colour back under the pointer.
 - [x] Install states refresh in the background after launch.
+- [x] When Steam has installed or removed a game of the library, in whichever of its library folders, its page, cover and rail row follow within a few seconds, without a scan, and also while Sundown is in the tray.
+- [x] A game Steam is still downloading for the first time does not say "Play". One with a waiting or running update stays installed.
+- [x] A library folder that cannot be reached leaves its games as they are.
 - [ ] Verify in the running app.
 
 #### US-013: The shelf opens on what is installed
@@ -392,7 +395,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - [x] Progress shows in a notice with Added and Processing counts; the library stays usable.
 - [x] A scan starts from Find games on the Library page of Options.
 - [x] A scan that finds nothing says "No new games found".
-- [x] A Steam game is found as soon as its manifest and install folder exist, without waiting for Steam to list it in `libraryfolders.vdf`. (QA SCN-008)
+- [x] A Steam game is found as soon as its manifest says that every file is there, without waiting for Steam to list it in `libraryfolders.vdf`. (QA SCN-008)
 - [x] What a busy server or database left open during a scan is filled in within minutes, without the player doing anything. No game stays without its description or its cover because others were searching at the same time.
 - [ ] A game installed after the first scan appears on the next scan, with no restart. (QA SCN-008)
 - [ ] A game moved to another folder or library is followed: Steam and Epic through their manifests, a standalone game by the same metadata identity at a new executable. The old entry is updated, not duplicated, and it is installed again. (QA SCN-010)

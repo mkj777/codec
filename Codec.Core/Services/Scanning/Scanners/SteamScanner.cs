@@ -14,7 +14,8 @@ namespace Codec.Services.Scanning.Scanners
 {
     /// <summary>
     /// One Steam library: whether it could be read at all, the apps its library list names, and
-    /// the install folder of each app that has a manifest and a populated folder in it. Manifests
+    /// the install folder of each app that has a manifest and a populated folder in it. An app Steam
+    /// is still downloading for the first time is not among them. Manifests
     /// that could not be read are reported by app id where the file name gives one, otherwise as
     /// HasUnreadableManifests, so "no manifest" is never confused with "manifest unreadable".
     /// </summary>
@@ -33,11 +34,15 @@ namespace Codec.Services.Scanning.Scanners
     public class SteamScanner : PlatformScanner
     {
         private record SteamLibraryFolder(string Path, List<int> AppIds);
-        private record SteamGameInfo(int AppId, string Name, string InstallDir, string LibraryPath);
+        private record SteamGameInfo(int AppId, string Name, string InstallDir, string LibraryPath, bool IsInstalled);
         private record ManifestParseResult(List<SteamGameInfo> Games, List<int> UnreadableAppIds, bool HasUnreadableUnknownId);
 
         public override string PlatformName => "Steam";
         public string? DetectedSteamClientPath { get; private set; }
+
+        /// <summary>Set in StateFlags once every file is there; it stays set while an update waits or loads.</summary>
+        private const int FullyInstalled = 4;
+        private static readonly TimeSpan ManifestRetryPause = TimeSpan.FromMilliseconds(250);
 
         private readonly string? _libraryListOverride;
         private string? _cachedVdfPath;
@@ -87,7 +92,7 @@ namespace Codec.Services.Scanning.Scanners
                         foreach (SteamGameInfo game in parsed.Games)
                         {
                             string gameFolderPath = System.IO.Path.Combine(game.LibraryPath, "steamapps", "common", game.InstallDir);
-                            if (IsInstallFolderPopulated(gameFolderPath))
+                            if (game.IsInstalled && IsInstallFolderPopulated(gameFolderPath))
                                 installed.TryAdd(game.AppId, gameFolderPath);
                         }
                     }
@@ -105,13 +110,21 @@ namespace Codec.Services.Scanning.Scanners
             return libraries;
         }
 
+        /// <summary>Where Steam says it is. The variable CODEC_STEAM names another folder, a made-up one for example.</summary>
+        private static string? ReadSteamPath()
+        {
+            if (Environment.GetEnvironmentVariable("CODEC_STEAM") is { Length: > 0 } other)
+                return other;
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam");
+            return key?.GetValue("SteamPath") as string;
+        }
+
         /// <summary>The Steam client's install folder from HKCU SteamPath, or null when there is none on disk.</summary>
         public static string? FindSteamRoot()
         {
             try
             {
-                using var key = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam");
-                string? steamPath = key?.GetValue("SteamPath") as string;
+                string? steamPath = ReadSteamPath();
                 if (string.IsNullOrWhiteSpace(steamPath))
                     return null;
 
@@ -159,9 +172,9 @@ namespace Codec.Services.Scanning.Scanners
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 string gameFolderPath = System.IO.Path.Combine(game.LibraryPath, "steamapps", "common", game.InstallDir);
-                if (!IsInstallFolderPopulated(gameFolderPath))
+                if (!game.IsInstalled || !IsInstallFolderPopulated(gameFolderPath))
                 {
-                    Debug.WriteLine($"[SteamScanner] SKIP '{game.Name}' (appid={game.AppId}): install folder missing or empty at {gameFolderPath}");
+                    Debug.WriteLine($"[SteamScanner] SKIP '{game.Name}' (appid={game.AppId}): not fully installed at {gameFolderPath}");
                     continue;
                 }
                 string? metadataLookupName = GameNameCleaner.TryGetFriendPassBaseName(game.Name, out string baseName)
@@ -183,8 +196,7 @@ namespace Codec.Services.Scanning.Scanners
 
             try
             {
-                using var key = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam");
-                string? steamPath = key?.GetValue("SteamPath") as string;
+                string? steamPath = ReadSteamPath();
                 if (string.IsNullOrWhiteSpace(steamPath))
                     return new Dictionary<int, DateTime>();
 
@@ -304,8 +316,7 @@ namespace Codec.Services.Scanning.Scanners
 
             try
             {
-                using var key = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam");
-                string? steamPath = key?.GetValue("SteamPath") as string;
+                string? steamPath = ReadSteamPath();
                 if (string.IsNullOrWhiteSpace(steamPath))
                 {
                     Debug.WriteLine("[SteamScanner] SteamPath registry value not found");
@@ -506,14 +517,14 @@ namespace Codec.Services.Scanning.Scanners
             {
                 try
                 {
-                    string content = await File.ReadAllTextAsync(manifestFile);
-                    VProperty manifest = VdfConvert.Deserialize(content);
+                    VProperty manifest = await ReadManifestAsync(manifestFile).ConfigureAwait(false);
 
                     if (manifest.Value is VObject manifestData)
                     {
                         int? appId = null;
                         string? name = null;
                         string? installDir = null;
+                        bool isInstalled = true;
 
                         foreach (var property in manifestData)
                         {
@@ -523,11 +534,13 @@ namespace Codec.Services.Scanning.Scanners
                                 name = property.Value?.ToString();
                             else if (property.Key == "installdir")
                                 installDir = property.Value?.ToString();
+                            else if (property.Key == "StateFlags" && int.TryParse(property.Value?.ToString(), out int flags))
+                                isInstalled = (flags & FullyInstalled) != 0;
                         }
 
                         if (appId.HasValue && !string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(installDir) &&
                             IsInside(System.IO.Path.Combine(steamAppsPath, "common"), installDir))
-                            games.Add(new SteamGameInfo(appId.Value, name, installDir, libraryPath));
+                            games.Add(new SteamGameInfo(appId.Value, name, installDir, libraryPath, isInstalled));
                     }
                 }
                 catch (Exception ex)
@@ -542,6 +555,27 @@ namespace Codec.Services.Scanning.Scanners
             }
 
             return new ManifestParseResult(games, unreadableAppIds, hasUnreadableUnknownId);
+        }
+
+        /// <summary>Steam may be writing the manifest right now, so it gets a second try and is never locked.</summary>
+        private static async Task<VProperty> ReadManifestAsync(string path)
+        {
+            async Task<VProperty> Read()
+            {
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream);
+                return VdfConvert.Deserialize(await reader.ReadToEndAsync().ConfigureAwait(false));
+            }
+
+            try
+            {
+                return await Read().ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                await Task.Delay(ManifestRetryPause).ConfigureAwait(false);
+                return await Read().ConfigureAwait(false);
+            }
         }
 
         private static bool IsInside(string folder, string relativePath)
