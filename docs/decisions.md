@@ -101,3 +101,6 @@ One line per decision: `YYYY-MM-DD: decision — short reason`. Oldest first.
 2027-01-01: Danger is a muted red instead of pink, filled buttons and text in two steps of it — the pink Reset button stood out as too loud.
 2027-01-01: Elements that show game data are marked `data-own` and keep "Sundown" untinted — matching texts against the library's titles missed games that are not in it, and publishers and descriptions.
 2027-01-01: The context menu also starts or installs a game and opens its folder, and offers only what works for that game — they are what you look for on a right-click, and both already existed on the game page and in Game Settings.
+2027-01-01: The tray icon is there whenever Sundown runs, also with the window open and with Close to tray off; Close to tray only decides what the close button does.
+2027-01-01: A reset runs in the open window and builds the interface anew instead of restarting the program — the restart looked like a crash, and a new page leaves nothing of the old library behind.
+2027-01-01: During a reset names and covers leave one by one and the sidebar slides out, then the greeting comes in; there is no sunset — one sees the library go, and the sun was more than the moment needs.

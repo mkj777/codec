@@ -13,7 +13,7 @@ mod video;
 mod watch;
 
 pub use app::{Closing, Config, Interface, Messenger, Place, Shell};
-pub use frame::{claim, wait_for, window};
+pub use frame::{claim, window};
 pub use glide::are_animations_on;
 pub use render::prepare;
 pub use report::{report, report_to};

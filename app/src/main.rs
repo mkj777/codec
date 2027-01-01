@@ -12,7 +12,9 @@ use std::cell::Cell;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
+use std::thread::JoinHandle;
 
 use serde_json::{Value, json};
 use shell::{Closing, Interface, Messenger, Place, Shell};
@@ -34,7 +36,6 @@ const DATA_FILES: [&str; 5] = [LOG, "scan-cache.json", "steam-token.dat", "setti
 
 struct Arguments {
     data: PathBuf,
-    after: Option<u32>,
     background: bool,
 }
 
@@ -50,7 +51,7 @@ fn folder_in(local: &Path) -> PathBuf {
 impl Arguments {
     fn read() -> Self {
         let mut arguments = std::env::args_os().skip(1);
-        let mut read = Self { data: default_folder(), after: None, background: false };
+        let mut read = Self { data: default_folder(), background: false };
         while let Some(argument) = arguments.next() {
             match argument.to_str() {
                 Some("--data-dir") => {
@@ -58,7 +59,6 @@ impl Arguments {
                         read.data = std::path::absolute(&folder).unwrap_or(folder.into());
                     }
                 }
-                Some("--after") => read.after = arguments.next().and_then(|id| id.to_str()?.parse().ok()),
                 Some("--background") => read.background = true,
                 _ => {}
             }
@@ -88,6 +88,9 @@ struct App {
     messenger: Messenger,
     autostart: Autostart,
     first: Cell<Option<Value>>,
+    /// True from the start of a reset until the new page takes over, or until the reset failed.
+    resetting: Arc<AtomicBool>,
+    deletion: Cell<Option<JoinHandle<()>>>,
 }
 
 impl App {
@@ -160,6 +163,14 @@ impl App {
                 self.reset();
                 None
             }
+            "start-over" => {
+                self.resetting.store(false, Ordering::SeqCst);
+                let mut first = greeting(&self.data, &self.autostart, json!([]), Outcome::Missing);
+                first["afterReset"] = true.into();
+                self.first.set(Some(first));
+                self.messenger.rebuild();
+                None
+            }
             _ => None,
         }
     }
@@ -189,31 +200,50 @@ impl App {
         });
     }
 
+    /// Deletes what Sundown has stored while the window stays. The interface hears how it went.
     fn reset(&self) {
-        let (data, core) = (self.data.clone(), self.core.clone());
+        if self.resetting.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let (data, core, resetting) = (self.data.clone(), self.core.clone(), self.resetting.clone());
         let (autostart, messenger) = (self.autostart.clone(), self.messenger.clone());
-        std::thread::spawn(move || {
+        let deletion = std::thread::spawn(move || {
             core.end();
-            // Otherwise a change from a moment ago would be saved into the empty folder.
+            // A reset that fails keeps what changed a moment ago.
             data.save();
-            let next = stored(&data.folder).iter().try_for_each(|path| delete(path)).and_then(|()| {
-                let id = std::process::id().to_string();
-                let mut program = std::process::Command::new(std::env::current_exe()?);
-                program.arg("--data-dir").arg(&data.folder).args(["--after", &id]).spawn()
-            });
-            match next {
-                Ok(_) => {
+            let erased = data.start_over(|| stored(&data.folder).iter().try_for_each(|path| delete(path)));
+            let on = match erased {
+                Ok(()) => {
                     autostart.set(false);
-                    std::process::exit(0);
+                    "reset-done"
                 }
                 Err(error) => {
                     shell::report("reset", error);
-                    core.resume();
-                    messenger.send(json!({ "on": "reset-failed" }).to_string());
+                    resetting.store(false, Ordering::SeqCst);
+                    "reset-failed"
                 }
-            }
+            };
+            core.resume();
+            messenger.send(json!({ "on": on }).to_string());
         });
+        self.deletion.set(Some(deletion));
     }
+}
+
+/// What the interface starts from.
+fn greeting(data: &Data, autostart: &Autostart, games: Value, outcome: Outcome) -> Value {
+    let mut known = data.settings.lock().unwrap().values().clone();
+    known.insert("StartWithWindows".into(), autostart.is_on().into());
+    json!({
+        "games": games,
+        "settings": known,
+        "outcome": outcome.name(),
+        "administrator": unsafe { IsUserAnAdmin().as_bool() },
+        "steam": data.folder.join("steam-token.dat").exists(),
+        "version": option_env!("CODEC_VERSION"),
+        "quiet": std::env::var_os("CODEC_QUIET").is_some(),
+        "still": !shell::are_animations_on(),
+    })
 }
 
 fn place(settings: &Settings) -> Option<Place> {
@@ -298,9 +328,6 @@ fn main() {
         }
         return;
     }
-    if let Some(process) = arguments.after {
-        shell::wait_for(process);
-    }
     let mut hasher = DefaultHasher::new();
     arguments.data.to_string_lossy().to_lowercase().hash(&mut hasher);
     let instance = hasher.finish() as u32 | 1;
@@ -316,30 +343,18 @@ fn main() {
     let settings = Settings::open(&arguments.data.join("settings.json"));
     let place = place(&settings);
     let background = if settings.text("Theme") == Some("Codec") { [0x1c, 0x1a, 0x17] } else { [0x1e, 0x1e, 0x20] };
-    let token = arguments.data.join("steam-token.dat");
     let games: Value = serde_json::from_str(&games).unwrap_or_default();
     let autostart = arguments.autostart(instance);
-    let mut known = settings.values().clone();
-    known.insert("StartWithWindows".into(), autostart.is_on().into());
-    let first = json!({
-        "games": games,
-        "settings": known,
-        "outcome": outcome.name(),
-        "administrator": unsafe { IsUserAnAdmin().as_bool() },
-        "steam": token.exists(),
-        "version": option_env!("CODEC_VERSION"),
-        "quiet": std::env::var_os("CODEC_QUIET").is_some(),
-        "still": !shell::are_animations_on(),
-    });
 
     let shell = Shell::new();
     let messenger = shell.messenger();
     let (interface, core) = parts();
     let pictures = arguments.data.join("Pictures");
     let data = Data::new(arguments.data, library, settings);
+    let first = greeting(&data, &autostart, games, outcome);
     let listener = messenger.clone();
     let core = Core::new(core, data.clone(), Arc::new(move |message| listener.send(message)));
-    let app = Rc::new(App { data, core, messenger, autostart, first: Cell::new(Some(first)) });
+    let app = Rc::new(App { data, core, messenger, autostart, first: Cell::new(Some(first)), resetting: Arc::default(), deletion: Cell::default() });
     let (closing, leaving) = (app.clone(), app.clone());
 
     shell.run(shell::Config {
@@ -362,6 +377,10 @@ fn main() {
             app.invoke(name, value).map(|answer| answer.to_string())
         }),
         closing: Box::new(move || {
+            // Leaving now would cut the deletion in half.
+            if closing.resetting.load(Ordering::SeqCst) {
+                return Closing::Stay;
+            }
             match closing.data.settings.lock().unwrap().values().get("CloseToTray").and_then(Value::as_bool) {
                 Some(true) => Closing::Hide,
                 Some(false) => Closing::Quit,
@@ -378,6 +397,9 @@ fn main() {
             set.insert("WindowWidth".into(), place.width.into());
             set.insert("WindowHeight".into(), place.height.into());
             set.insert("WindowMaximized".into(), place.maximized.into());
+            if let Some(deletion) = leaving.deletion.take() {
+                let _ = deletion.join();
+            }
             leaving.core.stop();
             leaving.data.settings.lock().unwrap().change(&set);
             leaving.data.save();

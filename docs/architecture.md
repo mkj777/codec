@@ -20,6 +20,7 @@ Sundown is a Windows app made of two programs. `sundown.exe` is written in Rust:
 - A frame is only drawn when something changed. At rest the app uses no processor time.
 - Pictures are decoded on short-lived threads at the size they are shown and live only on the graphics card. A smaller copy goes to `Pictures/` in the data folder, so the next start does not decode the original again.
 - Videos are decoded by Windows on the graphics card and drawn like a picture.
+- The window has an icon in the notification area from when it is made until Sundown ends, also while it is open.
 - Closing to the tray removes the interface and hands its memory back; opening builds it again from the kept state.
 - When the graphics driver is updated or crashes, the renderer opens a new device and the pictures are loaded again.
 - A control shows its `data-tip` when the pointer rests on it.
@@ -28,6 +29,8 @@ Sundown is a Windows app made of two programs. `sundown.exe` is written in Rust:
 - The window's thread never waits for the disk, and holds no lock that somebody else keeps while they wait for it. Whatever still keeps the window from answering for 0.4 seconds is noted in `crash.log` with the piece of work that took so long (`shell/src/watch.rs`).
 
 What the engine does not do: `backdrop-filter`, `mix-blend-mode`, conic gradients, `drop-shadow` filters, colour emoji. `user-select` has to be set on every element. An absolutely positioned child needs a positioned parent, or it lies above its siblings. An element with `position: fixed` takes the pointer from everything else, whatever its `z-index`.
+
+A reset runs in the same process and window. The work of the core ends, the data is deleted and `Data::start_over` reads library and settings again from the empty folder. The interface lets the library leave meanwhile and then asks to `start-over`, which builds a new page that knows nothing of the old one.
 
 ## The core program
 

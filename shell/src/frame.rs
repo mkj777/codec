@@ -16,7 +16,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
 use windows::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent};
-use windows::Win32::System::Threading::{CreateMutexW, OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject};
+use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{BOOL, HSTRING, PCWSTR, w};
@@ -92,16 +92,6 @@ pub fn claim(instance: u32, show: bool) -> bool {
     false
 }
 
-/// Waits a few seconds for another process to end.
-pub fn wait_for(process: u32) {
-    unsafe {
-        if let Ok(handle) = OpenProcess(PROCESS_SYNCHRONIZE, false, process) {
-            WaitForSingleObject(handle, 10_000);
-            let _ = CloseHandle(handle);
-        }
-    }
-}
-
 /// Keeps the native window with its shadow, snapping and animations, and gives its title bar to the page.
 ///
 /// Elements marked `data-window="drag"` move the window and `data-window="maximize"` offers snap layouts.
@@ -110,7 +100,7 @@ pub struct Frame {
     messenger: Messenger,
     page: RefCell<Weak<RefCell<BaseDocument>>>,
     over_maximize: Cell<bool>,
-    in_tray: Cell<bool>,
+    has_icon: Cell<bool>,
     leaving: Rc<dyn Fn(Place)>,
     new_taskbar: u32,
     synthetic_input: bool,
@@ -139,7 +129,7 @@ impl Frame {
                 messenger,
                 page: RefCell::new(page),
                 over_maximize: Cell::new(false),
-                in_tray: Cell::new(false),
+                has_icon: Cell::new(true),
                 leaving: config.leaving.clone(),
                 new_taskbar: tray::new_taskbar(),
                 synthetic_input: crate::app::synthetic_input(),
@@ -160,6 +150,7 @@ impl Frame {
             }
             WINDOW.store(hwnd.0 as isize, Ordering::Relaxed);
             mark(hwnd, config.instance);
+            tray::add(hwnd);
             let move_only = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
             if let Some(place) = config.place {
                 let grip = POINT { x: place.x + 60, y: place.y + 20 };
@@ -200,7 +191,6 @@ impl Frame {
 
     /// Brings the window back from the notification area or the taskbar.
     pub fn come_forward(&self) {
-        self.leave_tray();
         unsafe {
             if IsIconic(self.hwnd).as_bool() {
                 let _ = ShowWindow(self.hwnd, SW_RESTORE);
@@ -209,20 +199,15 @@ impl Frame {
         }
     }
 
-    pub fn enter_tray(&self) {
-        self.in_tray.set(true);
-        tray::add(self.hwnd);
-    }
-
-    pub fn leave_tray(&self) {
-        if self.in_tray.replace(false) {
+    fn remove_icon(&self) {
+        if self.has_icon.replace(false) {
             tray::remove(self.hwnd);
         }
     }
 
     /// Makes way for the next start, which would otherwise reach a window that is about to go.
     pub fn retire(&self) {
-        self.leave_tray();
+        self.remove_icon();
         let _ = unsafe { RemovePropW(self.hwnd, INSTANCE) };
     }
 
@@ -290,13 +275,14 @@ unsafe extern "system" fn procedure(
             }
             LRESULT(0)
         }
-        _ if message == frame.new_taskbar && frame.in_tray.get() => {
+        _ if message == frame.new_taskbar && frame.has_icon.get() => {
             tray::add(hwnd);
             LRESULT(0)
         }
         // Windows ends the process as soon as this returns.
         WM_ENDSESSION if wparam.0 != 0 => {
             (frame.leaving)(frame.place());
+            frame.remove_icon();
             LRESULT(0)
         }
         WM_NCCALCSIZE if wparam.0 != 0 => unsafe {

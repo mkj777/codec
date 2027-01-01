@@ -527,10 +527,13 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - [x] The keyboard lands on Cancel when the question opens and returns to the Reset row when it closes.
 - [x] A search that is running ends before anything is deleted.
 - [x] When another program holds one of the files, the reset stops and the library is still there.
-- [ ] A notice then says so, and Sundown goes on.
-- [ ] During the reset a full-screen veil says "Your data is being deleted"; Sundown restarts clean into onboarding.
+- [x] A notice then says so, the library comes back on screen, and Sundown goes on.
+- [x] The reset happens in the open window: names and covers leave one after another, the sidebar slides out, and once everything is deleted the greeting of a first start comes in.
+- [x] With Windows animations off nothing moves: the window is empty until the greeting.
+- [x] Sundown does not restart, and the close button does nothing while data is being deleted.
+- [x] Afterwards nothing is left in memory either (games, pictures, design, Steam sign-in), and search and Steam sign-in work at once.
 - [x] Uninstalling through Velopack deletes the app data too.
-- [ ] Verify in the running app against a copy of the data folder.
+- [x] Verify in the running app against a copy of the data folder.
 
 #### US-074: Developer tools
 **Status:** Verified
@@ -568,7 +571,9 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Acceptance Criteria:**
 - [ ] The first close asks "Keep Sundown open?" with "Keep open" and "Close"; Escape dismisses the question.
 - [x] The answer is saved and changeable in Options (Close to tray).
-- [ ] In the tray, "Open Sundown" restores the window and "Exit" quits.
+- [x] While Sundown runs, its icon is in the tray, also with the window open and with Close to tray off; there is never a second one.
+- [x] With Close to tray off, the close button quits Sundown and the icon goes with it.
+- [x] "Open Sundown" at the icon brings the window to the front, out of the tray or not, and "Quit" ends Sundown.
 - [ ] Verify in the running app.
 
 #### US-083: Running as administrator is flagged
