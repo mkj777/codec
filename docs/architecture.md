@@ -66,6 +66,23 @@ Steam comes to the front to ask where to install a game. It writes the manifest 
 
 The variable `CODEC_STEAM` names another folder as Steam's, which is how `scripts/steam.mjs` stands in for it.
 
+## Following Epic
+
+Every launcher has a watcher of its own, which reports `installing` and `installs` under its own name and never touches what another one said. A game is named by its launcher and the id it has there. A new launcher adds itself to `Launcher` (`install.rs`), `FOLLOWED` (`main.rs`), the launchers in `Session.cs` and those in `shelf.ts`.
+
+`epic.rs` follows the new Epic Games Launcher, whose folder stands in the registry (`HKCU\Software\Epic Games\EpicGamesLauncher`, `AppDataPath`). `EpicLauncherFiles` reads the same files in the core:
+
+- `installations.jsonl` logs what is installed. The last line of an installation counts, and the file is always read whole because the launcher also writes it anew. With a line or a file that cannot be read, no game counts as removed.
+- `cache/prod/catalog-cache.json` tells games from add-ons, engines and mod kits.
+- `cache/prod/account/<account>/library-cache.json` lists the owned games. The account written last counts.
+- `download/queue.json` names the running installs and their folders, but not how far they are. So the watcher adds up the files in that folder, every two seconds and less often for a game with many files, and only while a first install is active.
+
+None of this is documented by Epic. When a format changes, games keep their last state. The `auth` folder, tokens and the sealed parts of these files are not read. The old launcher's manifests in `ProgramData` still count; its games can be found and started, but not installed or uninstalled from Sundown.
+
+After every change `installs` runs `EpicLibrary`: entries get their ids and folder from Epic, what the folder search had found becomes Epic's, and the rest is added. An Epic game that is only owned never counts as a copy of another game, neither for a scan nor for the Steam sync.
+
+The variable `CODEC_EPIC` names another folder as the launcher's, also for the old manifests, which then lie in its `Manifests`. `scripts/epic.mjs` builds one.
+
 ## Starting with Windows
 
 `sundown.exe --background` is what Windows runs when the player switched this on. It shows the icon in the tray and nothing else (`shell/src/tray.rs`): no window, no graphics device, no library, 2.5 MB of memory. Opening Sundown goes on with the normal start in the same process.
