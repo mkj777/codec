@@ -71,3 +71,19 @@ test("a finished download counts as installing until the core has looked", (t) =
   t.mock.timers.tick(10_000);
   assert.deepEqual(installing(), []);
 });
+
+test("a finished download keeps its full grace while another one reports", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const installing = () => useApp.getState().installing.map((g) => g.id);
+  const at = (id, done) => ({ id, done, total: 10, share: done / 10, speed: 1 });
+  receive({ on: "installing", games: [at(400, 1), at(500, 1)] });
+  receive({ on: "installing", games: [at(500, 2)] });
+  t.mock.timers.tick(3000);
+  receive({ on: "installing", games: [at(500, 3)] });
+  assert.deepEqual(installing(), [400, 500]);
+  t.mock.timers.tick(1000);
+  assert.deepEqual(installing(), [500]);
+  receive({ on: "installing", games: [] });
+  t.mock.timers.tick(4000);
+  assert.deepEqual(installing(), []);
+});

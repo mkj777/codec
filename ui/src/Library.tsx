@@ -4,7 +4,7 @@ import { menuOn } from "./input";
 import type { PictureTones } from "./native";
 import { tell } from "./native";
 import { Button, useWindowed } from "./parts";
-import { ago, favouritesFirst, story, unplayed } from "./shelf";
+import { ago, favouritesFirst, fromSteam, isOnItsWay, story, unplayed } from "./shelf";
 import { type Game, play, scan, set, share, useAnswer, useApp, useInstalling, useProgress, useReady } from "./store";
 
 const INSET = 32;
@@ -38,7 +38,7 @@ export function Library() {
     if (answer) return { next: [], games: answer.games };
     const next = unplayed(all, begun).slice(0, large.columns);
     return { next, games: [
-      ...all.filter((g) => !g.installed && installing.has(g.steam)).sort(favouritesFirst),
+      ...all.filter((g) => !g.installed && isOnItsWay(g, installing)).sort(favouritesFirst),
       ...all.filter((g) => g.installed && !next.includes(g)).sort(favouritesFirst),
     ] };
   }, [all, answer, begun, installing, large.columns]);
@@ -125,7 +125,7 @@ function EmptyShelf() {
 /** Without `says` the cover tells about itself only under the pointer: when it was played, or where it can be had. */
 const Cover = memo(({ game, says }: { game: Game; says?: string }) => {
   const [art, setArt] = useState<string>();
-  const installing = useApp((s) => !game.installed && s.installing.some((g) => g.id === game.steam));
+  const installing = useApp((s) => !game.installed && fromSteam(game.source) && s.installing.some((g) => g.id === game.steam));
   const progress = useProgress(game.steam);
   const hint = installing ? (progress ? `Installing ${share(progress)}` : "Installing") : says || (!game.installed ? game.source : game.played ? ago(game.played) : story(game));
   return (

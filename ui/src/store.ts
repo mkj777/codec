@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { create } from "zustand";
 import { ask, type GameRecord, type Install, type Message, type Start, searchable, tell, toGame, windowAction } from "./native";
 import { dismiss, dismissWork, notify, percent } from "./notice";
-import { choice, favouritesFirst } from "./shelf";
+import { choice, favouritesFirst, fromSteam, isOnItsWay } from "./shelf";
 
 /** What the shelf and the rail know about every game. */
 export type Game = {
@@ -247,7 +247,6 @@ const addProblems: Record<string, Parameters<typeof notify>[0]> = {
 };
 
 let reached = 0;
-let underway: Install[] = [];
 const SETTLES = 4000;
 /** The games the player asked to uninstall. */
 const leaving = new Set<string>();
@@ -262,10 +261,10 @@ export function receive(message: Message) {
     }
     case "installing": {
       const { installing } = now();
-      underway = message.games;
-      set({ installing: [...installing.filter((old) => !underway.some((g) => g.id === old.id)), ...underway] });
+      const ended = installing.filter((old) => !message.games.some((g) => g.id === old.id));
+      set({ installing: [...ended, ...message.games] });
       // The core says a moment later that a finished game is installed. Until then it is not offered for installing.
-      setTimeout(() => set({ installing: underway }), SETTLES);
+      if (ended.length) setTimeout(() => set({ installing: now().installing.filter((g) => !ended.includes(g)) }), SETTLES);
       break;
     }
     case "gone":
@@ -468,7 +467,7 @@ function chooseLaunch(what: string, path: string, folder: string | null) {
 /** What the play button of a game does. Until the drive has answered, which takes a while when it sleeps, an installed game counts as ready to play. */
 export function useLaunch(game?: Detail) {
   const known = useApp((s) => (game ? s.launches[game.Id] : undefined));
-  const installing = useApp((s) => !!game && !game.IsInstalled && s.installing.some((g) => g.id === Number(game.SteamID)));
+  const installing = useApp((s) => !!game && !game.IsInstalled && fromSteam(String(game.ImportedFrom ?? "")) && s.installing.some((g) => g.id === Number(game.SteamID)));
   return installing ? "installing" : (known ?? game?.Launch ?? (game?.IsInstalled ? "play" : undefined));
 }
 
@@ -533,7 +532,7 @@ export function useReady(): Game[] {
   const installing = useInstalling();
   const connected = useApp(isConnected);
   return useMemo(
-    () => games.filter((g) => !g.hidden && g.cover && (connected || g.installed || !g.owned || installing.has(g.steam))),
+    () => games.filter((g) => !g.hidden && g.cover && (connected || g.installed || !g.owned || isOnItsWay(g, installing))),
     [games, connected, installing],
   );
 }

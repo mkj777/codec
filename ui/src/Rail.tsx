@@ -3,7 +3,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Chip } from "./Franchise";
 import { menuOn } from "./input";
 import { MenuItem, Reveal, useWindowed } from "./parts";
-import { choice, choices, from, history } from "./shelf";
+import { choice, choices, from, fromSteam, history } from "./shelf";
 import { configure, isModal, set, share, type Game, useAnswer, useApp, useInstalling, useProgress, useReady } from "./store";
 
 const ROW = 32;
@@ -216,7 +216,7 @@ const Row = memo(({ game, on }: { game: Game; on: boolean }) => (
       <span class="size-5 flex-none rounded-[4px] bg-wash" />
     )}
     <span data-own class="min-w-0 flex-1 truncate">{game.name}</span>
-    {!game.installed && game.steam > 0 && <Share steam={game.steam} />}
+    {!game.installed && fromSteam(game.source) && game.steam > 0 && <Share steam={game.steam} />}
     {game.favourite && <Star size={12} strokeWidth={1.75} class="flex-none text-star" />}
   </button>
 ));
