@@ -330,7 +330,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - [ ] A failed request shows "Couldn't ask Steam to install <name>", or Epic Games.
 - [ ] While Steam installs the game, its page says "Installing" instead of "Install", and so does its cover wherever it shows. It also stands on the shelf from then on, in front of the installed games. Once something has loaded it adds the share that is installed, the same number Steam shows, and the page also how much is downloaded and how fast. A paused download offers "Install" again.
 - [x] For Epic the same places show the share, the gigabytes and the speed of what is installed, since Epic does not say how much it has loaded.
-- [ ] Once the player has confirmed Steam's dialog, Sundown comes back to the front and Steam's window closes, as with its X; Steam goes on in the tray. Nothing moves when the player has gone on to another program meanwhile. After Epic's dialog Sundown comes back as well, and Epic's window stays open behind it.
+- [ ] Once the player has confirmed Steam's dialog, Sundown comes back to the front and Steam's window closes, as with its X; Steam goes on in the tray. Nothing moves when the player has gone on to another program meanwhile. After Epic's dialog Sundown comes back as well, and Epic's window is minimized, so Epic goes on loading.
 - [ ] Verify in the running app.
 
 #### US-041a: Uninstall a game through its launcher
@@ -343,6 +343,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - [x] The launcher does the uninstalling (`steam://uninstall/<id>`, `com.epicgames.launcher://apps/<id>?action=uninstall`); Sundown never deletes a game's files or saves.
 - [ ] Afterwards the game shows as not installed without a scan (US-012) and an owned one stays in the library with "Install".
 - [x] Once it is gone a notice says "Uninstalled". Its page closes when the game leaves the library with it: a Steam game without a Steam connection, an Epic game while owned Epic games are switched off.
+- [ ] As soon as the game is gone, Sundown comes back to the front and the launcher's window is put away as after an install. The launcher keeps running. Nothing moves when the player has gone on to another program.
 - [ ] When the launcher cannot be asked, a notice says so.
 - [ ] Verify with a real Steam game and a real Epic game.
 

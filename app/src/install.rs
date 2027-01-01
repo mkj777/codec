@@ -31,11 +31,19 @@ impl Launcher {
         }
     }
 
-    /// The title of its main window, if closing that one is known to leave the launcher in the notification area.
-    pub fn window(self) -> Option<&'static str> {
+    /// The title of its main window.
+    pub fn window(self) -> &'static str {
         match self {
-            Self::Steam => Some("Steam"),
-            Self::Epic => None,
+            Self::Steam => "Steam",
+            Self::Epic => "Epic Games Launcher",
+        }
+    }
+
+    /// Whether closing its main window is known to leave it running in the notification area.
+    pub fn rests_when_closed(self) -> bool {
+        match self {
+            Self::Steam => true,
+            Self::Epic => false,
         }
     }
 }

@@ -30,6 +30,7 @@ use windows::Win32::UI::Shell::IsUserAnAdmin;
 use crate::autostart::Autostart;
 use crate::core::{Core, Data};
 use crate::file::Outcome;
+use crate::focus::Wish;
 use crate::install::{Install, Launcher, News, Tell};
 use crate::library::{Fields, Library};
 use crate::settings::Settings;
@@ -156,7 +157,7 @@ impl App {
                 let (back, window) = (self.back.clone(), shell::window());
                 self.answer_later(move || {
                     if let Some(game) = game.as_ref().and_then(launch::installs) {
-                        back.expect(game, window);
+                        back.expect(Wish::Install, game, &id, window);
                     }
                     let mut answer = launch::play(game.as_ref(), quiet.as_deref());
                     answer["on"] = "played".into();
@@ -166,8 +167,13 @@ impl App {
                 None
             }
             "uninstall" => {
-                let game = game(value.as_str()?)?;
+                let id = value.as_str()?.to_owned();
+                let game = game(&id)?;
+                let (back, window) = (self.back.clone(), shell::window());
                 self.answer_later(move || {
+                    if let Some(asked) = launch::leaves(&game) {
+                        back.expect(Wish::Uninstall, asked, &id, window);
+                    }
                     let mut answer = launch::uninstall(&game);
                     answer["on"] = "uninstall".into();
                     Some(answer)
@@ -386,9 +392,14 @@ fn main() {
     let data = Data::new(arguments.data, library, settings);
     let first = greeting(&data, &autostart, games, outcome);
     let listener = messenger.clone();
-    let core = Core::new(core, data.clone(), Arc::new(move |message| listener.send(message)));
-    let installing = Arc::<Mutex<BTreeMap<Launcher, Vec<Install>>>>::default();
     let back = Arc::<focus::Return>::default();
+    let hearing = back.clone();
+    let tell = move |message: String| {
+        hearing.heard(&message);
+        listener.send(message);
+    };
+    let core = Core::new(core, data.clone(), Arc::new(tell));
+    let installing = Arc::<Mutex<BTreeMap<Launcher, Vec<Install>>>>::default();
     for (launcher, made_up, watch) in FOLLOWED {
         // A session for pictures or measurements only follows a launcher that was made up for it.
         if std::env::var_os("CODEC_QUIET").is_some() && std::env::var_os(made_up).is_none() {

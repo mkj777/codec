@@ -122,6 +122,15 @@ pub fn uninstall(game: &Fields) -> Value {
 /// The launcher that starting a game would ask to install it, and the id it has there. None in a test, which never reaches a launcher.
 pub fn installs(game: &Fields) -> Option<(Launcher, String)> {
     let Target::Address { launcher, install: true, .. } = target(game) else { return None };
+    known(game, launcher)
+}
+
+/// The launcher that uninstalling a game would ask, and the id it has there. None in a test.
+pub fn leaves(game: &Fields) -> Option<(Launcher, String)> {
+    known(game, uninstaller(game)?.0)
+}
+
+fn known(game: &Fields, launcher: Launcher) -> Option<(Launcher, String)> {
     let id = match launcher {
         Launcher::Steam => game.get("SteamID")?.as_u64()?.to_string(),
         Launcher::Epic => game.get("EpicAppId")?.as_str()?.to_owned(),
