@@ -3,7 +3,7 @@ import { registerHooks } from "node:module";
 import { test } from "node:test";
 
 registerHooks({ resolve: (name, context, next) => next(name.startsWith("./") && !name.endsWith(".ts") ? `${name}.ts` : name, context) });
-const { ago, choice, entry, history, span, unplayed } = await import("../src/shelf.ts");
+const { ago, choice, entry, history, shown, span, unplayed } = await import("../src/shelf.ts");
 
 const now = new Date(2026, 11, 27, 9);
 const before = (days) => new Date(2026, 11, 27 - days, 23, 30).toISOString();
@@ -69,4 +69,17 @@ test("US-041: a launcher only installs its own entry of a game", () => {
   assert.equal(entry({ source: "Steam", steam: 7 }), "steam:7");
   assert.equal(entry({ source: "Steam", steam: 0 }), "");
   assert.equal(entry({ source: "Heuristic Scan", steam: 7 }), "");
+  assert.equal(entry({ source: "Epic Games", steam: 7, epic: "Otter" }), "epic:Otter");
+  assert.equal(entry({ source: "Epic Games", steam: 7, epic: "" }), "");
+});
+
+test("US-041b: a game that is only owned on Epic can be switched off and gives way to the same game from elsewhere", () => {
+  const on = (id, more) => game(id, { cover: "c", words: id, steam: 0, epic: "", ...more });
+  const epic = (id, more) => on(id, { source: "Epic Games", epic: id, installed: false, ...more });
+  const games = [epic("otter"), epic("here", { installed: true }), epic("7", { steam: 7 }), on("seven", { steam: 7 }), epic("both"), on("both", { id: "steam", installed: false, owned: true })];
+  const at = (options, installing = new Set()) => ids(shown(games, installing, options));
+  assert.deepEqual(at({ connected: true }), ["otter", "here", "seven", "steam"]);
+  assert.deepEqual(at({ connected: false }), ["otter", "here", "seven", "both"]);
+  assert.deepEqual(at({ epic: false }), ["here", "seven"]);
+  assert.deepEqual(at({ epic: false }, new Set(["epic:otter"])), ["otter", "here", "seven"]);
 });

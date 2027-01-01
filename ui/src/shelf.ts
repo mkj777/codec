@@ -9,6 +9,7 @@ const shortest = (a: Game, b: Game) => (a.length || Infinity) - (b.length || Inf
 /** The launchers that install their games when Sundown asks: how the source of their games begins, and the id they have for one. */
 const launchers: { key: string; name: string; source: RegExp; id: (g: Partial<Game>) => string | number | undefined }[] = [
   { key: "steam", name: "Steam", source: /^steam/i, id: (g) => g.steam },
+  { key: "epic", name: "Epic Games", source: /^epic/i, id: (g) => g.epic },
 ];
 export const launcherOf = (source = "") => launchers.find((l) => l.source.test(source));
 
@@ -20,6 +21,17 @@ export function entry(g: Partial<Game>) {
 }
 export const entryOf = (g: { launcher: string; id: string }) => `${g.launcher}:${g.id}`;
 export const isOnItsWay = (g: Partial<Game>, installing: Set<string>) => installing.has(entry(g));
+
+/** The games the library shows. A game that is only owned on Steam needs the connection to Steam, and one that is only owned on Epic can be switched off and gives way to the same game from elsewhere. */
+export function shown(games: Game[], installing: Set<string>, { connected = false, epic = true }) {
+  const isOnlyEpics = (g: Game) => !g.installed && launcherOf(g.source)?.key === "epic" && !isOnItsWay(g, installing);
+  const ready = games.filter((g) => !g.hidden && g.cover);
+  const others = ready.filter((g) => !isOnlyEpics(g) && (connected || g.installed || !g.owned || isOnItsWay(g, installing)));
+  const numbers = new Set(others.map((g) => g.steam).filter(Boolean));
+  const names = new Set(others.map((g) => g.words));
+  const kept = new Set(others);
+  return ready.filter((g) => kept.has(g) || (epic && isOnlyEpics(g) && !numbers.has(g.steam) && !names.has(g.words)));
+}
 
 export const story = (game: Game) => (game.length ? `${Math.max(1, Math.round(game.length / 3600))} h` : "");
 

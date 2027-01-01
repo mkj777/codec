@@ -6,6 +6,7 @@ mod calm;
 mod core;
 mod download;
 mod focus;
+mod epic;
 mod file;
 mod install;
 mod launch;
@@ -42,7 +43,8 @@ const LOG: &str = "crash.log";
 const DATA_FILES: [&str; 5] = [LOG, "scan-cache.json", "steam-token.dat", "settings.json", "library.json"];
 
 /// The launchers Sundown follows while it runs, each with the variable that names a made-up one.
-const FOLLOWED: [(Launcher, &str, fn(Tell)); 1] = [(Launcher::Steam, "CODEC_STEAM", steam::watch)];
+const FOLLOWED: [(Launcher, &str, fn(Tell)); 2] =
+    [(Launcher::Steam, "CODEC_STEAM", steam::watch), (Launcher::Epic, "CODEC_EPIC", epic::watch)];
 
 struct Arguments {
     data: PathBuf,

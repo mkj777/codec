@@ -111,6 +111,7 @@ export function toGame(record: GameRecord): Partial<Game> {
   if ("Id" in record) game.id = String(record.Id);
   if ("ImportedFrom" in record) game.source = String(record.ImportedFrom ?? "");
   if ("SteamID" in record) game.steam = Number(record.SteamID) || 0;
+  if ("EpicAppId" in record) game.epic = String(record.EpicAppId ?? "");
   if ("IsInstalled" in record) game.installed = !!record.IsInstalled;
   if ("IsSteamOwned" in record) game.owned = !!record.IsSteamOwned;
   if ("IsFavorite" in record) game.favourite = !!record.IsFavorite;

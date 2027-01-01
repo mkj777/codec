@@ -75,6 +75,7 @@ function Surface() {
 function LibraryPage() {
   const busy = useApp((s) => s.importing.active);
   const games = useApp((s) => s.games);
+  const hasEpic = games.some((g) => g.epic);
   const [open, setOpen] = useState(false);
   const hidden = useMemo(() => games.filter((g) => g.hidden).sort((a, b) => (a.key < b.key ? -1 : 1)), [games]);
   return (
@@ -86,6 +87,7 @@ function LibraryPage() {
         <Row name="Add a game" note="Choose its .exe file yourself." disabled={busy} onClick={() => tell("pick", { what: "game" })}>
           <Verb>Browse</Verb>
         </Row>
+        {hasEpic && <Toggle name="Owned Epic games" note="Show games you own on Epic that are not installed." setting="ShowOwnedEpicGames" />}
       </Group>
       {hidden.length > 0 && (
         <Group>
@@ -235,7 +237,7 @@ function Designs() {
   );
 }
 
-function Toggle(props: { name: string; note?: string; setting: "LaunchSteamSilent" | "ScanOnStartup" | "StartWithWindows" | "CloseToTray" }) {
+function Toggle(props: { name: string; note?: string; setting: "LaunchSteamSilent" | "ScanOnStartup" | "StartWithWindows" | "CloseToTray" | "ShowOwnedEpicGames" }) {
   const on = useApp((s) => !!s.settings[props.setting]);
   return (
     <Row name={props.name} note={props.note} checked={on} onClick={() => configure({ [props.setting]: !on } as Partial<Settings>)}>

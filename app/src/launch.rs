@@ -35,18 +35,35 @@ fn escape(text: &str) -> String {
         .collect()
 }
 
+/// The address at which Epic does something with a game. Its new launcher installs and uninstalls only by the full name;
+/// starting works with the app id alone.
+fn epic(game: &Fields, action: &str) -> Option<String> {
+    let text = |name: &str| game.get(name).and_then(Value::as_str).filter(|text| !text.is_empty());
+    let app = text("EpicAppId")?;
+    let id = match (text("EpicNamespace"), text("EpicItemId")) {
+        (Some(space), Some(item)) => format!("{space}:{item}:{app}"),
+        _ if action == "launch" => app.to_owned(),
+        _ => return None,
+    };
+    let silent = if action == "launch" { "&silent=true" } else { "" };
+    Some(format!("com.epicgames.launcher://apps/{}?action={action}{silent}", escape(&id)))
+}
+
 pub fn target(game: &Fields) -> Target {
     let text = |name: &str| game.get(name).and_then(Value::as_str);
     let is = |name: &str| game.get(name).and_then(Value::as_bool).unwrap_or(false);
     let source = text("ImportedFrom").unwrap_or_default().to_lowercase();
     let steam = game.get("SteamID").and_then(Value::as_u64).filter(|_| source.starts_with("steam"));
-    let epic = text("EpicAppId").filter(|id| !id.is_empty() && source.starts_with("epic"));
+    let is_epic = source.starts_with("epic");
     let riot = source == "riot games";
     let (installed, script, program) = (is("IsInstalled"), text("LaunchScript"), text("Executable"));
     let found = source.contains("heuristic");
 
     if let Some(id) = steam.filter(|_| is("IsSteamOwned") && !installed) {
         return Target::Address { launcher: Launcher::Steam, address: format!("steam://install/{id}"), install: true };
+    }
+    if is_epic && !installed && let Some(address) = epic(game, "install") {
+        return Target::Address { launcher: Launcher::Epic, address, install: true };
     }
     let missing = || match [script, program].into_iter().flatten().find(|p| !p.trim().is_empty()) {
         Some(path) => Target::Broken(path.into()),
@@ -65,8 +82,7 @@ pub fn target(game: &Fields) -> Target {
     if installed && let Some(id) = steam {
         return Target::Address { launcher: Launcher::Steam, address: format!("steam://rungameid/{id}"), install: false };
     }
-    if installed && let Some(id) = epic {
-        let address = format!("com.epicgames.launcher://apps/{}?action=launch&silent=true", escape(id));
+    if installed && is_epic && let Some(address) = epic(game, "launch") {
         return Target::Address { launcher: Launcher::Epic, address, install: false };
     }
     existing(script.filter(|_| riot)).or_else(|| existing(program)).map_or_else(missing, Target::File)
@@ -77,6 +93,9 @@ fn uninstaller(game: &Fields) -> Option<(Launcher, String)> {
     let source = game.get("ImportedFrom").and_then(Value::as_str).unwrap_or_default().to_lowercase();
     let steam = game.get("SteamID").and_then(Value::as_u64).filter(|_| source.starts_with("steam"));
     game.get("IsInstalled").and_then(Value::as_bool).filter(|installed| *installed)?;
+    if source.starts_with("epic") {
+        return epic(game, "uninstall").map(|address| (Launcher::Epic, address));
+    }
     steam.map(|id| (Launcher::Steam, format!("steam://uninstall/{id}")))
 }
 
@@ -251,7 +270,18 @@ mod tests {
     }
 
     #[test]
-    fn us_041a_only_an_installed_steam_game_can_be_uninstalled() {
+    fn us_041_epic_installs_only_a_game_whose_full_name_is_known() {
+        let game = |installed: bool| json!({ "ImportedFrom": "Epic Games", "EpicAppId": "a b", "EpicNamespace": "n", "EpicItemId": "i", "IsInstalled": installed });
+        let address = |action: &str| format!("com.epicgames.launcher://apps/n%3Ai%3Aa%20b?action={action}");
+        assert_eq!(of(game(false)), Target::Address { launcher: Launcher::Epic, address: address("install"), install: true });
+        assert_eq!(of(game(true)), Target::Address { launcher: Launcher::Epic, address: address("launch&silent=true"), install: false });
+        assert_eq!(uninstaller(game(true).as_object().unwrap()), Some((Launcher::Epic, address("uninstall"))));
+        assert_eq!(uninstaller(game(false).as_object().unwrap()), None);
+        assert_eq!(of(json!({ "ImportedFrom": "Epic Games", "EpicAppId": "a", "IsInstalled": false })), Target::None);
+    }
+
+    #[test]
+    fn us_041a_only_an_installed_game_of_a_launcher_can_be_uninstalled() {
         let of = |value: Value| uninstaller(value.as_object().unwrap());
         let address = Some((Launcher::Steam, "steam://uninstall/620".to_owned()));
         assert_eq!(of(json!({ "ImportedFrom": "Steam", "SteamID": 620, "IsInstalled": true })), address);

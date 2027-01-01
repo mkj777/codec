@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { create } from "zustand";
 import { ask, type GameRecord, type Install, type Message, type Start, searchable, tell, toGame, windowAction } from "./native";
 import { dismiss, dismissWork, notify, percent } from "./notice";
-import { choice, entry, entryOf, favouritesFirst, isOnItsWay } from "./shelf";
+import { choice, entry, entryOf, favouritesFirst, shown } from "./shelf";
 
 /** What the shelf and the rail know about every game. */
 export type Game = {
@@ -15,6 +15,8 @@ export type Game = {
   source: string;
   /** Its number on Steam, 0 without one. */
   steam: number;
+  /** The id at Epic, empty without one. */
+  epic: string;
   installed: boolean;
   owned: boolean;
   favourite: boolean;
@@ -36,6 +38,8 @@ export type Settings = {
   ScanOnStartup: boolean;
   StartWithWindows: boolean;
   LaunchSteamSilent: boolean;
+  /** Games owned on Epic that are not installed stand in the library too. */
+  ShowOwnedEpicGames: boolean;
   CloseToTray: boolean | null;
   SidebarWidth: number;
   Theme: "Codec" | "Classic" | null;
@@ -98,7 +102,7 @@ type State = {
 };
 
 const fresh: Omit<Game, "id" | "name" | "key" | "words"> = {
-  source: "", steam: 0, installed: false, owned: false, favourite: false, hidden: false,
+  source: "", steam: 0, epic: "", installed: false, owned: false, favourite: false, hidden: false,
   cover: null, icon: null, played: null, fetched: null, added: "", size: 0, length: 0, program: "",
 };
 
@@ -146,7 +150,7 @@ export function begin(start: Start) {
   if (welcome && !start.quiet) tell("core", { do: "prepare" });
   set({
     games,
-    settings: start.settings,
+    settings: { ShowOwnedEpicGames: true, ...start.settings },
     unreadable,
     quiet: start.quiet,
     still: start.still,
@@ -492,12 +496,13 @@ export function uninstall(id: string) {
   tell("uninstall", id);
 }
 
-/** Says that a game is gone when the player waits for it. Without Steam's library its page has nothing left to offer, so it closes. */
+/** Says that a game is gone when the player waits for it. A page whose game leaves the library with it closes. */
 function showUninstalled({ id, name, source }: Game) {
   const isOpen = now().game === id;
   if (!leaving.delete(id) && !isOpen) return;
   notify({ id: "action", kind: "done", text: "Uninstalled", detail: name, ownDetail: true, hides: true });
-  if (isOpen && /^steam/i.test(source) && !isConnected(now())) set({ game: null, overlay: null });
+  const leaves = /^steam/i.test(source) ? !isConnected(now()) : /^epic/i.test(source) && !now().settings.ShowOwnedEpicGames;
+  if (isOpen && leaves) set({ game: null, overlay: null });
 }
 
 function showPlayed({ id, state, title, detail }: Extract<Message, { on: "played" }>) {
@@ -534,10 +539,8 @@ export function useReady(): Game[] {
   const games = useApp((s) => s.games);
   const installing = useInstalling();
   const connected = useApp(isConnected);
-  return useMemo(
-    () => games.filter((g) => !g.hidden && g.cover && (connected || g.installed || !g.owned || isOnItsWay(g, installing))),
-    [games, connected, installing],
-  );
+  const epic = useApp((s) => s.settings.ShowOwnedEpicGames);
+  return useMemo(() => shown(games, installing, { connected, epic }), [games, connected, epic, installing]);
 }
 
 /** What was asked for by typing or by a choice in the search; nothing while neither was used. */
