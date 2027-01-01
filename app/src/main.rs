@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
+use std::thread::JoinHandle;
 
 use serde_json::{Value, json};
 use shell::{Closing, Interface, Messenger, Place, Shell};
@@ -87,8 +88,9 @@ struct App {
     messenger: Messenger,
     autostart: Autostart,
     first: Cell<Option<Value>>,
-    /// True while a reset deletes.
+    /// True from the start of a reset until the new page takes over, or until the reset failed.
     resetting: Arc<AtomicBool>,
+    deletion: Cell<Option<JoinHandle<()>>>,
 }
 
 impl App {
@@ -162,6 +164,7 @@ impl App {
                 None
             }
             "start-over" => {
+                self.resetting.store(false, Ordering::SeqCst);
                 let mut first = greeting(&self.data, &self.autostart, json!([]), Outcome::Missing);
                 first["afterReset"] = true.into();
                 self.first.set(Some(first));
@@ -204,7 +207,7 @@ impl App {
         }
         let (data, core, resetting) = (self.data.clone(), self.core.clone(), self.resetting.clone());
         let (autostart, messenger) = (self.autostart.clone(), self.messenger.clone());
-        std::thread::spawn(move || {
+        let deletion = std::thread::spawn(move || {
             core.end();
             // A reset that fails keeps what changed a moment ago.
             data.save();
@@ -216,13 +219,14 @@ impl App {
                 }
                 Err(error) => {
                     shell::report("reset", error);
+                    resetting.store(false, Ordering::SeqCst);
                     "reset-failed"
                 }
             };
             core.resume();
-            resetting.store(false, Ordering::SeqCst);
             messenger.send(json!({ "on": on }).to_string());
         });
+        self.deletion.set(Some(deletion));
     }
 }
 
@@ -350,7 +354,7 @@ fn main() {
     let first = greeting(&data, &autostart, games, outcome);
     let listener = messenger.clone();
     let core = Core::new(core, data.clone(), Arc::new(move |message| listener.send(message)));
-    let app = Rc::new(App { data, core, messenger, autostart, first: Cell::new(Some(first)), resetting: Arc::default() });
+    let app = Rc::new(App { data, core, messenger, autostart, first: Cell::new(Some(first)), resetting: Arc::default(), deletion: Cell::default() });
     let (closing, leaving) = (app.clone(), app.clone());
 
     shell.run(shell::Config {
@@ -393,6 +397,9 @@ fn main() {
             set.insert("WindowWidth".into(), place.width.into());
             set.insert("WindowHeight".into(), place.height.into());
             set.insert("WindowMaximized".into(), place.maximized.into());
+            if let Some(deletion) = leaving.deletion.take() {
+                let _ = deletion.join();
+            }
             leaving.core.stop();
             leaving.data.settings.lock().unwrap().change(&set);
             leaving.data.save();
