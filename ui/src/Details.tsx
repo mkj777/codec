@@ -6,7 +6,7 @@ import { GameSettings } from "./GameSettings";
 import { Media } from "./Media";
 import { ask, type PictureTones } from "./native";
 import { Hairline, IconButton, openLink, Reveal, usePulse } from "./parts";
-import { type Detail, play, set, useApp } from "./store";
+import { type Detail, play, set, useApp, useLaunch } from "./store";
 import { controller, count, date, platforms, playtime } from "./text";
 
 export function Details() {
@@ -51,8 +51,7 @@ function PlayButton({ game }: { game: Detail }) {
   const [pulse, answer] = usePulse();
   const [feedback, setFeedback] = useState<keyof typeof answers | null>(null);
   const failed = useApp((s) => s.failed === game.Id);
-  // Until the drive has answered, which takes a while when it sleeps, an installed game counts as ready to play.
-  const launch = useApp((s) => s.launches[game.Id]) ?? game.Launch ?? (game.IsInstalled ? "play" : undefined);
+  const launch = useLaunch(game);
   useEffect(() => {
     if (failed && feedback) setFeedback("failed");
   }, [failed]);
