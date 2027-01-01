@@ -97,4 +97,7 @@ One line per decision: `YYYY-MM-DD: decision — short reason`. Oldest first.
 2026-12-27: The design called Codec reads "Warm" in Options — it was the last place where the old name showed.
 2026-12-28: Pictures whose file is gone come back first, before the startup search, and a named picture without its file counts as missing even when no source is noted — 0.8.0 kept the art of Riot games and the Fortnite logo in its program folder, and after the update they came back only at the end of all background work.
 2026-12-28: The address of the website's preview picture carries a short hash of the picture — Discord and others keep a preview by its address and went on showing the old one.
+2027-01-01: "Sundown" in a text is tinted peach in one place for every text, and the closing question answers "Keep open" or "Close" — with no wordmark in the app the colour is what makes the name recognisable, and the buttons need not repeat it.
+2027-01-01: Danger is a muted red instead of pink, filled buttons and text in two steps of it — the pink Reset button stood out as too loud.
+2027-01-01: Elements that show game data are marked `data-own` and keep "Sundown" untinted — matching texts against the library's titles missed games that are not in it, and publishers and descriptions.
 2027-01-01: The context menu also starts or installs a game and opens its folder, and offers only what works for that game — they are what you look for on a right-click, and both already existed on the game page and in Game Settings.

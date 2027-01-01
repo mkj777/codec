@@ -566,7 +566,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want to keep Sundown running in the tray when I close the window, so that it is ready when I come back.
 
 **Acceptance Criteria:**
-- [ ] The first close asks "Keep Sundown open?" with "Keep open" and "Close Sundown"; Escape dismisses the question.
+- [ ] The first close asks "Keep Sundown open?" with "Keep open" and "Close"; Escape dismisses the question.
 - [x] The answer is saved and changeable in Options (Close to tray).
 - [ ] In the tray, "Open Sundown" restores the window and "Exit" quits.
 - [ ] Verify in the running app.

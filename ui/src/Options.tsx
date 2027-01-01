@@ -94,7 +94,7 @@ function LibraryPage() {
           </Row>
           {open && hidden.map((game) => (
             <div key={game.id} class="flex h-10 items-center gap-6 px-3">
-              <span class="min-w-0 flex-1 truncate text-ink-soft">{game.name}</span>
+              <span data-own class="min-w-0 flex-1 truncate text-ink-soft">{game.name}</span>
               <Button onClick={() => restore(game)}>Restore</Button>
             </div>
           ))}

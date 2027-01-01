@@ -111,7 +111,7 @@ export const MenuItem = (props: { on?: boolean; first?: boolean; onClick: () => 
 export const looks = {
   primary: "bg-primary text-on-primary hover:opacity-90",
   quiet: "bg-wash text-ink-soft hover:bg-wash-press hover:text-ink",
-  danger: "bg-danger text-on-primary hover:opacity-90",
+  danger: "bg-danger-fill text-ink hover:opacity-90",
   warning: "bg-wash text-danger",
 };
 
