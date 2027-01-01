@@ -85,6 +85,10 @@ type State = {
   failed: string | null;
   welcome: "hello" | "scanning" | "done" | null;
   resetting: boolean;
+  /** The reset has deleted everything. */
+  erased: boolean;
+  /** This interface was built right after a reset. */
+  arrived: boolean;
 };
 
 const fresh: Omit<Game, "id" | "name" | "key" | "words"> = {
@@ -117,6 +121,8 @@ export const useApp = create<State>()(() => ({
   failed: null,
   welcome: null,
   resetting: false,
+  erased: false,
+  arrived: false,
 }));
 
 export const set = useApp.setState;
@@ -140,6 +146,7 @@ export function begin(start: Start) {
     version: start.version,
     ready: true,
     welcome: welcome ? "hello" : null,
+    arrived: !!start.afterReset,
     steam: { token: start.steam, busy: false, waiting: false, share: null, code: null },
   });
   // Games on the shelf mean the first start is over, even when it was cut off before its last click.
@@ -299,6 +306,9 @@ export function receive(message: Message) {
       break;
     case "closing":
       set({ question: closing });
+      break;
+    case "reset-done":
+      set({ erased: true });
       break;
     case "reset-failed":
       set({ resetting: false });

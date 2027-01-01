@@ -6,10 +6,11 @@ import { walk } from "./input";
 import { kept, windowAction } from "./native";
 import { Notices } from "./notices";
 import { Options } from "./Options";
-import { ContextMenu, Resetting } from "./Overlays";
+import { ContextMenu } from "./Overlays";
 import { Tip } from "./parts";
 import { Question } from "./popup";
 import { Edge, Rail } from "./Rail";
+import { Resetting } from "./Reset";
 import { back, isModal, maintain, set, useApp } from "./store";
 import { Welcome } from "./Welcome";
 
@@ -39,7 +40,7 @@ export function App() {
         }
       } else if (e.key === "Backspace" && document.activeElement !== document.getElementById("search")) {
         back();
-      } else if (e.ctrlKey && e.key === "f" && !state.overlay && !state.welcome && state.panel !== "options") {
+      } else if (e.ctrlKey && e.key === "f" && !state.overlay && !state.welcome && !state.resetting && state.panel !== "options") {
         set({ panel: "search" });
         document.getElementById("search")?.focus();
       } else if (!e.ctrlKey && !e.altKey && state.overlay !== "media") walk(e.key);
@@ -143,6 +144,7 @@ function Launch() {
   const games = useApp((s) => s.games);
   const ready = useApp((s) => s.ready);
   const still = useApp((s) => s.still);
+  const arrived = useApp((s) => s.arrived);
   const [played, setPlayed] = useState(seen);
   const [gone, setGone] = useState(seen);
   const tiles = useMemo(() => {
@@ -163,7 +165,8 @@ function Launch() {
     }, still ? 0 : LAUNCH_LEAVES);
     return () => clearTimeout(timer);
   }, [played]);
-  if (gone) return null;
+  // After a reset the sunset was the opening.
+  if (gone || arrived) return null;
   return (
     <div class={`launch ${played ? "leaving" : ""} absolute inset-0 flex items-center justify-center bg-canvas`} data-window="drag">
       <div class="mosaic relative grid gap-3 overflow-hidden" style={{ gridTemplateColumns: `repeat(${Math.min(tiles.length, LAUNCH_COLUMNS)}, 120px)` }}>

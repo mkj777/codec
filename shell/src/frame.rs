@@ -16,7 +16,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
 use windows::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent};
-use windows::Win32::System::Threading::{CreateMutexW, OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject};
+use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{BOOL, HSTRING, PCWSTR, w};
@@ -32,11 +32,6 @@ static WINDOW: AtomicIsize = AtomicIsize::new(0);
 /// The handle of the app's window, for native dialogs that belong to it.
 pub fn window() -> isize {
     WINDOW.load(Ordering::Relaxed)
-}
-
-/// For an end that skips the window, which would leave its icon behind.
-pub fn remove_icon() {
-    tray::remove(HWND(window() as _));
 }
 
 /// Asks like the system does, so the app may stay open instead.
@@ -95,16 +90,6 @@ pub fn claim(instance: u32, show: bool) -> bool {
         std::thread::sleep(Duration::from_millis(50));
     }
     false
-}
-
-/// Waits a few seconds for another process to end.
-pub fn wait_for(process: u32) {
-    unsafe {
-        if let Ok(handle) = OpenProcess(PROCESS_SYNCHRONIZE, false, process) {
-            WaitForSingleObject(handle, 10_000);
-            let _ = CloseHandle(handle);
-        }
-    }
 }
 
 /// Keeps the native window with its shadow, snapping and animations, and gives its title bar to the page.

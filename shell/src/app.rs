@@ -77,7 +77,10 @@ pub struct Config {
     pub leaving: Rc<dyn Fn(Place)>,
 }
 
-struct Reload;
+struct Reload {
+    /// Whether the new page goes on where the old one was.
+    keep: bool,
+}
 struct Message(String);
 
 pub(crate) enum Wish {
@@ -93,6 +96,11 @@ impl Messenger {
     /// Hands JSON to the interface, where it arrives as the data of a `native` event.
     pub fn send(&self, json: String) {
         self.0.send_event(BlitzShellEvent::embedder_event(Message(json)));
+    }
+
+    /// Builds the interface anew, with nothing it knew before.
+    pub fn rebuild(&self) {
+        self.0.send_event(BlitzShellEvent::embedder_event(Reload { keep: false }));
     }
 
     /// Ends the app as if the player had chosen Quit.
@@ -241,7 +249,7 @@ fn follow(folder: PathBuf, proxy: BlitzShellProxy) {
             let now = stamp();
             if now != seen {
                 seen = now;
-                proxy.send_event(BlitzShellEvent::embedder_event(Reload));
+                proxy.send_event(BlitzShellEvent::embedder_event(Reload { keep: true }));
             }
             if FindNextChangeNotification(changes).is_err() {
                 return;
@@ -339,8 +347,8 @@ impl App {
                 view.request_redraw();
             } else if message.is::<FrameReady>() {
                 view.request_redraw();
-            } else if message.is::<Reload>() {
-                let kept = view.downcast_doc_mut::<Page>().script.keep();
+            } else if let Some(&Reload { keep }) = message.downcast_ref::<Reload>() {
+                let kept = keep.then(|| view.downcast_doc_mut::<Page>().script.keep()).flatten();
                 let page = self.config.page(&proxy, kept);
                 if let Some(frame) = self.frame {
                     frame.show(Rc::downgrade(page.document()));
@@ -349,6 +357,9 @@ impl App {
                 view.replace_document(Box::new(page), false);
                 // The window would go on asking for frames of the page that is gone.
                 view.doc.inner_mut().set_shell_provider(Arc::new(window));
+                if !keep {
+                    view.renderer.trim();
+                }
                 view.request_redraw();
             }
         }

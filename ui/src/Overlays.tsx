@@ -29,13 +29,3 @@ export function ContextMenu() {
     </>
   );
 }
-
-export function Resetting() {
-  if (!useApp((s) => s.resetting)) return null;
-  return (
-    <div class="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-canvas">
-      <h2 class="text-[24px] leading-8 font-bold">Your data is being deleted</h2>
-      <p class="text-muted">Sundown will restart with a clean slate.</p>
-    </div>
-  );
-}

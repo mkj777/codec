@@ -21,6 +21,8 @@ export type Start = {
   quiet: boolean;
   /** Animations are switched off in Windows. */
   still: boolean;
+  /** A reset has just emptied Sundown. */
+  afterReset?: boolean;
 };
 
 /** What the native side and the core process report. */
@@ -50,7 +52,7 @@ export type Message =
   | { on: "launch"; id: string; state: "play" | "install" | "broken" | "none" }
   | { on: "picked"; what: string; path: string | null; folder: string | null }
   | { on: "update"; status: "Checking" | "Downloading" | "Ready" | "NoUpdateFound" | "Error" | "DevelopmentMode"; percent: number; asked: boolean }
-  | { on: "back" | "closing" | "idle" | "hidden" | "shown" | "quit" | "reset-failed" | "no-folder" };
+  | { on: "back" | "closing" | "idle" | "hidden" | "shown" | "quit" | "reset-done" | "reset-failed" | "no-folder" };
 
 type Answers = {
   start: Start;
@@ -67,7 +69,7 @@ export function ask<K extends keyof Answers>(name: K, value?: unknown): Answers[
   return answer === undefined ? undefined : JSON.parse(answer);
 }
 
-export const tell = (name: "patch" | "settings" | "core" | "pick" | "play" | "folder" | "reset" | "quit", value?: unknown) =>
+export const tell = (name: "patch" | "settings" | "core" | "pick" | "play" | "folder" | "reset" | "start-over" | "quit", value?: unknown) =>
   void globalThis.native?.invoke(name, value);
 
 export const kept = globalThis.native?.invoke("kept");

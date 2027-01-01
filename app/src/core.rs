@@ -40,6 +40,15 @@ impl Data {
         })
     }
 
+    /// Runs `erase` while nothing is written, then knows only what the folder holds afterwards.
+    pub fn start_over(&self, erase: impl FnOnce() -> std::io::Result<()>) -> std::io::Result<()> {
+        let _turn = self.saving.lock().unwrap();
+        erase()?;
+        *self.library.lock().unwrap() = Library::open(&self.folder.join("library.json")).0;
+        *self.settings.lock().unwrap() = Settings::open(&self.folder.join("settings.json"));
+        Ok(())
+    }
+
     /// Saves what comes within the next moment in one go, off the calling thread. When another program holds a file,
     /// it tries again a few times.
     pub fn save_soon(self: &Arc<Self>) {
@@ -175,6 +184,8 @@ impl Core {
         line.input = None;
         line.returned.clear();
         line.waiting.clear();
+        line.appointment += 1;
+        line.expected = false;
     }
 
     /// Ends all work and waits until its process has let go of every file.
@@ -391,7 +402,26 @@ mod tests {
 
         core.receive(rest);
         core.stop();
+        core.resume();
+        assert!(!core.comes_back());
         assert_eq!(came_back(), 0);
+    }
+
+    #[test]
+    fn us_073_after_a_reset_nothing_is_left_in_memory_or_written_back() {
+        let (core, ..) = pretend("over");
+        let data = &core.data;
+        core.receive(&game("a"));
+        data.settings.lock().unwrap().change(serde_json::from_value::<serde_json::Map<_, _>>(json!({ "Theme": "Codec" })).as_ref().unwrap());
+        data.save();
+        let erase = || ["library.json", "settings.json"].iter().try_for_each(|name| std::fs::remove_file(data.folder.join(name)));
+
+        data.start_over(erase).unwrap();
+        data.save();
+
+        assert!(data.library.lock().unwrap().game("a").is_none());
+        assert!(data.settings.lock().unwrap().values().is_empty());
+        assert!(!data.folder.join("library.json").exists() && !data.folder.join("settings.json").exists());
     }
 
     #[test]

@@ -11,6 +11,7 @@ const IN_THE_AIR = 3;
 /** The first start: a greeting, then the scan with every found cover dropping into the crate. */
 export function Welcome() {
   const step = useApp((s) => s.welcome);
+  const arrived = useApp((s) => s.arrived);
   const begin = () => {
     set({ welcome: "scanning" });
     scan();
@@ -18,7 +19,7 @@ export function Welcome() {
   return (
     <div class="absolute inset-0 bg-canvas" data-window="drag">
       {step === "hello" ? (
-        <div class="flex h-full items-center justify-between px-20">
+        <div class={`flex h-full items-center justify-between px-20 ${arrived ? "arrive" : ""}`}>
           <div class="flex flex-col items-start gap-5">
             <h1 class="text-[48px] leading-[58px] font-bold tracking-[-0.72px]">
               Welcome to your new

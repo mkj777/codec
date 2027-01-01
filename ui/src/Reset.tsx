@@ -1,81 +1,65 @@
 import { useEffect, useState } from "react";
-import "./reset.css";
-import { set, useApp } from "./store";
+import { tell } from "./native";
+import { useApp } from "./store";
 
-// Sketches for issue #239, one of them is built out later.
-const VARIANT: "A1" | "A2" | "A3" = "A1";
-const SLOW = 1;
-const LASTS = 2800;
+/** The shelf gets this long to empty before the sun goes down. */
+const EMPTYING = 1600;
+const SETTING = 1200;
+const STILL = 450;
 
-const ms = (time: number) => `${Math.round(time * SLOW)}ms`;
-const all = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)];
-const onScreen = (element: HTMLElement) => element.getBoundingClientRect().top < innerHeight;
+const RIPPLES = [190, 156, 118, 80, 42];
 
-function play(element: HTMLElement, name: string, lasts: number, delay: number) {
-  element.style.animation = `${name} ${ms(lasts)} cubic-bezier(0.5, 0, 0.75, 0) ${ms(delay)} both`;
-}
-
-/** Lets the library that is on screen leave, each sketch in its own way. */
-function clear(variant: string) {
+/** Sends off what is on screen, one piece after the other, and returns how to bring it back. */
+function clear() {
   const rail = document.getElementById("rail")!;
-  const shelf = all("main")[0];
-  if (variant === "A1") {
-    for (const side of [rail, shelf]) play(side, "library-sets", 1100, 200);
-    return;
-  }
-  const covers = all(".cover").filter(onScreen);
-  const rows = [...rail.querySelectorAll<HTMLElement>("h2,button")].filter(onScreen);
-  shelf.querySelectorAll<HTMLElement>("h2").forEach((heading) => play(heading, "leave-fade", 300, 150));
-  if (variant === "A2") {
-    rows.forEach((row, i) => play(row, "leave-row", 260, 150 + i * 32));
-    covers.forEach((cover, i) => play(cover, "leave-cover", 360, 250 + i * 75));
-    return;
-  }
-  rows.forEach((row, i) => play(row, "leave-fade", 260, 250 + i * 30));
-  const sun = { x: innerWidth / 2, y: innerHeight * 0.62 - 124 };
-  const far = covers.map((cover) => {
-    const at = cover.getBoundingClientRect();
-    const dx = sun.x - (at.left + at.width / 2);
-    const dy = sun.y - (at.top + at.height / 2);
-    return { cover, dx, dy, distance: Math.hypot(dx, dy) };
-  });
-  far.sort((a, b) => a.distance - b.distance);
-  far.forEach(({ cover, dx, dy }, i) => {
-    cover.style.setProperty("--dx", `${dx}px`);
-    cover.style.setProperty("--dy", `${dy}px`);
-    play(cover, "into-sun", 700, 300 + i * 40);
-  });
+  const shelf = document.querySelector<HTMLElement>("main")!;
+  const gone: HTMLElement[] = [];
+  const leave = (root: HTMLElement, selector: string, name: string, lasts: number, from: number, step: number, within: number) => {
+    const seen = [...root.querySelectorAll<HTMLElement>(selector)].filter((e) => e.getBoundingClientRect().top < innerHeight);
+    const apart = Math.min(step, within / Math.max(1, seen.length));
+    seen.forEach((element, i) => {
+      element.style.animation = `${name} ${lasts}ms cubic-bezier(0.5, 0, 0.75, 0) ${Math.round(from + i * apart)}ms both`;
+      gone.push(element);
+    });
+  };
+  leave(shelf, "h2", "leave-fade", 300, 150, 0, 0);
+  leave(rail, "h2,button", "leave-row", 260, 150, 32, 800);
+  leave(shelf, ".cover", "leave-cover", 360, 250, 75, 950);
+  return () => gone.forEach((element) => (element.style.animation = "come-back 0.22s ease-out"));
 }
 
 export function Resetting() {
-  const on = useApp((s) => s.resetting);
-  const [leaving, setLeaving] = useState(false);
+  return useApp((s) => s.resetting) ? <Sunset /> : null;
+}
+
+/** The library leaves and the sun sets, for as long as the deletion takes. Then the interface starts anew. */
+function Sunset() {
+  const erased = useApp((s) => s.erased);
+  const still = useApp((s) => s.still);
+  const [emptied, setEmptied] = useState(false);
+  const setting = emptied && erased;
   useEffect(() => {
-    if (!on) return;
-    clear(VARIANT);
-    const greet = setTimeout(() => {
-      set({ welcome: "hello" });
-      setLeaving(true);
-    }, LASTS * SLOW);
-    const done = setTimeout(() => {
-      set({ resetting: false });
-      setLeaving(false);
-    }, (LASTS + 500) * SLOW);
+    const restore = still ? undefined : clear();
+    const timer = setTimeout(() => setEmptied(true), still ? STILL : EMPTYING);
     return () => {
-      clearTimeout(greet);
-      clearTimeout(done);
+      clearTimeout(timer);
+      restore?.();
     };
-  }, [on]);
-  if (!on) return null;
+  }, []);
+  useEffect(() => {
+    if (!setting) return;
+    const timer = setTimeout(() => tell("start-over"), still ? 0 : SETTING);
+    return () => clearTimeout(timer);
+  }, [setting]);
   return (
-    <div class={`dusk ${VARIANT} ${leaving ? "leaving" : ""} absolute inset-0 overflow-hidden`} style={{ "--k": SLOW }} data-window="drag">
-      {String(VARIANT) === "A1" ? <div class="ground absolute inset-x-0 top-[62%] bottom-0 bg-canvas" /> : <div class="empty absolute inset-0 bg-canvas" />}
+    <div role="status" aria-label="Resetting Sundown" class={`dusk ${setting ? "setting" : ""} absolute inset-0 overflow-hidden`} data-window="drag">
+      <div class="empty absolute inset-0 bg-canvas" />
       <div class="absolute inset-x-0 top-0 h-[62%] overflow-hidden">
         <div class="glow absolute inset-0" />
         <div class="sun absolute bottom-[34px] left-1/2 -ml-[90px] size-[180px] rounded-full bg-primary" />
       </div>
       <div class="horizon absolute inset-x-[18%] top-[62%] h-px bg-line-strong" />
-      {[190, 156, 118, 80, 42].map((width, i) => (
+      {RIPPLES.map((width, i) => (
         <span key={width} class="ripple absolute left-1/2 h-[3px] rounded-full bg-primary" style={{ top: `calc(62% + ${13 + i * 13}px)`, width, marginLeft: -width / 2 }} />
       ))}
     </div>

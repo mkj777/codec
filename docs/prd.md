@@ -524,10 +524,13 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - [x] The keyboard lands on Cancel when the question opens and returns to the Reset row when it closes.
 - [x] A search that is running ends before anything is deleted.
 - [x] When another program holds one of the files, the reset stops and the library is still there.
-- [ ] A notice then says so, and Sundown goes on.
-- [ ] During the reset a full-screen veil says "Your data is being deleted"; Sundown restarts clean into onboarding.
+- [x] A notice then says so, the library comes back on screen, and Sundown goes on.
+- [x] The reset happens in the open window: names and covers leave one after another while the data is deleted, then the sun sets and the greeting of a first start rises. The sun waits until everything is deleted.
+- [x] Sundown does not restart, and the close button does nothing while data is being deleted.
+- [x] Afterwards nothing is left in memory either (games, pictures, design, Steam sign-in), and search and Steam sign-in work at once.
+- [x] With Windows animations off nothing moves: the sun stands still until the greeting.
 - [x] Uninstalling through Velopack deletes the app data too.
-- [ ] Verify in the running app against a copy of the data folder.
+- [x] Verify in the running app against a copy of the data folder.
 
 #### US-074: Developer tools
 **Status:** Verified

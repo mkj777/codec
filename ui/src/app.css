@@ -625,6 +625,89 @@ aside > div > button:focus-visible {
     animation: rise 0.4s var(--ease-codec) 1.48s both;
   }
 }
+/* A reset: the shelf empties, then the sun sets on what is left and the greeting rises. */
+.dusk {
+  & .empty,
+  & .glow,
+  & .horizon {
+    animation: fade-in 0.45s ease-out 1.2s both;
+  }
+  & .glow {
+    background: linear-gradient(to top, var(--primary-wash), transparent 75%);
+  }
+  & .sun {
+    animation: fade-in 0.35s ease-out 1.25s both;
+  }
+  & .ripple {
+    animation:
+      fade-in 0.35s ease-out 1.25s both,
+      shimmer 1.4s ease-in-out 1.6s infinite alternate;
+  }
+  &.setting {
+    & .sun {
+      animation: sink 1.15s cubic-bezier(0.5, 0, 0.6, 1) forwards;
+    }
+    & .ripple {
+      animation: ripple-out 1.15s ease-in forwards;
+    }
+    & .glow,
+    & .horizon {
+      animation: fade-out 0.3s ease-in 0.9s forwards;
+    }
+  }
+}
+.arrive {
+  animation: rise 0.4s var(--ease-codec) both;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes sink {
+  to {
+    transform: translateY(230px);
+  }
+}
+@keyframes shimmer {
+  to {
+    transform: scaleX(0.8);
+  }
+}
+@keyframes ripple-out {
+  to {
+    transform: scaleX(0.2);
+    opacity: 0;
+  }
+}
+@keyframes leave-fade {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes leave-row {
+  to {
+    opacity: 0;
+    transform: translateX(-36px);
+  }
+}
+@keyframes leave-cover {
+  to {
+    opacity: 0;
+    transform: translateY(56px) scale(0.9);
+  }
+}
+@keyframes come-back {
+  from {
+    opacity: 0;
+  }
+}
+
 /* With Windows' animations off, everything is at rest from the start. */
 :root[data-still] * {
   transition: none !important;
