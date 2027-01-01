@@ -3,26 +3,28 @@ import { tell } from "./native";
 import { useApp } from "./store";
 
 /** As long as the library takes to leave. */
-const EMPTYING = 1550;
+const EMPTYING = 950;
 
-/** Sends off what is on screen, one piece after the other and the sidebar last, and returns how to bring it back. */
+/** Sends the sidebar off to the left as one and the shelf down row by row, the lowest first, and returns how to bring them back. */
 function clear() {
-  const rail = document.getElementById("rail")!;
-  const shelf = document.querySelector<HTMLElement>("main")!;
   const gone: HTMLElement[] = [];
-  const send = (element: HTMLElement, name: string, lasts: number, delay: number) => {
-    element.style.animation = `${name} ${lasts}ms cubic-bezier(0.5, 0, 0.75, 0) ${Math.round(delay)}ms both`;
+  const send = (element: HTMLElement, name: string, delay: number) => {
+    element.style.animation = `${name} 520ms cubic-bezier(0.5, 0, 0.75, 0) ${Math.round(delay)}ms both`;
     gone.push(element);
   };
-  const leave = (root: HTMLElement, selector: string, name: string, lasts: number, from: number, step: number, within: number) => {
-    const seen = [...root.querySelectorAll<HTMLElement>(selector)].filter((e) => e.getBoundingClientRect().top < innerHeight);
-    const apart = Math.min(step, within / Math.max(1, seen.length));
-    seen.forEach((element, i) => send(element, name, lasts, from + i * apart));
-  };
-  leave(shelf, "h2", "leave-fade", 300, 150, 0, 0);
-  leave(rail, "h2,button", "leave-row", 260, 150, 32, 800);
-  leave(shelf, ".cover", "leave-cover", 360, 250, 75, 950);
-  send(rail, "leave-side", 340, 1150);
+  send(document.getElementById("rail")!, "leave-side", 120);
+  const shelf = document.querySelector<HTMLElement>("main")!;
+  const seen = (selector: string) =>
+    [...shelf.querySelectorAll<HTMLElement>(selector)]
+      .map((element) => ({ element, top: Math.round(element.getBoundingClientRect().top) }))
+      .filter((piece) => piece.top < innerHeight);
+  const covers = seen(".cover");
+  const rows = [...new Set(covers.map((cover) => cover.top))].sort((a, b) => a - b);
+  const apart = Math.min(100, 300 / Math.max(1, rows.length - 1));
+  for (const { element, top } of [...covers, ...seen("h2")]) {
+    const row = Math.max(0, rows.findIndex((r) => r >= top));
+    send(element, "leave-down", 120 + Math.max(0, rows.length - 1 - row) * apart);
+  }
   return () => gone.forEach((element) => (element.style.animation = "come-back 0.22s ease-out"));
 }
 

@@ -182,7 +182,7 @@ Easing is `CodecEase`, spline `0.2, 0.7, 0.2, 1`. Nothing bounces.
 | Play                          | 180 ms; hover fills with the accent, press settles; click pulse to 1.04 rising in 90 ms                                                                                                          |
 | Covers                        | 300 ms; hover scale 1.055 with shadow `0 16 38 -6 #8C000000` (rest `0 8 22 0 #5C000000`), press settles to 1.015; ring fades in                                                       |
 | Mouse wheel                   | 180 px a notch, up to 1.8 times that in a flick; speed builds over 50 ms and falls to a third every 200 ms, about 0.7 s for a single notch                                               |
-| Reset                         | names and covers leave one by one, the sidebar slides out last; 1.5 s (below)                                                                                                         |
+| Reset                         | sidebar flies out as one, the shelf row by row, then the greeting comes in (below)                                                                                                    |
 | Scroll bar                    | opacity 200 ms, hides 1 s after the last movement                                                                                                                                     |
 | Hairline sweep                | a 40 percent segment, 1.7 s, spline `0.5, 0, 0.5, 1`, endless                                                                                                                         |
 | Skeleton breathe              | 1 → 0.55 → 1 over 2.4 s, after 0.4 s so a quick load never moves                                                                                                                      |
@@ -190,7 +190,7 @@ Easing is `CodecEase`, spline `0.2, 0.7, 0.2, 1`. Nothing bounces.
 
 Launch: eight cover tiles, four across and two down so that the picture lies as wide as the window, 120x180 each, rise in from 120 ms (with fewer than eight games one row of up to four), 70 ms apart, 360 ms each; an orange line sweeps the mosaic from 450 ms (870 ms crossing, gone by 1320); the mosaic contracts to 0.84 at 1350 and settles to 0.28 opacity at 1450; the app icon, 96 px and without a word beside it, fades up at 1480. The overlay holds until both a 2.2 s floor and the library load are done, then leaves over 300 ms scaling to 1.035. A failed load still dismisses it. With Windows animations off it shows the resting composition for 450 ms and leaves without motion, and nothing else in the app moves either.
 
-Reset: the library that is on screen leaves piece by piece from 150 ms, names sliding left and covers dropping and shrinking, however many there are. From 1150 ms the emptied sidebar slides out to the left as a whole, without fading. At 1.55 s, and only when everything is deleted, the greeting of a first start is there, without a transition. With Windows animations off the window is empty until the greeting.
+Reset: from 120 ms the sidebar flies out to the left as one whole, and the covers on screen fall out of the window row by row, the lowest first, each heading with its row; 520 ms per piece, without fading. At 950 ms, and only when everything is deleted, the greeting of a first start comes in: heading, text and button rise one after another, the red panda slides in from the right, all within 0.85 s. With Windows animations off the window is empty until the greeting is there.
 
 ## Website
 
