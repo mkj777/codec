@@ -2,13 +2,13 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM};
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, WPARAM};
 use windows::Win32::System::Threading::{
     AttachThreadInput, GetCurrentThreadId, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GW_OWNER, GetForegroundWindow, GetWindow, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, MSG,
-    PM_NOREMOVE, PeekMessageW, SW_MINIMIZE, SW_SHOWMINNOACTIVE, SetForegroundWindow, ShowWindowAsync,
+    PM_NOREMOVE, PeekMessageW, PostMessageW, SetForegroundWindow, WM_CLOSE,
 };
 use windows::core::{BOOL, PWSTR};
 
@@ -19,17 +19,15 @@ struct Asked {
     game: u32,
     at: Instant,
     sundown: isize,
-    was_steam_open: bool,
 }
 
-/// Brings Sundown back to the front once the player has answered the dialog in which Steam asks where to install a game.
+/// Brings Sundown back to the front and closes Steam's window once the player has answered the dialog in which Steam asks where to install a game.
 #[derive(Default)]
 pub struct Return(Mutex<Option<Asked>>);
 
 impl Return {
-    /// Belongs before the request, because Steam opens its window for it.
     pub fn expect(&self, game: u32, sundown: isize) {
-        *self.0.lock().unwrap() = Some(Asked { game, at: Instant::now(), sundown, was_steam_open: main_window().is_some_and(is_open) });
+        *self.0.lock().unwrap() = Some(Asked { game, at: Instant::now(), sundown });
     }
 
     /// Steam installs these games now.
@@ -57,16 +55,18 @@ fn come_back(asked: &Asked) {
         if !is_open(sundown) || (front != sundown && !is_steam(front)) {
             return;
         }
-        let is_front = front == sundown || take_front(front, sundown);
-        if !asked.was_steam_open && let Some(steam) = main_window().filter(|window| is_open(*window)) {
-            // Minimizing the window in front hands the front to the one behind it, which is Sundown.
-            let _ = ShowWindowAsync(steam, if is_front { SW_SHOWMINNOACTIVE } else { SW_MINIMIZE });
+        if front != sundown {
+            take_front(front, sundown);
+        }
+        // Like its X: Steam goes on in the notification area. If Sundown did not get the front, it does now.
+        if let Some(steam) = main_window() {
+            let _ = PostMessageW(Some(steam), WM_CLOSE, WPARAM(0), LPARAM(0));
         }
     }
 }
 
 /// Windows lets only the thread that has the front give it away, so this one joins it for a moment.
-unsafe fn take_front(from: HWND, to: HWND) -> bool {
+unsafe fn take_front(from: HWND, to: HWND) {
     unsafe {
         // Gives this thread the message queue it needs for that.
         let _ = PeekMessageW(&mut MSG::default(), None, 0, 0, PM_NOREMOVE);
@@ -76,7 +76,6 @@ unsafe fn take_front(from: HWND, to: HWND) -> bool {
         if is_joined {
             let _ = AttachThreadInput(this, other, false);
         }
-        GetForegroundWindow() == to
     }
 }
 
@@ -130,7 +129,7 @@ mod tests {
     #[test]
     fn us_041_sundown_returns_once_and_only_for_the_game_it_asked_for() {
         let back = Return::default();
-        let ask = |game| *back.0.lock().unwrap() = Some(Asked { game, at: Instant::now(), sundown: 0, was_steam_open: false });
+        let ask = |game| *back.0.lock().unwrap() = Some(Asked { game, at: Instant::now(), sundown: 0 });
         let now = Instant::now();
         assert!(back.take([620], now).is_none());
         ask(620);

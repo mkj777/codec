@@ -581,11 +581,11 @@ aside > div > button:focus-visible {
   & svg {
     color: var(--primary-text);
   }
-  &:hover {
+  &:hover:not([aria-busy="true"]) {
     background: var(--primary);
     color: var(--on-primary);
   }
-  &:hover svg {
+  &:hover:not([aria-busy="true"]) svg {
     color: inherit;
   }
 }

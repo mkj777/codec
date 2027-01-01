@@ -68,6 +68,7 @@ function PlayButton({ game }: { game: Detail }) {
   return (
     <button
       disabled={busy}
+      aria-busy={installing}
       data-tip={feedback && !installing ? "" : tips[launch]}
       onClick={() => {
         answer();
