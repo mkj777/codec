@@ -323,7 +323,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Acceptance Criteria:**
 - [ ] For an uninstalled Steam game the action reads "Install through Steam" and asks Steam to install it.
 - [ ] A failed request shows "Steam install request failed".
-- [ ] While Steam installs the game, its page says "Installing" instead of "Install", and so does its cover wherever it shows. A paused download offers "Install" again.
+- [ ] While Steam installs the game, its page says "Installing" instead of "Install", and so does its cover wherever it shows. Once something has loaded it adds the share, and the page also how much of how much. A paused download offers "Install" again.
 - [ ] Verify in the running app.
 
 #### US-041a: Uninstall a Steam game
@@ -332,7 +332,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 **Acceptance Criteria:**
 - [x] An installed Steam game offers "Uninstall" in its context menu and in Game Settings. A game that is not installed or comes from elsewhere does not.
-- [ ] Sundown asks first, names the game and says that Steam removes it. Cancel changes nothing.
+- [ ] Steam asks before it removes the game, so Sundown does not ask as well; a notice says to confirm in Steam. Cancel there changes nothing.
 - [x] Steam does the uninstalling (`steam://uninstall/<id>`); Sundown never deletes a game's files or saves.
 - [ ] Afterwards the game shows as not installed without a scan (US-012) and an owned one stays in the library with "Install".
 - [x] Once it is gone a notice says "Uninstalled". Without a Steam connection its page closes, since nothing on it can be done any more.
@@ -856,7 +856,7 @@ The website lives in `website/` and presents the app under its new name, Sundown
 - FR-9: Sundown must sign in to Steam only by QR code, keep the token encrypted with DPAPI, and use it to sync owned games and achievements.
 - FR-10: Sundown must let the player hide a game from all views and scans and restore it from Options.
 - FR-11: Sundown must report background work through notices with one activity and one progress value.
-- FR-12: Sundown must ask for confirmation in the app before hiding or uninstalling a game, disconnecting Steam or resetting.
+- FR-12: Sundown must ask for confirmation in the app before hiding a game, disconnecting Steam or resetting.
 - FR-13: Sundown must offer two colour-only designs, Classic and Warm, switchable live and saved in settings.
 - FR-14: Sundown must save and restore window placement, rail width, design and the Options toggles.
 - FR-15: Sundown must update itself through Velopack and remove its data on uninstall.

@@ -5,7 +5,7 @@ import type { PictureTones } from "./native";
 import { tell } from "./native";
 import { Button, useWindowed } from "./parts";
 import { ago, favouritesFirst, story, unplayed } from "./shelf";
-import { type Game, play, scan, set, useAnswer, useApp, useReady } from "./store";
+import { type Game, play, scan, set, share, useAnswer, useApp, useProgress, useReady } from "./store";
 
 const INSET = 32;
 const GAP = 24;
@@ -121,8 +121,9 @@ function EmptyShelf() {
 /** Without `says` the cover tells about itself only under the pointer: when it was played, or where it can be had. */
 const Cover = memo(({ game, says }: { game: Game; says?: string }) => {
   const [art, setArt] = useState<string>();
-  const installing = useApp((s) => !game.installed && s.installing.includes(game.steam));
-  const hint = installing ? "Installing" : says || (!game.installed ? game.source : game.played ? ago(game.played) : story(game));
+  const installing = useApp((s) => !game.installed && s.installing.some((g) => g.id === game.steam));
+  const progress = useProgress(game.steam);
+  const hint = installing ? (progress ? `Installing ${share(progress)}` : "Installing") : says || (!game.installed ? game.source : game.played ? ago(game.played) : story(game));
   return (
     <div class={`cover ${game.installed ? "" : "away"}`} style={art ? { "--art": art } : undefined} {...menuOn(game.id)}>
       <button aria-label={game.name} class="face" onClick={() => set({ game: game.id, overlay: null })}>

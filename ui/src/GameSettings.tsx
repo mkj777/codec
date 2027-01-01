@@ -77,7 +77,7 @@ export function GameSettings({ game }: { game: Detail }) {
           <Label>LIBRARY</Label>
           <div class="mt-2 grid grid-cols-2 gap-2">
             <Act wide disabled={!game.FolderLocation} onClick={() => tell("folder", game.Id)}>Open Folder</Act>
-            {game.Uninstalls && <Act wide onClick={() => uninstall(game)}>Uninstall</Act>}
+            {game.Uninstalls && <Act wide onClick={() => uninstall(game.Id)}>Uninstall</Act>}
             <Act wide strong across={!!game.Uninstalls} onClick={() => setSure(true)}>Hide and ignore</Act>
           </div>
           <Reveal open={sure} rise class="popup menu absolute right-0 bottom-0 left-0 z-1 rounded-medium p-3">

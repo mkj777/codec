@@ -62,11 +62,11 @@ test("a game that leaves the disk says so, and its page closes only without Stea
 
 test("a finished download counts as installing until the core has looked", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const installing = () => useApp.getState().installing;
-  receive({ on: "installing", ids: [400] });
+  const installing = () => useApp.getState().installing.map((g) => g.id);
+  receive({ on: "installing", games: [{ id: 400, done: 0, total: 0 }] });
   t.mock.timers.tick(10_000);
   assert.deepEqual(installing(), [400]);
-  receive({ on: "installing", ids: [] });
+  receive({ on: "installing", games: [] });
   assert.deepEqual(installing(), [400]);
   t.mock.timers.tick(10_000);
   assert.deepEqual(installing(), []);

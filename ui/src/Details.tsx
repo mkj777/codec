@@ -6,8 +6,8 @@ import { GameSettings } from "./GameSettings";
 import { Media } from "./Media";
 import { ask, type PictureTones } from "./native";
 import { Hairline, IconButton, openLink, Reveal, usePulse } from "./parts";
-import { type Detail, play, set, useApp, useLaunch } from "./store";
-import { controller, count, date, platforms, playtime } from "./text";
+import { type Detail, play, set, share, useApp, useLaunch, useProgress } from "./store";
+import { controller, count, date, platforms, playtime, size } from "./text";
 
 export function Details() {
   const id = useApp((s) => s.game);
@@ -62,6 +62,7 @@ function PlayButton({ game }: { game: Detail }) {
   }, [feedback]);
   if (!launch || launch === "none") return null;
   const installing = launch === "installing";
+  const progress = useProgress(Number(game.SteamID));
   const busy = installing || feedback === "play" || feedback === "install";
   const Icon = launch === "install" ? Download : Play;
   return (
@@ -76,7 +77,8 @@ function PlayButton({ game }: { game: Detail }) {
       class={`${pulse} play absolute bottom-5 left-5 flex h-11 min-w-[116px] items-center justify-center gap-[9px] rounded-full px-5 text-[15px] font-semibold`}
     >
       {busy ? <LoaderCircle size={16} strokeWidth={1.75} class="spin" /> : <Icon size={16} strokeWidth={1.75} />}
-      {installing ? "Installing" : feedback ? answers[feedback][0] : launch === "install" ? "Install" : "Play"}
+      {installing ? (progress ? `Installing ${share(progress)}` : "Installing") : feedback ? answers[feedback][0] : launch === "install" ? "Install" : "Play"}
+      {installing && progress && <span class="text-[13px] text-muted">{`${size(progress.done)} of ${size(progress.total)}`}</span>}
     </button>
   );
 }

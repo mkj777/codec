@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { create } from "zustand";
-import { ask, type GameRecord, type Message, type Start, searchable, tell, toGame, windowAction } from "./native";
+import { ask, type GameRecord, type Install, type Message, type Start, searchable, tell, toGame, windowAction } from "./native";
 import { dismiss, dismissWork, notify, percent } from "./notice";
 import { choice, favouritesFirst } from "./shelf";
 
@@ -83,8 +83,8 @@ type State = {
   loading: string[];
   /** What the play button of a game does, once its drive has answered. */
   launches: Record<string, NonNullable<Detail["Launch"]>>;
-  /** The Steam ids of the games Steam is installing now. */
-  installing: number[];
+  /** The games Steam is installing now. */
+  installing: Install[];
   /** The game that would not start just now. */
   failed: string | null;
   welcome: "hello" | "scanning" | "done" | null;
@@ -245,7 +245,7 @@ const addProblems: Record<string, Parameters<typeof notify>[0]> = {
 };
 
 let reached = 0;
-let underway: number[] = [];
+let underway: Install[] = [];
 const SETTLES = 4000;
 /** The games the player asked to uninstall. */
 const leaving = new Set<string>();
@@ -260,8 +260,8 @@ export function receive(message: Message) {
     }
     case "installing": {
       const { installing } = now();
-      underway = message.ids;
-      set({ installing: [...new Set([...installing, ...message.ids])] });
+      underway = message.games;
+      set({ installing: [...installing.filter((old) => !underway.some((g) => g.id === old.id)), ...underway] });
       // The core says a moment later that a finished game is installed. Until then it is not offered for installing.
       setTimeout(() => set({ installing: underway }), SETTLES);
       break;
@@ -466,9 +466,14 @@ function chooseLaunch(what: string, path: string, folder: string | null) {
 /** What the play button of a game does. Until the drive has answered, which takes a while when it sleeps, an installed game counts as ready to play. */
 export function useLaunch(game?: Detail) {
   const known = useApp((s) => (game ? s.launches[game.Id] : undefined));
-  const installing = useApp((s) => !!game && !game.IsInstalled && s.installing.includes(Number(game.SteamID)));
+  const installing = useApp((s) => !!game && !game.IsInstalled && s.installing.some((g) => g.id === Number(game.SteamID)));
   return installing ? "installing" : (known ?? game?.Launch ?? (game?.IsInstalled ? "play" : undefined));
 }
+
+/** How far Steam is with a game, once it has loaded something. */
+export const useProgress = (steam: number) =>
+  useApp((s) => s.installing.find((g) => g.id === steam && g.done > 0));
+export const share = (install: Install) => `${Math.floor((install.done / install.total) * 100)}%`;
 
 /** Starts a game. How it went arrives later, as a `played` message. */
 export function play(id: string) {
@@ -477,20 +482,10 @@ export function play(id: string) {
   else receive({ on: "played", id, state: "play" });
 }
 
-/** Its launcher takes the game from the disk. Sundown only asks for it and notices by itself when it is gone. */
-export function uninstall({ Id, Name, Uninstalls }: Detail) {
-  set({
-    question: {
-      title: `Uninstall ${Name}?`,
-      text: `${Uninstalls} removes the game from your PC. To only take it out of the library, use Hide and ignore in Game Settings.`,
-      yes: "Uninstall",
-      danger: true,
-      answer: () => {
-        leaving.add(Id);
-        tell("uninstall", Id);
-      },
-    },
-  });
+/** Its launcher asks the player and takes the game from the disk. Sundown notices by itself when it is gone. */
+export function uninstall(id: string) {
+  leaving.add(id);
+  tell("uninstall", id);
 }
 
 /** Says that a game is gone when the player waits for it. Without Steam's library its page has nothing left to offer, so it closes. */

@@ -89,8 +89,8 @@ struct App {
     messenger: Messenger,
     autostart: Autostart,
     first: Cell<Option<Value>>,
-    /// The Steam ids of the games Steam is installing now.
-    installing: Arc<Mutex<Vec<u32>>>,
+    /// The games Steam is installing now.
+    installing: Arc<Mutex<Vec<steam::Install>>>,
     /// True from the start of a reset until the new page takes over, or until the reset failed.
     resetting: Arc<AtomicBool>,
     deletion: Cell<Option<JoinHandle<()>>>,
@@ -371,15 +371,15 @@ fn main() {
     let first = greeting(&data, &autostart, games, outcome);
     let listener = messenger.clone();
     let core = Core::new(core, data.clone(), Arc::new(move |message| listener.send(message)));
-    let installing = Arc::<Mutex<Vec<u32>>>::default();
+    let installing = Arc::<Mutex<Vec<steam::Install>>>::default();
     // A session for pictures or measurements only follows a Steam that was made up for it.
     if std::env::var_os("CODEC_QUIET").is_none() || std::env::var_os("CODEC_STEAM").is_some() {
         let (core, messenger, installing) = (core.clone(), messenger.clone(), installing.clone());
         steam::watch(move |news| match news {
             steam::News::Changed => core.send(&json!({ "do": "installs" })),
-            steam::News::Installing(ids) => {
-                *installing.lock().unwrap() = ids.clone();
-                messenger.send(json!({ "on": "installing", "ids": ids }).to_string());
+            steam::News::Installing(games) => {
+                *installing.lock().unwrap() = games.clone();
+                messenger.send(json!({ "on": "installing", "games": games }).to_string());
             }
         });
     }

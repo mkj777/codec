@@ -3,6 +3,7 @@ use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use serde::Serialize;
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Storage::FileSystem::{
     FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE, FindCloseChangeNotification, FindFirstChangeNotificationW,
@@ -27,8 +28,16 @@ const AT_REST: u32 = 1 | 512 | 2048;
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum State {
     Installed,
-    Installing,
+    Installing { done: u64, total: u64 },
     Away,
+}
+
+/// A game on its way, by its Steam id, and how many bytes of it are here. `total` is 0 until Steam knows it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Install {
+    pub id: u32,
+    pub done: u64,
+    pub total: u64,
 }
 
 /// The manifests in one library by file name, and how far their games are. None: it cannot be read right now.
@@ -43,8 +52,8 @@ fn installed(manifests: &Manifests) -> impl Iterator<Item = &String> {
 pub enum News {
     /// A game was installed or removed.
     Changed,
-    /// The Steam ids of all games that Steam is installing now.
-    Installing(Vec<u32>),
+    /// All games that Steam is installing now.
+    Installing(Vec<Install>),
 }
 
 /// Where Steam says it is. The variable CODEC_STEAM names another folder, a made-up one for example.
@@ -96,11 +105,14 @@ fn same(one: &Path, other: &Path) -> bool {
 fn state(manifest: &Path) -> Option<State> {
     let content = std::fs::read(manifest).ok()?;
     let content = String::from_utf8_lossy(&content);
-    let flags = content.lines().filter_map(words).find(|(name, _)| *name == "StateFlags")?.1;
-    Some(match flags.parse::<u32>().ok()? {
+    let number = |field: &str| content.lines().filter_map(words).find(|(name, _)| *name == field)?.1.parse::<u64>().ok();
+    Some(match number("StateFlags")? as u32 {
         flags if flags & FULLY_INSTALLED != 0 => State::Installed,
         flags if flags & AT_REST != 0 => State::Away,
-        _ => State::Installing,
+        _ => {
+            let total = number("BytesToDownload").unwrap_or(0);
+            State::Installing { done: number("BytesDownloaded").unwrap_or(0).min(total), total }
+        }
     })
 }
 
@@ -141,10 +153,16 @@ impl Seen {
         (changed, whole)
     }
 
-    fn installing(&self, libraries: &[PathBuf]) -> Vec<u32> {
+    fn installing(&self, libraries: &[PathBuf]) -> Vec<Install> {
         let manifests = libraries.iter().filter_map(|library| self.0.get(library)).flatten();
-        let on_their_way = manifests.filter(|(_, state)| **state == Some(State::Installing));
-        on_their_way.filter_map(|(name, _)| name.strip_prefix("appmanifest_")?.strip_suffix(".acf")?.parse().ok()).collect()
+        let on_their_way = manifests.filter_map(|(name, state)| match *state {
+            Some(State::Installing { done, total }) => {
+                let id = name.strip_prefix("appmanifest_")?.strip_suffix(".acf")?.parse().ok()?;
+                Some(Install { id, done, total })
+            }
+            _ => None,
+        });
+        on_their_way.collect()
     }
 }
 
@@ -221,6 +239,10 @@ mod tests {
         std::fs::write(library.join(format!("appmanifest_{id}.acf")), content).unwrap();
     }
 
+    fn install(id: u32, done: u64, total: u64) -> Install {
+        Install { id, done, total }
+    }
+
     /// A Steam with two library folders.
     fn steam(name: &str) -> (PathBuf, [PathBuf; 2]) {
         let root = test_folder(name);
@@ -244,7 +266,11 @@ mod tests {
 
         write(&folders[1], 620, 1026 | 1 << 20);
         assert_eq!(seen.look(&folders), (false, true));
-        assert_eq!(seen.installing(&folders), [620]);
+        assert_eq!(seen.installing(&folders), [install(620, 0, 0)]);
+        let loading = "\"AppState\"\n{\n\t\"StateFlags\"\t\t\"1026\"\n\t\"BytesToDownload\"\t\t\"5000000000\"\n\t\"BytesDownloaded\"\t\t\"1250000000\"\n}\n";
+        std::fs::write(folders[1].join("appmanifest_620.acf"), loading).unwrap();
+        assert_eq!(seen.look(&folders), (false, true));
+        assert_eq!(seen.installing(&folders), [install(620, 1_250_000_000, 5_000_000_000)]);
         write(&folders[1], 620, 1026 | 512);
         assert_eq!(seen.look(&folders), (false, true));
         assert!(seen.installing(&folders).is_empty());
@@ -279,7 +305,7 @@ mod tests {
         write(&folders[0], 620, 4);
         assert_eq!(next(), News::Changed);
         write(&folders[1], 400, 1026);
-        assert_eq!(next(), News::Installing(vec![400]));
+        assert_eq!(next(), News::Installing(vec![install(400, 0, 0)]));
         write(&folders[1], 400, 4);
         assert_eq!((next(), next()), (News::Changed, News::Installing(vec![])));
         assert!(told.recv_timeout(Duration::from_millis(1500)).is_err());

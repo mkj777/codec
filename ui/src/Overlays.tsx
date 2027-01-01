@@ -48,7 +48,7 @@ export function ContextMenu() {
             </MenuItem>
           )}
           {detail?.Uninstalls && (
-            <MenuItem onClick={() => pick(() => uninstall(detail))}>
+            <MenuItem onClick={() => pick(() => uninstall(detail.Id))}>
               <Trash2 size={14} strokeWidth={1.75} />
               Uninstall
             </MenuItem>

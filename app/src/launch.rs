@@ -89,7 +89,7 @@ pub fn uninstall(game: &Fields) -> Value {
     let name = game.get("Name").and_then(Value::as_str).unwrap_or_default();
     let asked = uninstaller(game).map(|(launcher, address)| (launcher, execute(OsStr::new(&address), None, None)));
     match asked {
-        Some((launcher, true)) => json!({ "title": format!("Asked {launcher} to uninstall"), "detail": name }),
+        Some((launcher, true)) => json!({ "title": format!("Confirm in {launcher}"), "detail": format!("It asks before it uninstalls {name}.") }),
         Some((launcher, false)) => json!({
             "failed": true,
             "title": format!("Couldn't ask {launcher} to uninstall {name}"),

@@ -1,10 +1,10 @@
 // Builds a made-up Steam next to a copy of the demo library, and changes its games the way Steam does.
 // node scripts/steam.mjs <copy of demo>                                  two library folders with every installed game
-// node scripts/steam.mjs <copy of demo> <app id> loading|installed|gone  what Steam would leave on the disk
+// node scripts/steam.mjs <copy of demo> <app id> loading|installed|gone [percent]  what Steam would leave on the disk
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-const [data, only, state = "installed"] = process.argv.slice(2);
+const [data, only, state = "installed", percent = 0] = process.argv.slice(2);
 const root = path.resolve(data, "steam");
 const libraries = [root, path.join(root, "second")];
 const file = path.join(data, "library.json");
@@ -22,7 +22,7 @@ function write(game, state) {
   }
   mkdirSync(folder(game), { recursive: true });
   writeFileSync(path.join(folder(game), "game.exe"), "");
-  const fields = { appid: game.SteamID, name: game.Name, StateFlags: state === "loading" ? 1026 : 4, installdir: game.SteamID };
+  const fields = { appid: game.SteamID, name: game.Name, StateFlags: state === "loading" ? 1026 : 4, installdir: game.SteamID, BytesToDownload: game.FolderSize, BytesDownloaded: Math.round((game.FolderSize * percent) / 100) };
   writeFileSync(manifest, `"AppState"\n{\n${Object.entries(fields).map(([name, value]) => `\t"${name}"\t\t"${value}"\n`).join("")}}\n`);
 }
 
