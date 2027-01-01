@@ -581,16 +581,23 @@ aside > div > button:focus-visible {
   & svg {
     color: var(--primary-text);
   }
-  &:hover:not([aria-busy="true"]) {
+  &:hover {
     background: var(--primary);
     color: var(--on-primary);
   }
-  &:hover:not([aria-busy="true"]) svg {
+  &:hover svg {
     color: inherit;
   }
 }
 
 .play {
+  &.waiting:hover {
+    background: var(--chrome);
+    color: var(--ink);
+  }
+  &.waiting:hover svg {
+    color: var(--primary-text);
+  }
   &:active {
     transform: scale(0.985);
   }
