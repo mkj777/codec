@@ -14,7 +14,7 @@ namespace Codec.Services.Scanning.Scanners
 {
     /// <summary>
     /// One Steam library: whether it could be read at all, the apps its library list names, and
-    /// the install folder of each app that has a manifest and a populated folder in it. An app Steam
+    /// the install folder, and the size where Steam gives one, of each app that has a manifest and a populated folder in it. An app Steam
     /// is still downloading for the first time is not among them. Manifests
     /// that could not be read are reported by app id where the file name gives one, otherwise as
     /// HasUnreadableManifests, so "no manifest" is never confused with "manifest unreadable".
@@ -25,7 +25,8 @@ namespace Codec.Services.Scanning.Scanners
         IReadOnlyCollection<int> ListedAppIds,
         IReadOnlyDictionary<int, string> InstalledFolders,
         IReadOnlyCollection<int>? UnreadableAppIds = null,
-        bool HasUnreadableManifests = false);
+        bool HasUnreadableManifests = false,
+        IReadOnlyDictionary<int, long>? InstalledSizes = null);
 
     /// <summary>
     /// Steam launcher integration — reads install path from registry, parses libraryfolders.vdf.
@@ -34,7 +35,7 @@ namespace Codec.Services.Scanning.Scanners
     public class SteamScanner : PlatformScanner
     {
         private record SteamLibraryFolder(string Path, List<int> AppIds);
-        private record SteamGameInfo(int AppId, string Name, string InstallDir, string LibraryPath, bool IsInstalled);
+        private record SteamGameInfo(int AppId, string Name, string InstallDir, string LibraryPath, bool IsInstalled, long Size);
         private record ManifestParseResult(List<SteamGameInfo> Games, List<int> UnreadableAppIds, bool HasUnreadableUnknownId);
 
         public override string PlatformName => "Steam";
@@ -79,6 +80,7 @@ namespace Codec.Services.Scanning.Scanners
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var installed = new Dictionary<int, string>();
+                var sizes = new Dictionary<int, long>();
                 var unreadableIds = new List<int>();
                 bool hasUnreadable = false;
                 bool isReachable = Directory.Exists(System.IO.Path.Combine(folder.Path, "steamapps"));
@@ -92,8 +94,11 @@ namespace Codec.Services.Scanning.Scanners
                         foreach (SteamGameInfo game in parsed.Games)
                         {
                             string gameFolderPath = System.IO.Path.Combine(game.LibraryPath, "steamapps", "common", game.InstallDir);
-                            if (game.IsInstalled && IsInstallFolderPopulated(gameFolderPath))
-                                installed.TryAdd(game.AppId, gameFolderPath);
+                            if (game.IsInstalled && IsInstallFolderPopulated(gameFolderPath) &&
+                                installed.TryAdd(game.AppId, gameFolderPath) && game.Size > 0)
+                            {
+                                sizes.Add(game.AppId, game.Size);
+                            }
                         }
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
@@ -104,7 +109,7 @@ namespace Codec.Services.Scanning.Scanners
                     }
                 }
 
-                libraries.Add(new SteamLibraryInstalls(folder.Path, isReachable, folder.AppIds, installed, unreadableIds, hasUnreadable));
+                libraries.Add(new SteamLibraryInstalls(folder.Path, isReachable, folder.AppIds, installed, unreadableIds, hasUnreadable, sizes));
             }
 
             return libraries;
@@ -525,6 +530,7 @@ namespace Codec.Services.Scanning.Scanners
                         string? name = null;
                         string? installDir = null;
                         bool isInstalled = true;
+                        long size = 0;
 
                         foreach (var property in manifestData)
                         {
@@ -536,11 +542,13 @@ namespace Codec.Services.Scanning.Scanners
                                 installDir = property.Value?.ToString();
                             else if (property.Key == "StateFlags" && int.TryParse(property.Value?.ToString(), out int flags))
                                 isInstalled = (flags & FullyInstalled) != 0;
+                            else if (property.Key == "SizeOnDisk")
+                                _ = long.TryParse(property.Value?.ToString(), out size);
                         }
 
                         if (appId.HasValue && !string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(installDir) &&
                             IsInside(System.IO.Path.Combine(steamAppsPath, "common"), installDir))
-                            games.Add(new SteamGameInfo(appId.Value, name, installDir, libraryPath, isInstalled));
+                            games.Add(new SteamGameInfo(appId.Value, name, installDir, libraryPath, isInstalled, size));
                     }
                 }
                 catch (Exception ex)

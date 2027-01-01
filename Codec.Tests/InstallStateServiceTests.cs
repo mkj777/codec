@@ -135,6 +135,25 @@ namespace Codec.Tests
         }
 
         [Theory]
+        [InlineData(false, 0, 66662933)]
+        [InlineData(false, 500, 66662933)]
+        [InlineData(true, 0, 66662933)]
+        [InlineData(true, 500, 500)]
+        public async Task Steam_SizeOfAnInstallation_ComesFromTheManifestUnlessOneWasMeasured(bool wasInstalled, long known, long expected)
+        {
+            AddLibrary(_libraryA, AppId);
+            Game game = SteamGame(wasInstalled, InstallSteamApp(_libraryA, AppId, "Hogwarts Legacy", size: 66662933));
+            game.FolderSize = known;
+
+            foreach (InstallStateUpdate update in await CheckAsync(game))
+                update.ApplyTo(game);
+
+            Assert.True(game.IsInstalled);
+            Assert.Equal(expected, game.FolderSize);
+            Assert.Empty(await CheckAsync(game));
+        }
+
+        [Theory]
         [InlineData(1026, false)]
         [InlineData(1042, false)]
         [InlineData(4, true)]
@@ -311,7 +330,7 @@ namespace Codec.Tests
             File.WriteAllLines(path, lines);
         }
 
-        private static string InstallSteamApp(string library, int appId, string installDir, bool populate = true, int stateFlags = 4)
+        private static string InstallSteamApp(string library, int appId, string installDir, bool populate = true, int stateFlags = 4, long size = 0)
         {
             File.WriteAllLines(Path.Combine(library, "steamapps", $"appmanifest_{appId}.acf"),
             [
@@ -321,6 +340,7 @@ namespace Codec.Tests
                 $"\t\"name\"\t\t\"{installDir}\"",
                 $"\t\"StateFlags\"\t\t\"{stateFlags}\"",
                 $"\t\"installdir\"\t\t\"{installDir}\"",
+                $"\t\"SizeOnDisk\"\t\t\"{size}\"",
                 "}"
             ]);
 

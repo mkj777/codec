@@ -120,6 +120,7 @@ namespace Codec.Services.Scanning
         /// A Steam game is installed when a reachable library has its manifest and a populated
         /// install folder, the same test a scan applies. Null when the answer is not known: no
         /// Steam library list, or the game could be in a library that cannot be read right now.
+        /// Steam's own size counts for a new install and where none is known; a measured one includes mods and stays.
         /// </summary>
         internal static InstallState? EvaluateSteam(Game game, IReadOnlyList<SteamLibraryInstalls>? libraries)
         {
@@ -128,17 +129,21 @@ namespace Codec.Services.Scanning
 
             int appId = game.SteamID.Value;
             string? foundElsewhere = null;
+            long? size = null;
             foreach (SteamLibraryInstalls library in libraries)
             {
                 if (!library.IsReachable || !library.InstalledFolders.TryGetValue(appId, out string? folder))
                     continue;
+                long? installedSize = (!game.IsInstalled || game.FolderSize <= 0) &&
+                    library.InstalledSizes?.TryGetValue(appId, out long bytes) == true ? bytes : null;
                 if (PathsEqual(folder, game.FolderLocation))
-                    return new InstallState(true);
-                foundElsewhere ??= folder;
+                    return new InstallState(true, installedSize);
+                if (foundElsewhere == null)
+                    (foundElsewhere, size) = (folder, installedSize);
             }
 
             if (foundElsewhere != null)
-                return new InstallState(true, FolderLocation: foundElsewhere);
+                return new InstallState(true, size, foundElsewhere);
 
             foreach (SteamLibraryInstalls library in libraries)
             {
