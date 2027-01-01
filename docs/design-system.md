@@ -73,6 +73,7 @@ Display tracking is -0.015 em, written in pixels for each size (18 → -0.27, 56
 | Scroll thumb             | `#26F3EDC9`, hover `#3DF3EDC9`, drag `#52F3EDC9`           |                                                                                    |
 | Scrim                    | `#B8141311`                                                | overlay backdrops                                                                  |
 | Skeleton                 | `#17F3EDC9`, on art `#29F3EDC9`                            |                                                                                    |
+| Text selection           | `#59595F`                                                  | behind selected text, in both designs                                              |
 
 ### Shape and size
 
