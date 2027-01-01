@@ -35,8 +35,24 @@ const WHEEL: Weight = Weight { onset: 0.05, run_out: 0.2 };
 /// A touchpad sends its own run-out, so its steps are only joined together.
 const FINE: Weight = Weight { onset: 0.0, run_out: 0.06 };
 
+#[derive(Clone, Copy, PartialEq)]
+enum Axis {
+    Down,
+    Across,
+}
+
+impl Axis {
+    fn scroll(self, doc: &mut BaseDocument, scroller: NodeId, way: f64) {
+        match self {
+            Axis::Down => doc.scroll_node_by(scroller, 0.0, -way),
+            Axis::Across => doc.scroll_node_by(scroller, -way, 0.0),
+        };
+    }
+}
+
 struct Glide {
     scroller: NodeId,
+    axis: Axis,
     weight: Weight,
     /// The offset before rounding to whole pixels, and the one that the scroller was left at.
     exact: f64,
@@ -48,8 +64,8 @@ struct Glide {
 }
 
 impl Glide {
-    fn new(scroller: NodeId, at: f64) -> Self {
-        Self { scroller, weight: WHEEL, exact: at, left: at, rest: 0.0, held: 0.0, last: None }
+    fn new(scroller: NodeId, axis: Axis, at: f64) -> Self {
+        Self { scroller, axis, weight: WHEEL, exact: at, left: at, rest: 0.0, held: 0.0, last: None }
     }
 
     /// Goes further, but not past the end that is `room` away. The speed stays as it is and changes only from there on.
@@ -103,14 +119,14 @@ impl Wheel {
     pub fn turn(&mut self, doc: &mut BaseDocument, lines: f64, habit: Habit) {
         let fine = (lines / habit.lines_per_notch).fract() != 0.0;
         let way = -lines / LINES * if fine { FINE_NOTCH } else { NOTCH };
-        let Some((scroller, at, room)) = doc.get_hover_node_id().and_then(|node| scroller(doc, node, way)) else { return };
+        let Some((scroller, axis, at, room)) = doc.get_hover_node_id().and_then(|node| scroller(doc, node, way)) else { return };
         if !habit.is_animated {
             self.stop();
-            doc.scroll_node_by(scroller, 0.0, -way);
+            axis.scroll(doc, scroller, way);
             return;
         }
-        let on = self.glide.take().filter(|glide| glide.scroller == scroller && glide.left == at && glide.rest * way > 0.0);
-        let mut glide = on.unwrap_or_else(|| Glide::new(scroller, at));
+        let on = self.glide.take().filter(|glide| glide.scroller == scroller && glide.axis == axis && glide.left == at && glide.rest * way > 0.0);
+        let mut glide = on.unwrap_or_else(|| Glide::new(scroller, axis, at));
         glide.weight = if fine { FINE } else { WHEEL };
         let flick = if fine { 0.0 } else { (glide.rest.abs() / FLICK).min(FLICK_LIMIT) };
         glide.push(way * (1.0 + flick), room);
@@ -137,7 +153,7 @@ impl Wheel {
     fn go_on(&mut self, doc: &mut BaseDocument, now: Timestamp) {
         let Some(mut glide) = self.glide.take() else { return };
         // Whoever else scrolls, like the scroll bar or the keyboard, takes over.
-        if offset(doc, glide.scroller) != Some(glide.left) {
+        if offset(doc, glide.scroller, glide.axis) != Some(glide.left) {
             return;
         }
         glide.advance(glide.last.map_or(FIRST, |last| (now - last).as_secs_f64().min(0.05)));
@@ -145,8 +161,8 @@ impl Wheel {
         let scale = doc.viewport().scale_f64();
         let to = (glide.exact * scale).round() / scale;
         if to != glide.left {
-            doc.scroll_node_by(glide.scroller, 0.0, glide.left - to);
-            glide.left = offset(doc, glide.scroller).unwrap_or(to);
+            glide.axis.scroll(doc, glide.scroller, to - glide.left);
+            glide.left = offset(doc, glide.scroller, glide.axis).unwrap_or(to);
         }
         if glide.rest != 0.0 {
             self.glide = Some(glide);
@@ -155,22 +171,33 @@ impl Wheel {
     }
 }
 
-fn offset(doc: &BaseDocument, scroller: NodeId) -> Option<f64> {
-    doc.get_node(scroller).map(|node| node.scroll_offset().y)
+fn offset(doc: &BaseDocument, scroller: NodeId, axis: Axis) -> Option<f64> {
+    let at = doc.get_node(scroller)?.scroll_offset();
+    Some(match axis {
+        Axis::Down => at.y,
+        Axis::Across => at.x,
+    })
 }
 
-/// The closest scroller around a node that can still go this way, where it is and how far it can go.
-fn scroller(doc: &BaseDocument, around: NodeId, way: f64) -> Option<(NodeId, f64, f64)> {
+/// The closest scroller around a node that can still go this way, where it is and how far it can go. One that only
+/// goes sideways moves to the right where others move down.
+fn scroller(doc: &BaseDocument, around: NodeId, way: f64) -> Option<(NodeId, Axis, f64, f64)> {
     let mut next = Some(around);
     while let Some(node) = next.and_then(|id| doc.get_node(id)) {
-        let scrolls = node
-            .primary_styles()
-            .is_some_and(|style| matches!(style.clone_overflow_y(), Overflow::Scroll | Overflow::Auto));
-        if scrolls {
-            let at = node.scroll_offset().y;
-            let room = if way < 0.0 { at } else { node.final_layout().scroll_height() as f64 - at };
+        let scrolls = |overflow| matches!(overflow, Overflow::Scroll | Overflow::Auto);
+        let found = node.primary_styles().and_then(|style| {
+            let layout = node.final_layout();
+            let (down, across) = (layout.scroll_height() as f64, layout.scroll_width() as f64);
+            if scrolls(style.clone_overflow_y()) && down >= 0.5 {
+                Some((Axis::Down, node.scroll_offset().y, down))
+            } else {
+                (scrolls(style.clone_overflow_x()) && across >= 0.5).then(|| (Axis::Across, node.scroll_offset().x, across))
+            }
+        });
+        if let Some((axis, at, length)) = found {
+            let room = if way < 0.0 { at } else { length - at };
             if room >= 0.5 {
-                return Some((node.id, at, room));
+                return Some((node.id, axis, at, room));
             }
         }
         next = node.parent;
@@ -206,7 +233,7 @@ mod tests {
 
     /// How far a glide is after every frame until it rests, with a notch at each of the given times.
     fn ride(frames: f64, notches: &[f64]) -> Vec<f64> {
-        let mut glide = Glide::new(NodeId::default(), 0.0);
+        let mut glide = Glide::new(NodeId::default(), Axis::Down, 0.0);
         let (mut way, mut time) = (Vec::new(), 0.0);
         let mut waiting = notches.iter().peekable();
         while waiting.peek().is_some() || glide.rest != 0.0 {
@@ -266,7 +293,7 @@ mod tests {
             wheel.step(doc, now);
             doc.resolve_frame(now);
         }
-        offset(doc, list).unwrap()
+        offset(doc, list, Axis::Down).unwrap()
     }
 
     #[test]
@@ -290,7 +317,7 @@ mod tests {
         }
         let end = 30.0 * 100.0 - 300.0;
         let close = (1..400).map(|frame| run(&mut wheel, &mut doc, list, frame..frame + 1)).filter(|at| *at > end - 40.0).count();
-        assert_eq!(offset(&doc, list), Some(end));
+        assert_eq!(offset(&doc, list, Axis::Down), Some(end));
         assert!(close > 10, "only {close} frames for the last 40 pixels");
 
         for _ in 0..3 {
@@ -324,7 +351,7 @@ mod tests {
         let (mut doc, list) = list();
         let mut wheel = Wheel::default();
         wheel.turn(&mut doc, -LINES, Habit { is_animated: false, ..HABIT });
-        assert_eq!(offset(&doc, list), Some(NOTCH));
+        assert_eq!(offset(&doc, list, Axis::Down), Some(NOTCH));
         assert_eq!(run(&mut wheel, &mut doc, list, 1..20), NOTCH);
     }
 
@@ -339,6 +366,30 @@ mod tests {
     }
 
     #[test]
+    fn us_034_a_wheel_moves_what_only_goes_sideways() {
+        let entries = "<div style=\"flex:none;width:100px;height:100px\"></div>".repeat(30);
+        let html = format!("<body style=\"margin:0\"><div id=\"strip\" style=\"display:flex;width:400px;overflow-x:auto;overflow-y:hidden\">{entries}</div></body>");
+        let viewport = Some(Viewport::new(400, 300, 1.0, ColorScheme::Dark));
+        let mut doc: BaseDocument = HtmlDocument::from_html(&html, DocumentConfig { viewport, ..Default::default() }).into();
+        doc.resolve_frame(Timestamp::ZERO);
+        doc.set_hover_to(50.0, 50.0);
+        let strip = doc.query_selector("#strip").unwrap().unwrap();
+        let mut wheel = Wheel::default();
+        let mut turn = |doc: &mut BaseDocument, lines: f64, from: u64| {
+            wheel.turn(doc, lines, HABIT);
+            for frame in from..from + 200 {
+                let now = Timestamp::from_duration(Duration::from_millis(frame * 10));
+                wheel.step(doc, now);
+                doc.resolve_frame(now);
+            }
+            offset(doc, strip, Axis::Across).unwrap()
+        };
+        assert_eq!(turn(&mut doc, -LINES, 1), NOTCH);
+        assert_eq!(turn(&mut doc, LINES, 201), 0.0);
+        assert_eq!(turn(&mut doc, LINES, 401), 0.0);
+    }
+
+    #[test]
     fn us_111_a_press_or_another_scroll_ends_it() {
         let (mut doc, list) = list();
         let mut wheel = Wheel::default();
@@ -350,7 +401,7 @@ mod tests {
         wheel.turn(&mut doc, -LINES, HABIT);
         run(&mut wheel, &mut doc, list, 30..35);
         doc.scroll_node_by(list, 0.0, -500.0);
-        let moved = offset(&doc, list).unwrap();
+        let moved = offset(&doc, list, Axis::Down).unwrap();
         assert_eq!(run(&mut wheel, &mut doc, list, 35..60), moved);
     }
 }

@@ -286,6 +286,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Acceptance Criteria:**
 - [ ] The franchise overlay shows a line with a dot per entry, alternating above and below, with platform logos under the year.
 - [x] Mainline, Extended and All chips each show their count; exactly one is selected.
+- [x] The mouse wheel scrolls the timeline: down goes right, up goes left, with a soft stop at either end.
 - [ ] Verify in the running app.
 
 #### US-035: Owned on Steam too
