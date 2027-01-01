@@ -5,6 +5,9 @@ export type Notice = {
   kind: "working" | "download" | "update" | "done" | "info" | "warning" | "error";
   text: string;
   detail?: string;
+  /** The text or the detail names a game. */
+  ownText?: boolean;
+  ownDetail?: boolean;
   /** How far the work is; null while nobody knows. */
   percent?: number | null;
   added?: number;

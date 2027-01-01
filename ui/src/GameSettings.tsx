@@ -62,7 +62,7 @@ export function GameSettings({ game }: { game: Detail }) {
           </div>
           <div class="border-t border-line py-2">
             <Label>LAUNCH OPTIONS</Label>
-            <p class="text-[12px] leading-[17px] font-semibold break-all">{launchTarget(game)}</p>
+            <p data-own class="text-[12px] leading-[17px] font-semibold break-all">{launchTarget(game)}</p>
             <div class="relative mt-2 flex gap-2">
               <Act onClick={() => setChanging(!changing)}>Change</Act>
               {changed && <Act onClick={reset}>Reset</Act>}

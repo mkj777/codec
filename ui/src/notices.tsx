@@ -31,8 +31,8 @@ function Card({ notice }: { notice: Shown }) {
       <div class="flex gap-3 px-4 py-3">
         <Icon size={16} strokeWidth={1.75} class={`mt-[2px] flex-none ${tone} ${notice.kind === "working" ? "spin" : ""}`} />
         <div class="min-w-0 flex-1">
-          <div class="leading-5 font-semibold">{notice.text}</div>
-          {notice.detail && <div class="text-[12px] leading-[17px] text-muted">{notice.detail}</div>}
+          <div data-own={notice.ownText} class="leading-5 font-semibold">{notice.text}</div>
+          {notice.detail && <div data-own={notice.ownDetail} class="text-[12px] leading-[17px] text-muted">{notice.detail}</div>}
           {notice.added !== undefined && (
             <div class="flex gap-[14px] pt-[2px] text-[12px] leading-4 text-muted">
               <span class="flex items-center gap-1" aria-label="Added" data-tip="Added"><Check size={12} strokeWidth={1.75} />{notice.added}</span>
@@ -43,7 +43,7 @@ function Card({ notice }: { notice: Shown }) {
             <ul class="mt-2 max-h-40 space-y-2 overflow-y-auto">
               {notice.items.map((item) => (
                 <li key={item.name}>
-                  <div class="text-[12.5px] leading-4 font-semibold">{item.name}</div>
+                  <div data-own class="text-[12.5px] leading-4 font-semibold">{item.name}</div>
                   <div class="text-[12px] leading-4 text-muted">{item.reason}</div>
                 </li>
               ))}

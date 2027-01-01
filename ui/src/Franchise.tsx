@@ -67,7 +67,7 @@ function Step({ entry, above }: { entry: Entry; above: boolean }) {
             </span>
           )}
         </div>
-        <span class="max-h-9 w-32 overflow-hidden text-[13px] leading-[18px] font-semibold">{entry.Name}</span>
+        <span data-own class="max-h-9 w-32 overflow-hidden text-[13px] leading-[18px] font-semibold">{entry.Name}</span>
         <span class="text-[12px] leading-4 text-muted">{entry.ReleaseDate!.slice(0, 4)}</span>
         <span class="flex h-[14px] gap-[5px] opacity-85">
           {platforms(entry.Platforms).slice(0, 6).map(({ file, name }) => (

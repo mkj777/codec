@@ -199,7 +199,7 @@ export function hide(id: string) {
 
 export function restore(game: Game) {
   patch(game.id, { IsHidden: false });
-  notify({ id: "action", kind: "done", text: "Game restored", detail: game.name, hides: true });
+  notify({ id: "action", kind: "done", text: "Game restored", detail: game.name, ownDetail: true, hides: true });
 }
 
 // What the player asks for shows at once. `settle` takes it back when the work process ends without having begun.
@@ -438,7 +438,7 @@ export function play(id: string) {
 function showPlayed({ id, state, title, detail }: Extract<Message, { on: "played" }>) {
   if (state === "failed") {
     set({ failed: id });
-    notify({ id: "action", kind: "error", text: title ?? "", detail, closes: true });
+    notify({ id: "action", kind: "error", text: title ?? "", ownText: true, detail, closes: true });
   }
   if (state === "play") {
     if (now().games.some((g) => g.id === id && !g.played)) set((s) => ({ begun: [...s.begun, id] }));
