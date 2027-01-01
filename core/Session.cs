@@ -25,6 +25,7 @@ internal sealed partial class Session
     private readonly Dictionary<string, FollowedLauncher> _launchers = new()
     {
         ["steam"] = new(game => game.IsSteamLaunchTarget),
+        ["epic"] = new(game => game.IsEpicLaunchTarget, session => session.SyncEpicAsync(adds: session._settings.OnboardingCompleted)),
     };
 
     private static readonly JsonSerializerOptions Json = new() { TypeInfoResolver = CodecJson.Resolver };
@@ -317,7 +318,8 @@ internal sealed partial class Session
 
     private static byte[] Serialize<T>(T value) => JsonSerializer.SerializeToUtf8Bytes(value, (JsonTypeInfo<T>)Json.GetTypeInfo(typeof(T)));
 
-    private List<Game> Copies() => Read(() => _games.Select(game => game.CreateHydrationSnapshot()).ToList());
+    private List<Game> Copies(Func<Game, bool>? which = null) =>
+        Read(() => _games.Where(which ?? (_ => true)).Select(game => game.CreateHydrationSnapshot()).ToList());
 
     private async Task MaintainAsync(bool scan)
     {
@@ -348,7 +350,12 @@ internal sealed partial class Session
     /// <summary>Apart from the others, because it only reads what the launchers write and the player may be waiting for it.</summary>
     private Task RefreshLauncherInstallStatesAsync() => Task.WhenAll(_launchers.Values.Select(RefreshInstallStatesAsync));
 
-    private Task RefreshInstallStatesAsync(FollowedLauncher launcher) => RefreshInstallStatesAsync(launcher.Turn, launcher.Owns);
+    private async Task RefreshInstallStatesAsync(FollowedLauncher launcher)
+    {
+        if (launcher.Sync != null)
+            await launcher.Sync(this);
+        await RefreshInstallStatesAsync(launcher.Turn, launcher.Owns);
+    }
 
     private async Task RefreshInstallStatesAsync(SemaphoreSlim turn, Func<Game, bool> isMeant)
     {
@@ -374,8 +381,11 @@ internal sealed partial class Session
     }
 }
 
-/// <summary>A launcher whose games are checked by themselves, one check at a time.</summary>
-internal sealed record FollowedLauncher(Func<Game, bool> Owns)
+/// <summary>
+/// A launcher whose games are checked by themselves, one check at a time. One that lists its games without a sign-in
+/// also brings them into the library before.
+/// </summary>
+internal sealed record FollowedLauncher(Func<Game, bool> Owns, Func<Session, Task>? Sync = null)
 {
     public SemaphoreSlim Turn { get; } = new(1, 1);
 }

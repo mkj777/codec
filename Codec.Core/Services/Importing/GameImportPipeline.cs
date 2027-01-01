@@ -80,6 +80,14 @@ namespace Codec.Services.Importing
         {
             long begun = Environment.TickCount64;
             string normalizedImportSource = PlatformSourceNames.NormalizeImportSource(request.ImportSource);
+            bool isEpicGame = !string.IsNullOrWhiteSpace(request.EpicAppId);
+            if (isEpicGame && EpicGameDuplicateHelper.IsDuplicateGame(request.EpicAppId!, request.FolderLocation, librarySnapshot))
+            {
+                request.LogBatch?.Flush("⤼ DUPLICATE", $"epic id {request.EpicAppId} or its folder already in library");
+                return GameImportResult.Duplicate($"A game with Epic ID {request.EpicAppId} already exists in your library.");
+            }
+            // Ids found by name say which game it is, not that it is the same copy.
+            librarySnapshot = LibraryImportCoordinator.Comparable(isEpicGame, normalizedImportSource == PlatformSourceNames.Steam, librarySnapshot);
             var batch = request.LogBatch ?? new ScanLogBatch(request.NameHint, normalizedImportSource);
 
             batch.Log($"PIPELINE ENTRY exe='{request.ExecutablePath}' lnk='{request.LaunchScriptPath}' steam={request.SteamAppId} epic={request.EpicAppId} rawg={request.RawgId} metadata='{request.MetadataLookupName ?? "-"}'");
@@ -188,7 +196,7 @@ namespace Codec.Services.Importing
                 int? steamMetadataAppId = null;
                 int? rawgId = request.RawgId;
                 int? igdbId = request.IgdbId;
-                bool needsCopyrightValidation = !steamId.HasValue && !igdbId.HasValue && !rawgId.HasValue && !isRiotSource;
+                bool needsCopyrightValidation = !steamId.HasValue && !igdbId.HasValue && !rawgId.HasValue && !isRiotSource && !isEpicGame;
                 var executableCopyright = needsCopyrightValidation && !string.IsNullOrEmpty(normalizedExePath)
                     ? _gameName.TryGetExeCopyrightInfo(normalizedExePath)
                     : GameNameService.ExeCopyrightInfo.Empty;
@@ -326,7 +334,7 @@ namespace Codec.Services.Importing
                 {
                     var resolvedIds = await _gameName.FindGameIdsAsync(normalizedExePath, nameHint: metadataValidationName, cancellationToken: cancellationToken).ConfigureAwait(false);
                     steamId ??= resolvedIds.steamId;
-                    if (!string.IsNullOrWhiteSpace(resolvedIds.steamName))
+                    if (!string.IsNullOrWhiteSpace(resolvedIds.steamName) && !isEpicGame)
                         detectedName = resolvedIds.steamName;
                 }
 
@@ -356,13 +364,6 @@ namespace Codec.Services.Importing
                 {
                     batch.Flush("⤼ DUPLICATE", $"steam id {steamId} already in library");
                     return GameImportResult.Duplicate($"A game with Steam ID {steamId.Value} already exists in your library.");
-                }
-
-                if (!string.IsNullOrWhiteSpace(request.EpicAppId) &&
-                    librarySnapshot.Any(g => string.Equals(g.EpicAppId, request.EpicAppId, StringComparison.OrdinalIgnoreCase)))
-                {
-                    batch.Flush("⤼ DUPLICATE", $"epic id {request.EpicAppId} already in library");
-                    return GameImportResult.Duplicate($"A game with Epic ID {request.EpicAppId} already exists in your library.");
                 }
 
                 if (!isSteamFriendPass && rawgId.HasValue && librarySnapshot.Any(g => g.RawgID == rawgId.Value))

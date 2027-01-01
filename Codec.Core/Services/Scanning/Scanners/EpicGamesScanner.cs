@@ -11,8 +11,15 @@ using System.Threading.Tasks;
 
 namespace Codec.Services.Scanning.Scanners
 {
-    /// <summary>Where Epic installed one app, and whether that folder still holds files.</summary>
-    public sealed record EpicInstall(string InstallLocation, bool IsPopulated);
+    /// <summary>Where Epic installed one app, and whether it is there: not while it is only on its way, and not once its folder is empty.</summary>
+    public sealed record EpicInstall(string InstallLocation, bool IsInstalled);
+
+    /// <summary>
+    /// A game as Epic knows it. The namespace and the item id are there when the new launcher has it, which needs both to
+    /// install or uninstall it.
+    /// </summary>
+    public sealed record EpicGame(
+        string AppName, string Name, string? Namespace, string? ItemId, string? Folder, string? Executable, bool IsInstalled);
 
     /// <summary>
     /// Epic's installed apps by app name. A manifest that could not be read leaves its app
@@ -38,12 +45,13 @@ namespace Codec.Services.Scanning.Scanners
         private readonly Func<string?> _manifestsPathProvider;
         private readonly Func<string?> _launcherPathProvider;
         private readonly IReadOnlyList<string> _launcherInstallDirs;
+        private readonly Func<string?> _rootProvider;
 
         public override string PlatformName => PlatformSourceNames.EpicGames;
         public string? DetectedEpicLauncherPath { get; private set; }
 
         public EpicGamesScanner()
-            : this(DiscoverManifestsPath, DiscoverEpicLauncherExecutablePath, LauncherInstallDirs)
+            : this(DiscoverManifestsPath, DiscoverEpicLauncherExecutablePath, LauncherInstallDirs, EpicLauncherFiles.FindRoot)
         {
         }
 
@@ -51,6 +59,9 @@ namespace Codec.Services.Scanning.Scanners
             : this(() => manifestsPath, () => null, Array.Empty<string>())
         {
         }
+
+        internal static EpicGamesScanner OfBothLaunchers(string manifestsPath, string root) =>
+            new(() => manifestsPath, () => null, [], () => root);
 
         internal EpicGamesScanner(string manifestsPath, string? launcherPath)
             : this(() => manifestsPath, () => launcherPath, Array.Empty<string>())
@@ -60,8 +71,10 @@ namespace Codec.Services.Scanning.Scanners
         internal EpicGamesScanner(
             Func<string?> manifestsPathProvider,
             Func<string?> launcherPathProvider,
-            IEnumerable<string> launcherInstallDirs)
+            IEnumerable<string> launcherInstallDirs,
+            Func<string?>? rootProvider = null)
         {
+            _rootProvider = rootProvider ?? (() => null);
             _manifestsPathProvider = manifestsPathProvider;
             _launcherPathProvider = launcherPathProvider;
             _launcherInstallDirs = launcherInstallDirs.ToArray();
@@ -83,30 +96,102 @@ namespace Codec.Services.Scanning.Scanners
                 }
             }
 
-            string? manifestsPath = _manifestsPathProvider();
-            if (string.IsNullOrWhiteSpace(manifestsPath) || !Directory.Exists(manifestsPath))
-            {
-                Debug.WriteLine("? Epic Games manifests directory not found");
-                return candidates;
-            }
-
             // Epic is installed from here on: a folder that cannot be listed propagates so the scan
             // reports Epic as unchecked, while one bad manifest only skips that game.
-            var (manifests, _) = await ReadManifestsAsync(manifestsPath, cancellationToken).ConfigureAwait(false);
-            foreach (EpicManifestInfo manifest in manifests.Where(ShouldImportManifest))
+            string? root = _rootProvider();
+            foreach (EpicGame game in await ReadGamesAsync(_manifestsPathProvider(), root, cancellationToken).ConfigureAwait(false))
             {
-                string installPath = NormalizePath(manifest.InstallLocation!);
+                if (!game.IsInstalled || game.Folder is not { } folder)
+                    continue;
                 candidates.Add(new GameCandidate(
-                    manifest.DisplayName!.Trim(),
-                    installPath,
+                    game.Name,
+                    folder,
                     PlatformName,
-                    EpicAppId: manifest.AppName!.Trim(),
-                    ExecutableHintPath: ResolveLaunchExecutable(installPath, manifest.LaunchExecutable)));
-                AddKnownPath(installPath);
+                    EpicAppId: game.AppName,
+                    ExecutableHintPath: game.Executable));
+                AddKnownPath(folder);
+            }
+
+            // What Epic put there and does not count as a game must not turn up as a folder with one either.
+            if (root != null)
+            {
+                foreach (EpicInstallation installation in (await EpicLauncherFiles.ReadInstallationsAsync(root, cancellationToken).ConfigureAwait(false)).All)
+                {
+                    if (installation.Folder != null)
+                        AddKnownPath(NormalizePath(installation.Folder));
+                }
             }
 
             return candidates;
         }
+
+        /// <summary>The installed games of both launchers and the owned ones that are not installed.</summary>
+        public static Task<IReadOnlyList<EpicGame>> ReadGamesAsync(CancellationToken cancellationToken = default)
+            => ReadGamesAsync(DiscoverManifestsPath(), EpicLauncherFiles.FindRoot(), cancellationToken);
+
+        /// <summary>
+        /// The new launcher wins for a game both name. An entry its catalog does not know is left out, since it could
+        /// be an add-on.
+        /// </summary>
+        internal static async Task<IReadOnlyList<EpicGame>> ReadGamesAsync(string? manifestsPath, string? root, CancellationToken cancellationToken)
+        {
+            var games = new Dictionary<string, EpicGame>(StringComparer.OrdinalIgnoreCase);
+            var named = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (root != null)
+            {
+                EpicInstallations installations = await EpicLauncherFiles.ReadInstallationsAsync(root, cancellationToken).ConfigureAwait(false);
+                IReadOnlyList<EpicOwned> owned = await EpicLauncherFiles.ReadOwnedAsync(root, cancellationToken).ConfigureAwait(false);
+                IReadOnlyDictionary<string, EpicItem> catalog = installations.All.Count + owned.Count > 0
+                    ? await EpicLauncherFiles.ReadCatalogAsync(root, cancellationToken).ConfigureAwait(false)
+                    : new Dictionary<string, EpicItem>();
+                EpicItem? GameOf(string? space, string? itemId) =>
+                    itemId != null && !string.Equals(space, "ue", StringComparison.OrdinalIgnoreCase) &&
+                    catalog.TryGetValue(itemId, out EpicItem? item) && item.IsGame ? item : null;
+
+                foreach (EpicInstallation installation in installations.All.OrderBy(installation => installation.IsInstalled))
+                {
+                    named.Add(installation.ArtifactId);
+                    if (installation.IsPartOfAnother || installation.Folder == null || GameOf(installation.Namespace, installation.ItemId) is not { } item)
+                        continue;
+                    string folder = NormalizePath(installation.Folder);
+                    string? name = owned.FirstOrDefault(game => IsSame(game.ArtifactId, installation.ArtifactId))?.Title ??
+                        item.Title ?? EpicLauncherFiles.FindInstalledName(installation.ArtifactId);
+                    if (name == null)
+                        continue;
+                    bool isInstalled = installation.IsInstalled && IsInstallFolderPopulated(folder);
+                    games[installation.ArtifactId] = new EpicGame(
+                        installation.ArtifactId, name, installation.Namespace, installation.ItemId,
+                        isInstalled ? folder : null, isInstalled ? ResolveLaunchExecutable(folder, installation.Executable) : null, isInstalled);
+                }
+
+                foreach (EpicOwned game in owned)
+                {
+                    string? itemId = game.ItemId ??
+                        catalog.Values.FirstOrDefault(item => item.AppIds.Contains(game.ArtifactId, StringComparer.OrdinalIgnoreCase))?.Id;
+                    string? space = game.Namespace ?? (itemId != null && catalog.TryGetValue(itemId, out EpicItem? known) ? known.Namespace : null);
+                    if (GameOf(space, itemId) is { } item && (game.Title ?? item.Title) is { } name)
+                        games.TryAdd(game.ArtifactId, new EpicGame(game.ArtifactId, name, space, itemId, null, null, false));
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(manifestsPath) && Directory.Exists(manifestsPath))
+            {
+                var (manifests, _) = await ReadManifestsAsync(manifestsPath, cancellationToken).ConfigureAwait(false);
+                foreach (EpicManifestInfo manifest in manifests.Where(ShouldImportManifest))
+                {
+                    string appName = manifest.AppName!.Trim();
+                    if (named.Contains(appName))
+                        continue;
+                    string folder = NormalizePath(manifest.InstallLocation!);
+                    games[appName] = new EpicGame(
+                        appName, manifest.DisplayName!.Trim(), null, null, folder, ResolveLaunchExecutable(folder, manifest.LaunchExecutable), true);
+                }
+            }
+
+            return [.. games.Values];
+        }
+
+        private static bool IsSame(string left, string right) => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
         /// The exe Epic launches for an installed app, read from its manifest: LaunchExecutable
@@ -130,11 +215,28 @@ namespace Codec.Services.Scanning.Scanners
         }
 
         /// <summary>
-        /// The games Epic has installed on this machine, read from its manifests the way a scan
-        /// reads them. Null when there is no manifest folder to read.
+        /// The games both of Epic's launchers have on this machine, read the way a scan reads them. Null when there is
+        /// neither of them.
         /// </summary>
         public static Task<EpicInstalls?> ReadInstallsAsync(CancellationToken cancellationToken = default)
-            => ReadInstallsAsync(DiscoverManifestsPath(), cancellationToken);
+            => ReadInstallsAsync(DiscoverManifestsPath(), EpicLauncherFiles.FindRoot(), cancellationToken);
+
+        internal static async Task<EpicInstalls?> ReadInstallsAsync(string? manifestsPath, string? root, CancellationToken cancellationToken)
+        {
+            EpicInstalls? old = await ReadInstallsAsync(manifestsPath, cancellationToken).ConfigureAwait(false);
+            if (root == null)
+                return old;
+
+            EpicInstallations current = await EpicLauncherFiles.ReadInstallationsAsync(root, cancellationToken).ConfigureAwait(false);
+            var installs = new Dictionary<string, EpicInstall>(old?.ByAppName ?? new Dictionary<string, EpicInstall>(), StringComparer.OrdinalIgnoreCase);
+            foreach (EpicInstallation installation in current.All.OrderBy(installation => installation.IsInstalled))
+            {
+                string folder = NormalizePath(installation.Folder ?? string.Empty);
+                installs[installation.ArtifactId] = new EpicInstall(folder, installation.IsInstalled && IsInstallFolderPopulated(folder));
+            }
+
+            return new EpicInstalls(installs, current.HasUnreadable || old?.HasUnreadableManifests == true);
+        }
 
         internal static async Task<EpicInstalls?> ReadInstallsAsync(string? manifestsPath, CancellationToken cancellationToken)
         {
@@ -312,6 +414,9 @@ namespace Codec.Services.Scanning.Scanners
 
         private static string? DiscoverManifestsPath()
         {
+            if (EpicLauncherFiles.MadeUpRoot is { } madeUp)
+                return Path.Combine(madeUp, "Manifests");
+
             string? appDataPath = TryReadRegistryValue(EpicLauncherRegistryKey, "AppDataPath");
             string? manifestPath = TryBuildManifestPath(appDataPath);
             if (!string.IsNullOrWhiteSpace(manifestPath))
@@ -338,6 +443,9 @@ namespace Codec.Services.Scanning.Scanners
 
         private static string? DiscoverEpicLauncherExecutablePath()
         {
+            if (EpicLauncherFiles.MadeUpRoot != null)
+                return null;
+
             string? fromUninstall = DiscoverLauncherFromUninstallRegistry();
             if (!string.IsNullOrWhiteSpace(fromUninstall))
             {

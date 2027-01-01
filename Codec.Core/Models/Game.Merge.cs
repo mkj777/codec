@@ -55,6 +55,8 @@ namespace Codec.Models
             SteamID = source.SteamID ?? SteamID;
             SteamMetadataAppId = source.SteamMetadataAppId ?? SteamMetadataAppId;
             EpicAppId = MergeText(source.EpicAppId, EpicAppId);
+            EpicNamespace = MergeText(source.EpicNamespace, EpicNamespace);
+            EpicItemId = MergeText(source.EpicItemId, EpicItemId);
             RawgID = source.RawgID ?? RawgID;
             RawgSlug = MergeText(source.RawgSlug, RawgSlug);
             IgdbId = source.IgdbId ?? IgdbId;
@@ -135,6 +137,20 @@ namespace Codec.Models
             // A finished import never becomes unfinished because a later one fell short.
             IsFullyImported = IsFullyImported || source.IsFullyImported;
             LacksDetails = source.IsFullyImported ? source.LacksDetails : LacksDetails;
+        }
+
+        /// <summary>Takes over what the player had set on another entry of this game.</summary>
+        public void TakePlayerChoicesFrom(Game twin)
+        {
+            IsFavorite |= twin.IsFavorite;
+            IsHidden |= twin.IsHidden;
+            if (twin.DateAdded < DateAdded)
+                DateAdded = twin.DateAdded;
+            LastPlayedUtc = MergeNewer(twin.LastPlayedUtc, LastPlayedUtc);
+            if (twin.UseLaunchScriptOverride && !UseLaunchScriptOverride)
+                (LaunchScript, UseLaunchScriptOverride) = (twin.LaunchScript, true);
+            if (twin.UseExecutableOverride && !UseExecutableOverride)
+                (Executable, UseExecutableOverride) = (twin.Executable, true);
         }
 
         private static bool IsMergeValuePresent(string? value) => !string.IsNullOrWhiteSpace(value);

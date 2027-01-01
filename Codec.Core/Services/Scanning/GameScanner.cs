@@ -367,7 +367,7 @@ namespace Codec.Services.Scanning
             var igdbSw = Stopwatch.StartNew();
             Task<(int? Id, int? ReleaseYear)>? igdbSearch = isRiotSource
                 ? null
-                : _igdb.FindIgdbMatchByNameAsync(candidate.Name, CopyrightYearsAsync(programSearch));
+                : _igdb.FindIgdbMatchByNameAsync(candidate.Name, candidate.EpicAppId == null ? CopyrightYearsAsync(programSearch) : Task.FromResult<IReadOnlySet<int>?>(null));
 
             LocalProgram program;
             try
@@ -431,7 +431,7 @@ namespace Codec.Services.Scanning
 
                 // An IGDB failure is not a verdict: skip the year check it would have made, but
                 // still try Steam and RAWG, as the import pipeline does.
-                if (!igdbId.HasValue && !igdbCallFailed && program.Copyright.Years.Count > 0)
+                if (!igdbId.HasValue && !igdbCallFailed && program.Copyright.Years.Count > 0 && candidate.EpicAppId == null)
                 {
                     batch.Flush("✗ REJECTED", $"no IGDB release-year match for exe©{string.Join("/", program.Copyright.Years.Order())}");
                     run.Cache.Reject(candidate, executablePath);

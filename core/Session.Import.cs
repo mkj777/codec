@@ -39,7 +39,7 @@ internal sealed partial class Session
     private async Task<bool> IsAnotherLaunchersGameAsync(Game found)
     {
         if (found is not { SteamID: int appId, SteamMetadataAppId: null, IgdbId: null, ImportedFrom: PlatformSourceNames.Steam } ||
-            !Read(() => _games.All(game => game.SteamID != appId) && _games.Any(game => game.IsFullyImported && game.IgdbId != null && !game.IsSteamLaunchTarget)))
+            !Read(() => _games.All(game => game.SteamID != appId || game.IsEpicLaunchTarget) && _games.Any(game => game.IsFullyImported && game.IgdbId != null && !game.IsSteamLaunchTarget && !game.IsEpicLaunchTarget)))
         {
             return false;
         }
@@ -73,6 +73,8 @@ internal sealed partial class Session
             WarmUp();
         if (!background)
             CodecServer.AskAgain();
+        // First, so that the scan does not add a game again that the library has as a plain folder.
+        await StepAsync("games from Epic", () => SyncEpicAsync(adds: false));
         List<Guid> unfinished = Unfinished();
         Task started;
         lock (_scanStart)
@@ -84,6 +86,7 @@ internal sealed partial class Session
         }
         await started;
         await _imports.WaitForIdleAsync();
+        await StepAsync("games from Epic", () => SyncEpicAsync(adds: true));
         await RefreshInstallStatesAsync();
         await Task.WhenAll(Read(() => _completions.ToArray()));
         // First, because it finds out more about a game nobody could name than its title does.
@@ -154,7 +157,10 @@ internal sealed partial class Session
     {
         foreach (Game existing in _games)
         {
-            if ((scanned.SteamID is int appId && existing.SteamID == appId) || existing.IsMovedInstallOf(scanned))
+            if (EpicGameDuplicateHelper.IsSameId(existing, scanned.EpicAppId))
+                return existing;
+            bool isOfOneLauncher = !existing.IsEpicLaunchTarget && !scanned.IsEpicLaunchTarget;
+            if ((isOfOneLauncher && scanned.SteamID is int appId && existing.SteamID == appId) || existing.IsMovedInstallOf(scanned))
                 return existing;
             if (IsPendingSteamRecord(existing) &&
                 !string.IsNullOrWhiteSpace(scanned.Executable) &&
@@ -220,7 +226,7 @@ internal sealed partial class Session
                 if (_games.Find(item => item.Id == id) is not { } game)
                     return [];
                 // Only now it can turn out that another launcher already brought the same game.
-                if (!game.IsSteamOwned && found.IsFullyImported &&
+                if (!game.IsSteamOwned && !game.IsEpicLaunchTarget && found.IsFullyImported &&
                     LibraryImportCoordinator.IsAnyTheSameGame(found, _games.Where(other => other != game && other.IsFullyImported)))
                 {
                     Remove(game);
