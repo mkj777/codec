@@ -3,7 +3,7 @@ description: What scripts/check.sh and scripts/package.ps1 need. The fixer of mk
 
 inputs:
   save-cache:
-    description: Keeps the compiled Rust dependencies for the next runs
+    description: Keeps the compiled Rust dependencies and the packages of the interface for the next runs
     default: "false"
 
 runs:
@@ -15,7 +15,7 @@ runs:
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: 24
-        cache: pnpm
+        cache: ${{ inputs.save-cache == 'true' && 'pnpm' || '' }}
         cache-dependency-path: ui/pnpm-lock.yaml
     - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
       with:
