@@ -148,8 +148,6 @@ function SteamPage() {
             </p>
           </div>
         )}
-      </Group>
-      <Group>
         <Toggle name="Launch Steam quietly" note="Start Steam without its window." setting="LaunchSteamSilent" />
       </Group>
     </>
