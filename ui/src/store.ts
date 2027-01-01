@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { create } from "zustand";
 import { ask, type GameRecord, type Message, type Start, searchable, tell, toGame, windowAction } from "./native";
-import { dismiss, dismissWork, notify, percent } from "./notices";
+import { dismiss, dismissWork, notify, percent } from "./notice";
 import { choice, favouritesFirst } from "./shelf";
 
 /** What the shelf and the rail know about every game. */
@@ -206,13 +206,13 @@ export function hide(id: string) {
 
 export function restore(game: Game) {
   patch(game.id, { IsHidden: false });
-  notify({ id: "action", kind: "done", text: "Game restored", detail: game.name, hides: true });
+  notify({ id: "action", kind: "done", text: "Game restored", detail: game.name, ownDetail: true, hides: true });
 }
 
 // What the player asks for shows at once. `settle` takes it back when the work process ends without having begun.
 export const scan = () => {
   reached = 0;
-  dismiss("scan");
+  notify({ id: "scan", kind: "working", text: "Looking for games" });
   set((s) => ({ importing: { ...s.importing, active: true, scanning: true, added: 0, left: 0 } }));
   tell("core", { do: "scan" });
 };
@@ -323,7 +323,7 @@ const closing: Question = {
   title: "Keep Sundown open?",
   text: "Sundown can stay in the tray when you close the window, so it opens at once the next time.",
   yes: "Keep open",
-  no: "Close Sundown",
+  no: "Close",
   answer: () => closeWith(true),
   refuse: () => closeWith(false),
 };
@@ -354,27 +354,28 @@ function showImport(state: Extract<Message, { on: "import" }>) {
   if (state.active) {
     if (!was) {
       reached = 0;
-      dismiss("scan");
+      // What an earlier search ended with is no longer true. A shown search takes over its card instead.
+      if (state.background) dismiss("scan");
     }
     const done = state.added + state.skipped + state.failed;
     const total = done + left;
     reached = total ? Math.max(reached, Math.min(99, (done / total) * 100)) : reached;
     const text = total ? percent("Adding games", reached) : state.scanning ? "Looking for games" : "Adding games";
-    if (!state.background) notify({ id: "import", kind: "working", text, percent: total ? reached : null, added: state.added, left });
+    if (!state.background) notify({ id: "scan", kind: "working", text, percent: total ? reached : null, added: state.added, left });
     return;
   }
-  dismiss("import");
-  if (!was || state.outcome === "Cancelled") return;
+  if (!was || state.outcome === "Cancelled") return dismissWork("scan");
   if (state.outcome === "Stopped") {
     notify({ id: "scan", kind: "error", text: "The scan failed", detail: "Scan again. Games already found were kept.", closes: true });
     return;
   }
   // No scan ran: a game was added by hand, and when it was not, the answer to that already says why.
   if (state.outcome === "None") {
-    if (state.added) notify({ id: "add", kind: "done", text: state.added === 1 ? "Game added" : `${state.added} games added`, hides: true });
+    if (state.added) notify({ id: "scan", kind: "done", text: state.added === 1 ? "Game added" : `${state.added} games added`, hides: true });
+    else dismissWork("scan");
     return;
   }
-  if (state.background && !state.added) return;
+  if (state.background && !state.added) return dismissWork("scan");
   const count = state.issues.length;
   if (state.outcome === "Incomplete" && count && !state.background) {
     const items = [...new Map(state.issues.map((i) => [i.name, i])).values()].sort((a, b) => (a.name < b.name ? -1 : 1));
@@ -416,7 +417,7 @@ function showSteam(state: Extract<Message, { on: "steam" }>) {
     notify({ id: "steam", kind: "working", text: share === null ? "Syncing Steam library" : percent("Syncing Steam library", share), percent: share });
   } else if (state.state === "stopped") {
     notify({ id: "steam", kind: "error", text: "Steam sync stopped", detail: state.message, closes: true });
-  } else if (state.state !== "code") {
+  } else if (state.state !== "code" && state.state !== "sign-in-needed") {
     dismiss("steam");
   }
 }
@@ -437,6 +438,10 @@ function chooseLaunch(what: string, path: string, folder: string | null) {
   patch(game, { ...kept, Executable: path, FolderLocation: folder, LaunchScript: imported, UseLaunchScriptOverride: false, UseExecutableOverride: launcher });
 }
 
+/** What the play button of a game does. Until the drive has answered, which takes a while when it sleeps, an installed game counts as ready to play. */
+export const useLaunch = (game?: Detail) =>
+  useApp((s) => (game ? s.launches[game.Id] : undefined)) ?? game?.Launch ?? (game?.IsInstalled ? "play" : undefined);
+
 /** Starts a game. How it went arrives later, as a `played` message. */
 export function play(id: string) {
   set({ failed: null });
@@ -447,7 +452,7 @@ export function play(id: string) {
 function showPlayed({ id, state, title, detail }: Extract<Message, { on: "played" }>) {
   if (state === "failed") {
     set({ failed: id });
-    notify({ id: "action", kind: "error", text: title ?? "", detail, closes: true });
+    notify({ id: "action", kind: "error", text: title ?? "", ownText: true, detail, closes: true });
   }
   if (state === "play") {
     if (now().games.some((g) => g.id === id && !g.played)) set((s) => ({ begun: [...s.begun, id] }));

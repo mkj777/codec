@@ -1,5 +1,6 @@
 import { render } from "react";
 import "./app.css";
+import "./name";
 import { App } from "./App";
 import { kept, listen, start } from "./native";
 import { begin, receive, set, useApp } from "./store";

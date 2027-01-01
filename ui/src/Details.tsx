@@ -1,4 +1,4 @@
-import { LoaderCircle, Play, Wrench } from "lucide-preact";
+import { Download, LoaderCircle, Play, Wrench } from "lucide-preact";
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useState } from "react";
 import { Franchise, timeline } from "./Franchise";
@@ -6,7 +6,7 @@ import { GameSettings } from "./GameSettings";
 import { Media } from "./Media";
 import { ask, type PictureTones } from "./native";
 import { Hairline, IconButton, openLink, Reveal, usePulse } from "./parts";
-import { type Detail, play, set, useApp } from "./store";
+import { type Detail, play, set, useApp, useLaunch } from "./store";
 import { controller, count, date, platforms, playtime } from "./text";
 
 export function Details() {
@@ -51,8 +51,7 @@ function PlayButton({ game }: { game: Detail }) {
   const [pulse, answer] = usePulse();
   const [feedback, setFeedback] = useState<keyof typeof answers | null>(null);
   const failed = useApp((s) => s.failed === game.Id);
-  // Until the drive has answered, which takes a while when it sleeps, an installed game counts as ready to play.
-  const launch = useApp((s) => s.launches[game.Id]) ?? game.Launch ?? (game.IsInstalled ? "play" : undefined);
+  const launch = useLaunch(game);
   useEffect(() => {
     if (failed && feedback) setFeedback("failed");
   }, [failed]);
@@ -63,6 +62,7 @@ function PlayButton({ game }: { game: Detail }) {
   }, [feedback]);
   if (!launch || launch === "none") return null;
   const busy = feedback === "play" || feedback === "install";
+  const Icon = launch === "install" ? Download : Play;
   return (
     <button
       disabled={busy}
@@ -74,7 +74,7 @@ function PlayButton({ game }: { game: Detail }) {
       }}
       class={`${pulse} play absolute bottom-5 left-5 flex h-11 min-w-[116px] items-center justify-center gap-[9px] rounded-full px-5 text-[15px] font-semibold`}
     >
-      {busy ? <LoaderCircle size={16} strokeWidth={1.75} class="spin" /> : <Play size={16} strokeWidth={1.75} />}
+      {busy ? <LoaderCircle size={16} strokeWidth={1.75} class="spin" /> : <Icon size={16} strokeWidth={1.75} />}
       {feedback ? answers[feedback][0] : launch === "install" ? "Install" : "Play"}
     </button>
   );
@@ -116,7 +116,7 @@ function Page({ game }: { game: Detail }) {
           {logo ? (
             <img src={logo} data-trim class="h-full w-full object-contain object-left" />
           ) : (
-            <h1 class="text-[42px] leading-[50px] font-bold tracking-[-0.63px]">{game.Name}</h1>
+            <h1 data-own class="text-[42px] leading-[50px] font-bold tracking-[-0.63px]">{game.Name}</h1>
           )}
         </div>
         <PlayButton game={game} />
@@ -137,8 +137,8 @@ function Page({ game }: { game: Detail }) {
       <section class="facts h-2/5 pt-[13px] pr-[15px] pb-5 pl-[21px]">
         <div class="facts-side">
           {loading && !game.Publisher && <span class="text-[13px] leading-[18px] text-muted">Loading details</span>}
-          <Fact label="Publisher">{text(game.Publisher)}</Fact>
-          <Fact label="Developer">{text(game.Developer)}</Fact>
+          <Fact label="Publisher" own>{text(game.Publisher)}</Fact>
+          <Fact label="Developer" own>{text(game.Developer)}</Fact>
           <Fact label="Genre" class="from-800">{text(game.Genres)}</Fact>
           <Fact label="Themes" class="from-1000">{text(game.Themes)}</Fact>
           <Fact label="Game Modes" class="from-920">{text(game.GameModes)}</Fact>
@@ -190,7 +190,7 @@ function Page({ game }: { game: Detail }) {
               )}
             </Fact>
           </div>
-          <Fact label="Description" class="max-w-[440px]">{text(game.Description)}</Fact>
+          <Fact label="Description" class="max-w-[440px]" own>{text(game.Description)}</Fact>
         </div>
         <div class="facts-links">
           <div class="flex gap-2 pt-1 pb-1">
@@ -215,12 +215,12 @@ const PageLink = (props: { onClick: () => void; children: ComponentChildren }) =
   <button class="text-muted transition-colors duration-150 hover:text-ink" onClick={props.onClick}>{props.children}</button>
 );
 
-function Fact(props: { label: string; class?: string; children: ComponentChildren }) {
+function Fact(props: { label: string; class?: string; own?: boolean; children: ComponentChildren }) {
   if (!props.children) return null;
   return (
     <div class={props.class}>
       <div class="text-[13px] leading-[18px] text-muted">{props.label}</div>
-      <div class="text-[15px] leading-5 font-semibold">{props.children}</div>
+      <div data-own={props.own} class="text-[15px] leading-5 font-semibold">{props.children}</div>
     </div>
   );
 }
