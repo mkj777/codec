@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { create } from "zustand";
 import { ask, type GameRecord, type Install, type Message, type Start, searchable, tell, toGame, windowAction } from "./native";
 import { dismiss, dismissWork, notify, percent } from "./notice";
-import { choice, favouritesFirst, fromSteam, isOnItsWay } from "./shelf";
+import { choice, entry, entryOf, favouritesFirst, isOnItsWay } from "./shelf";
 
 /** What the shelf and the rail know about every game. */
 export type Game = {
@@ -85,7 +85,7 @@ type State = {
   loading: string[];
   /** What the play button of a game does, once its drive has answered. */
   launches: Record<string, NonNullable<Detail["Launch"]>>;
-  /** The games Steam is installing now. */
+  /** The games the launchers are installing now. */
   installing: Install[];
   /** The game that would not start just now. */
   failed: string | null;
@@ -261,8 +261,10 @@ export function receive(message: Message) {
     }
     case "installing": {
       const { installing } = now();
-      const ended = installing.filter((old) => !message.games.some((g) => g.id === old.id));
-      set({ installing: [...ended, ...message.games] });
+      // Each launcher only speaks for its own games.
+      const others = installing.filter((old) => old.launcher !== message.launcher);
+      const ended = installing.filter((old) => old.launcher === message.launcher && !message.games.some((g) => g.id === old.id));
+      set({ installing: [...others, ...ended, ...message.games] });
       // The core says a moment later that a finished game is installed. Until then it is not offered for installing.
       if (ended.length) setTimeout(() => set({ installing: now().installing.filter((g) => !ended.includes(g)) }), SETTLES);
       break;
@@ -467,13 +469,14 @@ function chooseLaunch(what: string, path: string, folder: string | null) {
 /** What the play button of a game does. Until the drive has answered, which takes a while when it sleeps, an installed game counts as ready to play. */
 export function useLaunch(game?: Detail) {
   const known = useApp((s) => (game ? s.launches[game.Id] : undefined));
-  const installing = useApp((s) => !!game && !game.IsInstalled && fromSteam(String(game.ImportedFrom ?? "")) && s.installing.some((g) => g.id === Number(game.SteamID)));
+  const at = game && !game.IsInstalled ? entry(toGame(game)) : "";
+  const installing = useApp((s) => at !== "" && s.installing.some((g) => entryOf(g) === at));
   return installing ? "installing" : (known ?? game?.Launch ?? (game?.IsInstalled ? "play" : undefined));
 }
 
-/** How far Steam is with a game, once it has loaded something. */
-export const useProgress = (steam: number) =>
-  useApp((s) => s.installing.find((g) => g.id === steam && g.done > 0));
+/** How far the launcher is with a game, by its `entry`, once something of it is there. */
+export const useProgress = (at: string) =>
+  useApp((s) => s.installing.find((g) => entryOf(g) === at && g.done > 0));
 export const share = (install: Install) => `${Math.floor(install.share * 100)}%`;
 
 /** Starts a game. How it went arrives later, as a `played` message. */
@@ -521,10 +524,10 @@ export function back() {
 
 export const isConnected = (s: Pick<State, "steam" | "settings">) => s.steam.token && !!s.settings.SteamAccountName;
 
-/** The Steam ids of the games on their way. It stays the same while they only get further. */
+/** The games on their way, by their `entry`. It stays the same while they only get further. */
 export function useInstalling() {
-  const ids = useApp((s) => s.installing.map((g) => g.id).join());
-  return useMemo(() => new Set(ids ? ids.split(",").map(Number) : []), [ids]);
+  const entries = useApp((s) => s.installing.map(entryOf).join("\n"));
+  return useMemo(() => new Set(entries ? entries.split("\n") : []), [entries]);
 }
 
 export function useReady(): Game[] {

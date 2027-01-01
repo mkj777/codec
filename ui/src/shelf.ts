@@ -6,9 +6,20 @@ export const byName = (a: Game, b: Game) => compare(a.key, b.key) || compare(a.i
 export const favouritesFirst = (a: Game, b: Game) => +b.favourite - +a.favourite || byName(a, b);
 const shortest = (a: Game, b: Game) => (a.length || Infinity) - (b.length || Infinity) || byName(a, b);
 
-export const fromSteam = (source: string) => /^steam/i.test(source);
-/** Steam installs only its own entry of a game, not one from elsewhere that carries the same number. */
-export const isOnItsWay = (g: Game, installing: Set<number>) => fromSteam(g.source) && installing.has(g.steam);
+/** The launchers that install their games when Sundown asks: how the source of their games begins, and the id they have for one. */
+const launchers: { key: string; name: string; source: RegExp; id: (g: Partial<Game>) => string | number | undefined }[] = [
+  { key: "steam", name: "Steam", source: /^steam/i, id: (g) => g.steam },
+];
+export const launcherOf = (source = "") => launchers.find((l) => l.source.test(source));
+
+/** How the launcher of a game tells it apart. Empty for a game it does not install, such as one from elsewhere that carries its number on Steam. */
+export function entry(g: Partial<Game>) {
+  const launcher = launcherOf(g.source);
+  const id = launcher?.id(g);
+  return id ? entryOf({ launcher: launcher!.key, id: String(id) }) : "";
+}
+export const entryOf = (g: { launcher: string; id: string }) => `${g.launcher}:${g.id}`;
+export const isOnItsWay = (g: Partial<Game>, installing: Set<string>) => installing.has(entry(g));
 
 export const story = (game: Game) => (game.length ? `${Math.max(1, Math.round(game.length / 3600))} h` : "");
 
@@ -61,7 +72,7 @@ const isFresh = (g: Game, now: Date) =>
   g.installed && !!g.fetched && +now - Date.parse(g.fetched) < RECENT && !(g.played && Date.parse(g.played) > Date.parse(g.fetched));
 
 /** Downloads first: what is on its way, then what has arrived and was not played since, latest first. Then every other game under the stretch of time it was last played in, latest first, and what was never played at the end, installed games before the others. */
-export function history(all: Game[], now = new Date(), installing = new Set<number>()): (string | Game)[] {
+export function history(all: Game[], now = new Date(), installing = new Set<string>()): (string | Game)[] {
   const isComing = (g: Game) => !g.installed && isOnItsWay(g, installing);
   const downloads = all.filter((g) => isComing(g) || isFresh(g, now));
   downloads.sort((a, b) => +isComing(b) - +isComing(a) || compare(b.fetched ?? "", a.fetched ?? "") || byName(a, b));

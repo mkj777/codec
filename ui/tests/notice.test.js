@@ -63,11 +63,11 @@ test("a game that leaves the disk says so, and its page closes only without Stea
 test("a finished download counts as installing until the core has looked", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const installing = () => useApp.getState().installing.map((g) => g.id);
-  receive({ on: "installing", games: [{ id: 400, done: 0, total: 0, share: 0, speed: 0 }] });
+  receive({ on: "installing", launcher: "steam", games: [{ launcher: "steam", id: "400", done: 0, total: 0, share: 0, speed: 0 }] });
   t.mock.timers.tick(10_000);
-  assert.deepEqual(installing(), [400]);
-  receive({ on: "installing", games: [] });
-  assert.deepEqual(installing(), [400]);
+  assert.deepEqual(installing(), ["400"]);
+  receive({ on: "installing", launcher: "steam", games: [] });
+  assert.deepEqual(installing(), ["400"]);
   t.mock.timers.tick(10_000);
   assert.deepEqual(installing(), []);
 });
@@ -75,15 +75,29 @@ test("a finished download counts as installing until the core has looked", (t) =
 test("a finished download keeps its full grace while another one reports", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const installing = () => useApp.getState().installing.map((g) => g.id);
-  const at = (id, done) => ({ id, done, total: 10, share: done / 10, speed: 1 });
-  receive({ on: "installing", games: [at(400, 1), at(500, 1)] });
-  receive({ on: "installing", games: [at(500, 2)] });
+  const at = (id, done) => ({ launcher: "steam", id, done, total: 10, share: done / 10, speed: 1 });
+  receive({ on: "installing", launcher: "steam", games: [at("400", 1), at("500", 1)] });
+  receive({ on: "installing", launcher: "steam", games: [at("500", 2)] });
   t.mock.timers.tick(3000);
-  receive({ on: "installing", games: [at(500, 3)] });
-  assert.deepEqual(installing(), [400, 500]);
+  receive({ on: "installing", launcher: "steam", games: [at("500", 3)] });
+  assert.deepEqual(installing(), ["400", "500"]);
   t.mock.timers.tick(1000);
-  assert.deepEqual(installing(), [500]);
-  receive({ on: "installing", games: [] });
+  assert.deepEqual(installing(), ["500"]);
+  receive({ on: "installing", launcher: "steam", games: [] });
   t.mock.timers.tick(4000);
+  assert.deepEqual(installing(), []);
+});
+
+test("what one launcher reports leaves the games of another alone", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const installing = () => useApp.getState().installing.map((g) => `${g.launcher} ${g.id}`);
+  const at = (launcher, id) => ({ launcher, id, done: 1, total: 10, share: 0.1, speed: 1 });
+  receive({ on: "installing", launcher: "steam", games: [at("steam", "7")] });
+  receive({ on: "installing", launcher: "other", games: [at("other", "7")] });
+  receive({ on: "installing", launcher: "steam", games: [] });
+  t.mock.timers.tick(5000);
+  assert.deepEqual(installing(), ["other 7"]);
+  receive({ on: "installing", launcher: "other", games: [] });
+  t.mock.timers.tick(5000);
   assert.deepEqual(installing(), []);
 });
