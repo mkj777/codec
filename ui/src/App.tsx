@@ -6,11 +6,10 @@ import { walk } from "./input";
 import { kept, windowAction } from "./native";
 import { Notices } from "./notices";
 import { Options } from "./Options";
-import { ContextMenu } from "./Overlays";
+import { ContextMenu, Resetting } from "./Overlays";
 import { Tip } from "./parts";
 import { Question } from "./popup";
 import { Edge, Rail } from "./Rail";
-import { Resetting } from "./Reset";
 import { back, isModal, maintain, set, useApp } from "./store";
 import { Welcome } from "./Welcome";
 
@@ -165,7 +164,7 @@ function Launch() {
     }, still ? 0 : LAUNCH_LEAVES);
     return () => clearTimeout(timer);
   }, [played]);
-  // After a reset the sunset was the opening.
+  // A reset goes straight to the greeting.
   if (gone || arrived) return null;
   return (
     <div class={`launch ${played ? "leaving" : ""} absolute inset-0 flex items-center justify-center bg-canvas`} data-window="drag">

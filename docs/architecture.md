@@ -30,7 +30,7 @@ Sundown is a Windows app made of two programs. `sundown.exe` is written in Rust:
 
 What the engine does not do: `backdrop-filter`, `mix-blend-mode`, conic gradients, `drop-shadow` filters, colour emoji. `user-select` has to be set on every element. An absolutely positioned child needs a positioned parent, or it lies above its siblings. An element with `position: fixed` takes the pointer from everything else, whatever its `z-index`.
 
-A reset runs in the same process and window. The work of the core ends, the data is deleted and `Data::start_over` reads library and settings again from the empty folder. The interface plays its animation meanwhile and then asks to `start-over`, which builds a new page that knows nothing of the old one.
+A reset runs in the same process and window. The work of the core ends, the data is deleted and `Data::start_over` reads library and settings again from the empty folder. The interface shows an empty window meanwhile and then asks to `start-over`, which builds a new page that knows nothing of the old one.
 
 ## The core program
 

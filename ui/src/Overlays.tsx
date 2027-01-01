@@ -29,3 +29,9 @@ export function ContextMenu() {
     </>
   );
 }
+
+/** Nothing of the old library shows while it is deleted; the greeting follows. */
+export function Resetting() {
+  if (!useApp((s) => s.resetting)) return null;
+  return <div role="status" aria-label="Resetting Sundown" class="absolute inset-0 bg-canvas" data-window="drag" />;
+}

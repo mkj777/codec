@@ -85,8 +85,6 @@ type State = {
   failed: string | null;
   welcome: "hello" | "scanning" | "done" | null;
   resetting: boolean;
-  /** The reset has deleted everything. */
-  erased: boolean;
   /** This interface was built right after a reset. */
   arrived: boolean;
 };
@@ -121,7 +119,6 @@ export const useApp = create<State>()(() => ({
   failed: null,
   welcome: null,
   resetting: false,
-  erased: false,
   arrived: false,
 }));
 
@@ -308,7 +305,7 @@ export function receive(message: Message) {
       set({ question: closing });
       break;
     case "reset-done":
-      set({ erased: true });
+      tell("start-over");
       break;
     case "reset-failed":
       set({ resetting: false });
