@@ -7,7 +7,7 @@ import { Media } from "./Media";
 import { ask, type PictureTones } from "./native";
 import { Hairline, IconButton, openLink, Reveal, usePulse } from "./parts";
 import { type Detail, play, set, share, useApp, useLaunch, useProgress } from "./store";
-import { controller, count, date, platforms, playtime, size, speed } from "./text";
+import { controller, count, date, platforms, playtime, sizeOf, speed } from "./text";
 
 export function Details() {
   const id = useApp((s) => s.game);
@@ -78,7 +78,13 @@ function PlayButton({ game }: { game: Detail }) {
     >
       {busy ? <LoaderCircle size={16} strokeWidth={1.75} class="spin" /> : <Icon size={16} strokeWidth={1.75} />}
       {installing ? "Installing" : feedback ? answers[feedback][0] : launch === "install" ? "Install" : "Play"}
-      {installing && progress && <span class="text-[13px] text-muted">{[share(progress), `${size(progress.done)} of ${size(progress.total)}`, progress.speed > 0 && speed(progress.speed)].filter(Boolean).join(" · ")}</span>}
+      {installing && progress && (
+        <span class="ml-[3px] flex gap-3 text-[13px] text-muted">
+          <span>{share(progress)}</span>
+          <span>{sizeOf(progress.done, progress.total)}</span>
+          {progress.speed > 0 && <span>{speed(progress.speed)}</span>}
+        </span>
+      )}
     </button>
   );
 }

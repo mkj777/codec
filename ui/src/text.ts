@@ -7,6 +7,14 @@ export function size(bytes: number) {
   return gigabytes < 1024 ? `${gigabytes.toFixed(1)} GB` : `${(gigabytes / 1024).toFixed(1)} TB`;
 }
 
+/** "2.5/6.3 GB": both in the unit of the whole. */
+export function sizeOf(done: number, total: number) {
+  const whole = size(total);
+  const [number, unit] = whole.split(" ");
+  const bytes = { MB: 1024 ** 2, GB: 1024 ** 3, TB: 1024 ** 4 }[unit] ?? 1;
+  return `${(done / bytes).toFixed(number.includes(".") ? 1 : 0)}/${whole}`;
+}
+
 export const speed = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB/s`;
 
 const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

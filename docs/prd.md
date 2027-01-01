@@ -128,6 +128,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 - [x] Install states refresh in the background after launch.
 - [ ] When Steam has installed or removed a game of the library, in whichever of its library folders, its page, cover and rail row follow within a few seconds, without a scan, and also while Sundown is in the tray.
 - [x] A game Steam is still downloading for the first time does not say "Play". One with a waiting or running update stays installed.
+- [x] A game that Steam has just installed shows its size in Game Settings at once.
 - [x] A library folder that cannot be reached leaves its games as they are.
 - [ ] Verify in the running app.
 

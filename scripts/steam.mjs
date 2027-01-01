@@ -41,7 +41,7 @@ function write(game, state) {
   const size = game.FolderSize || 8e9;
   if (state === "loading") download(game, size);
   else rmSync(list(game), { force: true });
-  const fields = { appid: game.SteamID, name: game.Name, StateFlags: state === "loading" ? 1026 : 4, installdir: game.SteamID, BytesToDownload: size / 2, BytesToStage: size, BytesDownloaded: 0 };
+  const fields = { appid: game.SteamID, name: game.Name, StateFlags: state === "loading" ? 1026 : 4, installdir: game.SteamID, SizeOnDisk: state === "loading" ? 0 : size, BytesToDownload: Math.round(size / 2), BytesToStage: size, BytesDownloaded: 0 };
   writeFileSync(manifest, `"AppState"\n{\n${Object.entries(fields).map(([name, value]) => `\t"${name}"\t\t"${value}"\n`).join("")}}\n`);
 }
 
