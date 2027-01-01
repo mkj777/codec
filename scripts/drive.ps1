@@ -142,6 +142,7 @@ foreach ($step in $Do.Split(';')) {
     'size' { [void][Sundown.Win]::SetWindowPos($window, 0, 0, 0, [int]$rest[0] + 16, [int]$rest[1] + 8, 0x0016) }
     'open' { [void][Sundown.Win]::PostMessage($window, 0x8052, 0, 0) }
     'shot' { Save $rest[0] }
+    default { throw "There is no step '$what'" }
   }
 }
 if (-not $app.HasExited) {
