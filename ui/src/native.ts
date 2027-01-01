@@ -9,8 +9,8 @@ declare global {
 
 export type GameRecord = Record<string, unknown>;
 
-/** A game on its way, by its Steam id, in bytes. `total` is 0 until Steam knows it. */
-export type Install = { id: number; done: number; total: number };
+/** A game on its way, by its Steam id: the bytes loaded so far, and which share is installed, from 0 to 1, and the bytes per second. */
+export type Install = { id: number; done: number; total: number; share: number; speed: number };
 
 export type Start = {
   games: GameRecord[];

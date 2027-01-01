@@ -473,7 +473,7 @@ export function useLaunch(game?: Detail) {
 /** How far Steam is with a game, once it has loaded something. */
 export const useProgress = (steam: number) =>
   useApp((s) => s.installing.find((g) => g.id === steam && g.done > 0));
-export const share = (install: Install) => `${Math.floor((install.done / install.total) * 100)}%`;
+export const share = (install: Install) => `${Math.floor(install.share * 100)}%`;
 
 /** Starts a game. How it went arrives later, as a `played` message. */
 export function play(id: string) {

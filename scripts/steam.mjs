@@ -21,7 +21,7 @@ function download(game, size) {
   const field = (id, bytes) => Buffer.from([(id << 3) | 2, ...number(bytes.length), ...bytes]);
   const head = (...values) => Buffer.from(Uint32Array.from(values).buffer);
   const names = Array.from({ length: 100 }, (_, i) => Buffer.alloc(20, i + 1));
-  const file = field(1, Buffer.concat(names.map((name) => field(6, [...field(1, name), 5 << 3, ...number(Math.round(size / 100))]))));
+  const file = field(1, Buffer.concat(names.map((name) => field(6, [...field(1, name), 4 << 3, ...number(Math.round(size / 100)), 5 << 3, ...number(Math.round(size / 200))]))));
   mkdirSync(path.join(root, "depotcache"), { recursive: true });
   mkdirSync(path.dirname(list(game)), { recursive: true });
   writeFileSync(path.join(root, "depotcache", `${game.SteamID}_1.manifest`), Buffer.concat([head(0x71f617d0, file.length), file]));
@@ -41,7 +41,7 @@ function write(game, state) {
   const size = game.FolderSize || 8e9;
   if (state === "loading") download(game, size);
   else rmSync(list(game), { force: true });
-  const fields = { appid: game.SteamID, name: game.Name, StateFlags: state === "loading" ? 1026 : 4, installdir: game.SteamID, BytesToDownload: size, BytesDownloaded: 0 };
+  const fields = { appid: game.SteamID, name: game.Name, StateFlags: state === "loading" ? 1026 : 4, installdir: game.SteamID, BytesToDownload: size / 2, BytesToStage: size, BytesDownloaded: 0 };
   writeFileSync(manifest, `"AppState"\n{\n${Object.entries(fields).map(([name, value]) => `\t"${name}"\t\t"${value}"\n`).join("")}}\n`);
 }
 

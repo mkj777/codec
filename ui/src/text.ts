@@ -7,6 +7,8 @@ export function size(bytes: number) {
   return gigabytes < 1024 ? `${gigabytes.toFixed(1)} GB` : `${(gigabytes / 1024).toFixed(1)} TB`;
 }
 
+export const speed = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB/s`;
+
 const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** "Mar 07, 2024"; empty for a date that is missing or was never set. */
