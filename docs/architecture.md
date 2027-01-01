@@ -20,6 +20,7 @@ Sundown is a Windows app made of two programs. `sundown.exe` is written in Rust:
 - A frame is only drawn when something changed. At rest the app uses no processor time.
 - Pictures are decoded on short-lived threads at the size they are shown and live only on the graphics card. A smaller copy goes to `Pictures/` in the data folder, so the next start does not decode the original again.
 - Videos are decoded by Windows on the graphics card and drawn like a picture.
+- The window has an icon in the notification area from when it is made until Sundown ends, also while it is open.
 - Closing to the tray removes the interface and hands its memory back; opening builds it again from the kept state.
 - When the graphics driver is updated or crashes, the renderer opens a new device and the pictures are loaded again.
 - A control shows its `data-tip` when the pointer rests on it.

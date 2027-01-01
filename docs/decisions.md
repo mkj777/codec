@@ -97,3 +97,4 @@ One line per decision: `YYYY-MM-DD: decision — short reason`. Oldest first.
 2026-12-27: The design called Codec reads "Warm" in Options — it was the last place where the old name showed.
 2026-12-28: Pictures whose file is gone come back first, before the startup search, and a named picture without its file counts as missing even when no source is noted — 0.8.0 kept the art of Riot games and the Fortnite logo in its program folder, and after the update they came back only at the end of all background work.
 2026-12-28: The address of the website's preview picture carries a short hash of the picture — Discord and others keep a preview by its address and went on showing the old one.
+2027-01-01: The tray icon is there whenever Sundown runs, also with the window open and with Close to tray off; Close to tray only decides what the close button does.

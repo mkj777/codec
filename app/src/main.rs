@@ -204,6 +204,7 @@ impl App {
             match next {
                 Ok(_) => {
                     autostart.set(false);
+                    shell::remove_icon();
                     std::process::exit(0);
                 }
                 Err(error) => {

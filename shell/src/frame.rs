@@ -34,6 +34,11 @@ pub fn window() -> isize {
     WINDOW.load(Ordering::Relaxed)
 }
 
+/// For an end that skips the window, which would leave its icon behind.
+pub fn remove_icon() {
+    tray::remove(HWND(window() as _));
+}
+
 /// Asks like the system does, so the app may stay open instead.
 pub fn ask_to_close() {
     let _ = unsafe { PostMessageW(Some(HWND(window() as _)), WM_CLOSE, WPARAM(0), LPARAM(0)) };
@@ -110,7 +115,7 @@ pub struct Frame {
     messenger: Messenger,
     page: RefCell<Weak<RefCell<BaseDocument>>>,
     over_maximize: Cell<bool>,
-    in_tray: Cell<bool>,
+    has_icon: Cell<bool>,
     leaving: Rc<dyn Fn(Place)>,
     new_taskbar: u32,
     synthetic_input: bool,
@@ -139,7 +144,7 @@ impl Frame {
                 messenger,
                 page: RefCell::new(page),
                 over_maximize: Cell::new(false),
-                in_tray: Cell::new(false),
+                has_icon: Cell::new(true),
                 leaving: config.leaving.clone(),
                 new_taskbar: tray::new_taskbar(),
                 synthetic_input: crate::app::synthetic_input(),
@@ -160,6 +165,7 @@ impl Frame {
             }
             WINDOW.store(hwnd.0 as isize, Ordering::Relaxed);
             mark(hwnd, config.instance);
+            tray::add(hwnd);
             let move_only = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
             if let Some(place) = config.place {
                 let grip = POINT { x: place.x + 60, y: place.y + 20 };
@@ -200,7 +206,6 @@ impl Frame {
 
     /// Brings the window back from the notification area or the taskbar.
     pub fn come_forward(&self) {
-        self.leave_tray();
         unsafe {
             if IsIconic(self.hwnd).as_bool() {
                 let _ = ShowWindow(self.hwnd, SW_RESTORE);
@@ -209,20 +214,15 @@ impl Frame {
         }
     }
 
-    pub fn enter_tray(&self) {
-        self.in_tray.set(true);
-        tray::add(self.hwnd);
-    }
-
-    pub fn leave_tray(&self) {
-        if self.in_tray.replace(false) {
+    fn remove_icon(&self) {
+        if self.has_icon.replace(false) {
             tray::remove(self.hwnd);
         }
     }
 
     /// Makes way for the next start, which would otherwise reach a window that is about to go.
     pub fn retire(&self) {
-        self.leave_tray();
+        self.remove_icon();
         let _ = unsafe { RemovePropW(self.hwnd, INSTANCE) };
     }
 
@@ -290,13 +290,14 @@ unsafe extern "system" fn procedure(
             }
             LRESULT(0)
         }
-        _ if message == frame.new_taskbar && frame.in_tray.get() => {
+        _ if message == frame.new_taskbar && frame.has_icon.get() => {
             tray::add(hwnd);
             LRESULT(0)
         }
         // Windows ends the process as soon as this returns.
         WM_ENDSESSION if wparam.0 != 0 => {
             (frame.leaving)(frame.place());
+            frame.remove_icon();
             LRESULT(0)
         }
         WM_NCCALCSIZE if wparam.0 != 0 => unsafe {

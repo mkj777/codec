@@ -565,7 +565,9 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Acceptance Criteria:**
 - [ ] The first close asks "Keep Sundown open?" with "Keep open" and "Close Sundown"; Escape dismisses the question.
 - [x] The answer is saved and changeable in Options (Close to tray).
-- [ ] In the tray, "Open Sundown" restores the window and "Exit" quits.
+- [x] While Sundown runs, its icon is in the tray, also with the window open and with Close to tray off; there is never a second one.
+- [x] With Close to tray off, the close button quits Sundown and the icon goes with it.
+- [x] "Open Sundown" at the icon brings the window to the front, out of the tray or not, and "Quit" ends Sundown.
 - [ ] Verify in the running app.
 
 #### US-083: Running as administrator is flagged

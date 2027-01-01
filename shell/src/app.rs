@@ -51,7 +51,7 @@ pub struct Place {
 
 pub enum Closing {
     Quit,
-    /// Leaves the app running behind an icon in the notification area.
+    /// Leaves the app running behind its icon in the notification area.
     Hide,
     Stay,
 }
@@ -429,8 +429,7 @@ impl App {
             match (self.config.closing)() {
                 Closing::Quit => Messenger(self.blitz.proxy.clone()).wish(Wish::Quit),
                 Closing::Hide => {
-                    if let (Some(frame), Some(view)) = (self.frame, self.blitz.windows.get_mut(&id)) {
-                        frame.enter_tray();
+                    if let Some(view) = self.blitz.windows.get_mut(&id) {
                         view.window.set_visible(false);
                         view.downcast_doc_mut::<Page>().script.emit("native", None, r#"{"on":"hidden"}"#);
                         view.redraw();
