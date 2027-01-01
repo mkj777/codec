@@ -129,7 +129,7 @@ function SteamPage() {
             {steam.busy && <Hairline share={steam.share} class="mx-3" />}
           </>
         ) : (
-          <Row name="Steam account" note={steam.waiting ? "Waiting for your phone" : "Adds the games you own and your achievements."}>
+          <Row name="Steam account" note={steam.waiting ? "Waiting for your phone" : "Adds the games you own and your achievements. Not needed to start Steam games."}>
             {steam.waiting ? (
               <Button onClick={() => tell("core", { do: "steam-cancel" })}>Cancel</Button>
             ) : (
@@ -148,8 +148,6 @@ function SteamPage() {
             </p>
           </div>
         )}
-      </Group>
-      <Group>
         <Toggle name="Launch Steam quietly" note="Start Steam without its window." setting="LaunchSteamSilent" />
       </Group>
     </>

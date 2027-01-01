@@ -181,6 +181,8 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 
 **Acceptance Criteria:**
 - [ ] Right-clicking a cover or a rail row opens Sundown's own context menu at the pointer with "Add to favourites" or "Remove from favourites"; right-click is the only way to favourite.
+- [ ] Above it the menu offers "Play", or "Install" for an owned Steam game that is not installed, which do what the button on the game page does, and "Open folder". An entry that cannot do anything for the game is absent.
+- [ ] The menu stays inside the window near its edges.
 - [ ] Right-clicking a rail row opens the menu; elsewhere in the rail a right-click does nothing.
 - [ ] The menu does not open while a modal surface is open; clicking outside or Escape closes it.
 - [x] A favourite carries its mark in its rail row and sorts first.
@@ -286,6 +288,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Acceptance Criteria:**
 - [ ] The franchise overlay shows a line with a dot per entry, alternating above and below, with platform logos under the year.
 - [x] Mainline, Extended and All chips each show their count; exactly one is selected.
+- [x] The mouse wheel scrolls the timeline: down goes right, up goes left, with a soft stop at either end.
 - [ ] Verify in the running app.
 
 #### US-035: Owned on Steam too
@@ -947,4 +950,4 @@ QA's retest is what moves these stories to Verified. Recall was 70.59 percent (6
 ## 10. Open questions
 
 - Does the startup and rail-hover stutter stay away in a Release build started without a debugger (US-002, US-022)?
-- Should the context menu carry more than favouriting (Play, Open Folder, Hide) later?
+- Should the context menu also carry "Hide and ignore" later?

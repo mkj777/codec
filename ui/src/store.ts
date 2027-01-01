@@ -428,6 +428,10 @@ function chooseLaunch(what: string, path: string, folder: string | null) {
   patch(game, { ...kept, Executable: path, FolderLocation: folder, LaunchScript: imported, UseLaunchScriptOverride: false, UseExecutableOverride: launcher });
 }
 
+/** What the play button of a game does. Until the drive has answered, which takes a while when it sleeps, an installed game counts as ready to play. */
+export const useLaunch = (game?: Detail) =>
+  useApp((s) => (game ? s.launches[game.Id] : undefined)) ?? game?.Launch ?? (game?.IsInstalled ? "play" : undefined);
+
 /** Starts a game. How it went arrives later, as a `played` message. */
 export function play(id: string) {
   set({ failed: null });
