@@ -14,8 +14,8 @@ export function ContextMenu() {
   const shown = last.game;
   const detail = useMemo(() => (last.menu ? (ask("game", last.menu.game) as Detail | undefined) : undefined), [last.menu]);
   const launch = useLaunch(detail);
-  const starts = !!launch && launch !== "none";
-  const folder = !!detail?.FolderLocation;
+  const starts = launch === "play" || launch === "install";
+  const folder = !!detail?.IsInstalled && !!detail.FolderLocation;
   const rows = 1 + Number(starts) + Number(folder);
   const left = Math.min(last.menu?.x ?? 0, innerWidth - MENU.width - 8);
   const top = Math.min(last.menu?.y ?? 0, innerHeight - (MENU.frame + rows * MENU.row) - 8);
