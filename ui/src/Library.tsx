@@ -5,7 +5,7 @@ import type { PictureTones } from "./native";
 import { tell } from "./native";
 import { Button, useWindowed } from "./parts";
 import { ago, favouritesFirst, story, unplayed } from "./shelf";
-import { type Game, play, scan, set, share, useAnswer, useApp, useProgress, useReady } from "./store";
+import { type Game, play, scan, set, share, useAnswer, useApp, useInstalling, useProgress, useReady } from "./store";
 
 const INSET = 32;
 const GAP = 24;
@@ -30,14 +30,18 @@ export function Library() {
   const ready = useApp((s) => s.ready);
   const asked = useApp((s) => s.choice ?? s.query);
   const begun = useApp((s) => s.begun);
+  const installing = useInstalling();
   const [width, setWidth] = useState(0);
   const inner = width - INSET * 2;
   const large = fit(inner, LARGE);
   const { next, games } = useMemo(() => {
     if (answer) return { next: [], games: answer.games };
     const next = unplayed(all, begun).slice(0, large.columns);
-    return { next, games: all.filter((g) => g.installed && !next.includes(g)).sort(favouritesFirst) };
-  }, [all, answer, begun, large.columns]);
+    return { next, games: [
+      ...all.filter((g) => !g.installed && installing.has(g.steam)).sort(favouritesFirst),
+      ...all.filter((g) => g.installed && !next.includes(g)).sort(favouritesFirst),
+    ] };
+  }, [all, answer, begun, installing, large.columns]);
   const { columns, row } = next.length ? fit(inner, SMALL) : large;
   const lead = TOP + (next.length ? large.row - GAP + BETWEEN : 0);
   const changes = useRef({ columns, count: 0 });

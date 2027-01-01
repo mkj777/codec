@@ -3,6 +3,7 @@
 mod autostart;
 mod calm;
 mod core;
+mod download;
 mod file;
 mod launch;
 mod library;

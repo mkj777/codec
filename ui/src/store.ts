@@ -520,12 +520,19 @@ export function back() {
 
 export const isConnected = (s: Pick<State, "steam" | "settings">) => s.steam.token && !!s.settings.SteamAccountName;
 
+/** The Steam ids of the games on their way. It stays the same while they only get further. */
+export function useInstalling() {
+  const ids = useApp((s) => s.installing.map((g) => g.id).join());
+  return useMemo(() => new Set(ids ? ids.split(",").map(Number) : []), [ids]);
+}
+
 export function useReady(): Game[] {
   const games = useApp((s) => s.games);
+  const installing = useInstalling();
   const connected = useApp(isConnected);
   return useMemo(
-    () => games.filter((g) => !g.hidden && g.cover && (connected || g.installed || !g.owned)),
-    [games, connected],
+    () => games.filter((g) => !g.hidden && g.cover && (connected || g.installed || !g.owned || installing.has(g.steam))),
+    [games, connected, installing],
   );
 }
 

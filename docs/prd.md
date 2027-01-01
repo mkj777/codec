@@ -323,7 +323,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Acceptance Criteria:**
 - [ ] For an uninstalled Steam game the action reads "Install through Steam" and asks Steam to install it.
 - [ ] A failed request shows "Steam install request failed".
-- [ ] While Steam installs the game, its page says "Installing" instead of "Install", and so does its cover wherever it shows. Once something has loaded it adds the share, and the page also how much of how much. A paused download offers "Install" again.
+- [ ] While Steam installs the game, its page says "Installing" instead of "Install", and so does its cover wherever it shows. It also stands on the shelf from then on, in front of the installed games. Once something has loaded it adds the share, and the page also how much of how much. A paused download offers "Install" again.
 - [ ] Verify in the running app.
 
 #### US-041a: Uninstall a Steam game

@@ -12,12 +12,15 @@ use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetV
 use windows::Win32::System::Threading::{INFINITE, WaitForMultipleObjects};
 use windows::core::{PCWSTR, w};
 
+use crate::download::Downloads;
 use crate::launch::is_steam_running;
 
 /// Steam writes several files in a row, and it writes again and again while it downloads.
 const SETTLE: Duration = Duration::from_secs(1);
 /// How often to look whether a library is back, on a drive that was unplugged for example.
 const ABSENCE: Duration = Duration::from_secs(60);
+/// How often to look how far a download is, for as long as it moves.
+const PROGRESS: Duration = Duration::from_secs(2);
 /// Windows waits for no more at once.
 const MOST: usize = 64;
 /// Set in StateFlags once every file is there; it stays set while an update waits or loads.
@@ -28,7 +31,7 @@ const AT_REST: u32 = 1 | 512 | 2048;
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum State {
     Installed,
-    Installing { done: u64, total: u64 },
+    Installing { total: u64 },
     Away,
 }
 
@@ -109,10 +112,7 @@ fn state(manifest: &Path) -> Option<State> {
     Some(match number("StateFlags")? as u32 {
         flags if flags & FULLY_INSTALLED != 0 => State::Installed,
         flags if flags & AT_REST != 0 => State::Away,
-        _ => {
-            let total = number("BytesToDownload").unwrap_or(0);
-            State::Installing { done: number("BytesDownloaded").unwrap_or(0).min(total), total }
-        }
+        _ => State::Installing { total: number("BytesToDownload").unwrap_or(0) },
     })
 }
 
@@ -153,12 +153,14 @@ impl Seen {
         (changed, whole)
     }
 
-    fn installing(&self, libraries: &[PathBuf]) -> Vec<Install> {
-        let manifests = libraries.iter().filter_map(|library| self.0.get(library)).flatten();
-        let on_their_way = manifests.filter_map(|(name, state)| match *state {
-            Some(State::Installing { done, total }) => {
+    /// The games on their way, with the library each one goes to.
+    fn installing<'a>(&self, libraries: &'a [PathBuf]) -> Vec<(&'a PathBuf, Install)> {
+        let manifests = libraries.iter().filter_map(|library| Some((library, self.0.get(library)?)));
+        let manifests = manifests.flat_map(|(library, manifests)| manifests.iter().map(move |(name, state)| (library, name, state)));
+        let on_their_way = manifests.filter_map(|(library, name, state)| match *state {
+            Some(State::Installing { total }) => {
                 let id = name.strip_prefix("appmanifest_")?.strip_suffix(".acf")?.parse().ok()?;
-                Some(Install { id, done, total })
+                Some((library, Install { id, done: 0, total }))
             }
             _ => None,
         });
@@ -204,9 +206,12 @@ pub fn watch(tell: impl Fn(News) + Send + 'static) {
 fn follow(root: impl Fn() -> Option<PathBuf>, tell: impl Fn(News)) {
     let mut seen = Seen::default();
     let mut told = Vec::new();
+    let mut downloads = Downloads::default();
+    let mut pause = PROGRESS;
     let mut is_first = true;
     loop {
-        let folders = root().map(|root| libraries(&root)).unwrap_or_default();
+        let steam = root();
+        let folders = steam.as_deref().map(libraries).unwrap_or_default();
         // Before looking, so that nothing slips through in between.
         let bells = Bells::hang(&folders);
         let (is_new, whole) = seen.look(&folders);
@@ -217,12 +222,22 @@ fn follow(root: impl Fn() -> Option<PathBuf>, tell: impl Fn(News)) {
         // Steam leaves a download as it is when it ends, so as long as there is one, Steam has to be looked for too.
         let on_their_way = seen.installing(&folders);
         let is_left = !on_their_way.is_empty();
-        let installing = if is_left && is_running() { on_their_way } else { Vec::new() };
+        downloads.keep(|id| on_their_way.iter().any(|(_, game)| game.id == id));
+        let mut installing = Vec::new();
+        if is_left && is_running() {
+            for (library, mut game) in on_their_way {
+                game.done = downloads.done(steam.as_deref().unwrap_or(library), library, game.id).min(game.total);
+                installing.push(game);
+            }
+        }
+        // One that waits in Steam's queue is looked at less and less often.
+        pause = if installing == told { (pause * 2).min(ABSENCE) } else { PROGRESS };
         if installing != told {
             told = installing.clone();
             tell(News::Installing(installing));
         }
-        bells.wait((is_left || !whole || bells.0.len() < folders.len() || folders.is_empty()).then_some(ABSENCE));
+        let is_partial = !whole || bells.0.len() < folders.len() || folders.is_empty();
+        bells.wait(if is_left { Some(pause) } else { is_partial.then_some(ABSENCE) });
         std::thread::sleep(SETTLE);
     }
 }
@@ -237,10 +252,6 @@ mod tests {
     fn write(library: &Path, id: u32, flags: u32) {
         let content = format!("\"AppState\"\n{{\n\t\"appid\"\t\t\"{id}\"\n\t\"StateFlags\"\t\t\"{flags}\"\n\t\"installdir\"\t\t\"Portal 2\"\n}}\n");
         std::fs::write(library.join(format!("appmanifest_{id}.acf")), content).unwrap();
-    }
-
-    fn install(id: u32, done: u64, total: u64) -> Install {
-        Install { id, done, total }
     }
 
     /// A Steam with two library folders.
@@ -261,22 +272,23 @@ mod tests {
         let (root, folders) = steam("steam-look");
         assert_eq!(libraries(&root), folders);
         let mut seen = Seen::default();
+        let installing = |seen: &Seen| seen.installing(&folders).into_iter().map(|(_, game)| (game.id, game.total)).collect::<Vec<_>>();
         write(&folders[1], 620, 1026);
         seen.look(&folders);
 
         write(&folders[1], 620, 1026 | 1 << 20);
         assert_eq!(seen.look(&folders), (false, true));
-        assert_eq!(seen.installing(&folders), [install(620, 0, 0)]);
-        let loading = "\"AppState\"\n{\n\t\"StateFlags\"\t\t\"1026\"\n\t\"BytesToDownload\"\t\t\"5000000000\"\n\t\"BytesDownloaded\"\t\t\"1250000000\"\n}\n";
+        assert_eq!(installing(&seen), [(620, 0)]);
+        let loading = "\"AppState\"\n{\n\t\"StateFlags\"\t\t\"1026\"\n\t\"BytesToDownload\"\t\t\"5000000000\"\n}\n";
         std::fs::write(folders[1].join("appmanifest_620.acf"), loading).unwrap();
         assert_eq!(seen.look(&folders), (false, true));
-        assert_eq!(seen.installing(&folders), [install(620, 1_250_000_000, 5_000_000_000)]);
+        assert_eq!(installing(&seen), [(620, 5_000_000_000)]);
         write(&folders[1], 620, 1026 | 512);
         assert_eq!(seen.look(&folders), (false, true));
-        assert!(seen.installing(&folders).is_empty());
+        assert!(installing(&seen).is_empty());
         write(&folders[1], 620, 4);
         assert_eq!(seen.look(&folders), (true, true));
-        assert!(seen.installing(&folders).is_empty());
+        assert!(installing(&seen).is_empty());
         write(&folders[1], 620, 6);
         assert_eq!(seen.look(&folders), (false, true));
 
@@ -305,7 +317,7 @@ mod tests {
         write(&folders[0], 620, 4);
         assert_eq!(next(), News::Changed);
         write(&folders[1], 400, 1026);
-        assert_eq!(next(), News::Installing(vec![install(400, 0, 0)]));
+        assert_eq!(next(), News::Installing(vec![Install { id: 400, done: 0, total: 0 }]));
         write(&folders[1], 400, 4);
         assert_eq!((next(), next()), (News::Changed, News::Installing(vec![])));
         assert!(told.recv_timeout(Duration::from_millis(1500)).is_err());
