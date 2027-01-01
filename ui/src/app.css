@@ -13,7 +13,8 @@
   --star: #d4a832;
   --name: #f2b88a;
   --name-fill: #5a2800;
-  --danger: #f2607a;
+  --danger: #d96c66;
+  --danger-fill: #b0433f;
   --ink: #ffffff;
   --ink-soft: #ffffffcc;
   --ink-quiet: #ffffffb3;
@@ -90,6 +91,7 @@
   --color-primary-text: var(--primary-text);
   --color-primary-wash: var(--primary-wash);
   --color-danger: var(--danger);
+  --color-danger-fill: var(--danger-fill);
   --color-ink: var(--ink);
   --color-ink-soft: var(--ink-soft);
   --color-ink-quiet: var(--ink-quiet);
@@ -143,8 +145,7 @@
   .name {
     color: var(--name);
   }
-  .bg-primary .name,
-  .bg-danger .name {
+  .bg-primary .name {
     color: var(--name-fill);
   }
 }
