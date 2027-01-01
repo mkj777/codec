@@ -3,7 +3,7 @@ import type { ComponentChildren } from "preact";
 import { useState } from "react";
 import { tell } from "./native";
 import { IconButton, MenuItem, Reveal } from "./parts";
-import { type Detail, hide, patch, set } from "./store";
+import { type Detail, hide, patch, set, uninstall } from "./store";
 import { size } from "./text";
 
 /** What starts when the player presses Play, in words. */
@@ -77,7 +77,8 @@ export function GameSettings({ game }: { game: Detail }) {
           <Label>LIBRARY</Label>
           <div class="mt-2 grid grid-cols-2 gap-2">
             <Act wide disabled={!game.FolderLocation} onClick={() => tell("folder", game.Id)}>Open Folder</Act>
-            <Act wide strong onClick={() => setSure(true)}>Hide and ignore</Act>
+            {game.Uninstalls && <Act wide onClick={() => uninstall(game)}>Uninstall</Act>}
+            <Act wide strong across={!!game.Uninstalls} onClick={() => setSure(true)}>Hide and ignore</Act>
           </div>
           <Reveal open={sure} rise class="popup menu absolute right-0 bottom-0 left-0 z-1 rounded-medium p-3">
             <Value>Are you sure?</Value>
@@ -96,11 +97,11 @@ export function GameSettings({ game }: { game: Detail }) {
 const Label = (props: { children: string }) => <h3 class="text-[11px] leading-[15px] font-semibold tracking-[0.44px] text-primary-text">{props.children}</h3>;
 const Value = (props: { children: ComponentChildren }) => <span class="block text-[13px] leading-[18px] font-semibold">{props.children}</span>;
 
-const Act = (props: { wide?: boolean; strong?: boolean; disabled?: boolean; onClick: () => void; children: string }) => (
+const Act = (props: { wide?: boolean; strong?: boolean; across?: boolean; disabled?: boolean; onClick: () => void; children: string }) => (
   <button
     disabled={props.disabled}
     onClick={props.onClick}
-    class={`flex items-center justify-center rounded-small border font-semibold transition-colors duration-150 disabled:opacity-40 ${props.wide ? "h-9 text-[13px]" : "h-[30px] px-3 text-[12px]"} ${
+    class={`flex items-center justify-center rounded-small border font-semibold transition-colors duration-150 disabled:opacity-40 ${props.wide ? "h-9 text-[13px]" : "h-[30px] px-3 text-[12px]"} ${props.across ? "col-span-2" : ""} ${
       props.strong
         ? "border-primary-line bg-primary-wash text-primary-text hover:border-primary hover:text-ink"
         : "border-line bg-surface text-ink-soft hover:border-line-strong hover:bg-wash hover:text-ink"

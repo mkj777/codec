@@ -49,6 +49,7 @@ export type Message =
   | { on: "steam"; state: string; background: boolean; message?: string; done: number; total: number }
   | { on: "steam-code"; rows: string[] }
   | { on: "played"; id: string; state: "play" | "install" | "failed"; title?: string; detail?: string }
+  | { on: "uninstall"; failed?: boolean; title: string; detail: string }
   | { on: "launch"; id: string; state: "play" | "install" | "broken" | "none" }
   | { on: "picked"; what: string; path: string | null; folder: string | null }
   | { on: "update"; status: "Checking" | "Downloading" | "Ready" | "NoUpdateFound" | "Error" | "DevelopmentMode"; percent: number; asked: boolean }
@@ -69,7 +70,7 @@ export function ask<K extends keyof Answers>(name: K, value?: unknown): Answers[
   return answer === undefined ? undefined : JSON.parse(answer);
 }
 
-export const tell = (name: "patch" | "settings" | "core" | "pick" | "play" | "folder" | "reset" | "start-over" | "quit", value?: unknown) =>
+export const tell = (name: "patch" | "settings" | "core" | "pick" | "play" | "uninstall" | "folder" | "reset" | "start-over" | "quit", value?: unknown) =>
   void globalThis.native?.invoke(name, value);
 
 export const kept = globalThis.native?.invoke("kept");

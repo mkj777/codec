@@ -126,7 +126,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 **Acceptance Criteria:**
 - [ ] An uninstalled game's cover rests in greyscale and takes its colour back under the pointer.
 - [x] Install states refresh in the background after launch.
-- [x] When Steam has installed or removed a game of the library, in whichever of its library folders, its page, cover and rail row follow within a few seconds, without a scan, and also while Sundown is in the tray.
+- [ ] When Steam has installed or removed a game of the library, in whichever of its library folders, its page, cover and rail row follow within a few seconds, without a scan, and also while Sundown is in the tray.
 - [x] A game Steam is still downloading for the first time does not say "Play". One with a waiting or running update stays installed.
 - [x] A library folder that cannot be reached leaves its games as they are.
 - [ ] Verify in the running app.
@@ -184,7 +184,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 
 **Acceptance Criteria:**
 - [ ] Right-clicking a cover or a rail row opens Sundown's own context menu at the pointer with "Add to favourites" or "Remove from favourites"; right-click is the only way to favourite.
-- [ ] Above it the menu offers "Play", or "Install" for an owned Steam game that is not installed, which do what the button on the game page does, and "Open folder". An entry that cannot do anything for the game is absent.
+- [ ] Above it the menu offers "Play", or "Install" for an owned Steam game that is not installed, which do what the button on the game page does, and "Open folder"; below it "Uninstall" for an installed Steam game. An entry that cannot do anything for the game is absent.
 - [ ] The menu stays inside the window near its edges.
 - [ ] Right-clicking a rail row opens the menu; elsewhere in the rail a right-click does nothing.
 - [ ] The menu does not open while a modal surface is open; clicking outside or Escape closes it.
@@ -324,6 +324,18 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - [ ] For an uninstalled Steam game the action reads "Install through Steam" and asks Steam to install it.
 - [ ] A failed request shows "Steam install request failed".
 - [ ] Verify in the running app.
+
+#### US-041a: Uninstall a Steam game
+**Status:** Built, unverified
+**Description:** As a player, I want to uninstall a Steam game from Sundown, so that I get its space back without looking for it in Steam.
+
+**Acceptance Criteria:**
+- [x] An installed Steam game offers "Uninstall" in its context menu and in Game Settings. A game that is not installed or comes from elsewhere does not.
+- [ ] Sundown asks first, names the game and says that Steam removes it. Cancel changes nothing.
+- [x] Steam does the uninstalling (`steam://uninstall/<id>`); Sundown never deletes a game's files or saves.
+- [ ] Afterwards the game shows as not installed without a scan (US-012) and an owned one stays in the library with "Install".
+- [ ] When Steam cannot be asked, a notice says so.
+- [ ] Verify with a real Steam game.
 
 #### US-042: Launch Steam quietly
 **Status:** Built, unverified
@@ -836,12 +848,12 @@ The website lives in `website/` and presents the app under its new name, Sundown
 - FR-4: Sundown must take every metadata field and asset from the source ladder Steam, IGDB, RAWG, SteamGridDB, with a game's own local icon files directly after Steam for icons.
 - FR-5: Sundown must show installed games as a cover grid with favourites first, let a search or one of its choices fill the grid instead, and show the play history in the rail.
 - FR-6: The history must contain only games with a last-played time, newest first, grouped by time.
-- FR-7: Sundown must launch a game through its platform's URI or its executable or the player's launch script, and must request installs from Steam for uninstalled Steam games.
+- FR-7: Sundown must launch a game through its platform's URI or its executable or the player's launch script, and must request installs from Steam for uninstalled Steam games and uninstalls for installed ones.
 - FR-8: Sundown must record the last-played time on every launch it starts and take Steam's play history during sync.
 - FR-9: Sundown must sign in to Steam only by QR code, keep the token encrypted with DPAPI, and use it to sync owned games and achievements.
 - FR-10: Sundown must let the player hide a game from all views and scans and restore it from Options.
 - FR-11: Sundown must report background work through notices with one activity and one progress value.
-- FR-12: Sundown must ask for confirmation in the app before hiding a game, disconnecting Steam or resetting.
+- FR-12: Sundown must ask for confirmation in the app before hiding or uninstalling a game, disconnecting Steam or resetting.
 - FR-13: Sundown must offer two colour-only designs, Classic and Warm, switchable live and saved in settings.
 - FR-14: Sundown must save and restore window placement, rail width, design and the Options toggles.
 - FR-15: Sundown must update itself through Velopack and remove its data on uninstall.

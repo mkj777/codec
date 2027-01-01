@@ -71,6 +71,34 @@ pub fn target(game: &Fields) -> Target {
     existing(script.filter(|_| riot)).or_else(|| existing(program)).map_or_else(missing, Target::File)
 }
 
+/// Who uninstalls a game, and the address that asks for it. None for a game that is not here or whose source has no such address.
+fn uninstaller(game: &Fields) -> Option<(&'static str, String)> {
+    let source = game.get("ImportedFrom").and_then(Value::as_str).unwrap_or_default().to_lowercase();
+    let steam = game.get("SteamID").and_then(Value::as_u64).filter(|_| source.starts_with("steam"));
+    game.get("IsInstalled").and_then(Value::as_bool).filter(|installed| *installed)?;
+    steam.map(|id| ("Steam", format!("steam://uninstall/{id}")))
+}
+
+/// The launcher that can uninstall a game.
+pub fn uninstalls(game: &Fields) -> Option<&'static str> {
+    uninstaller(game).map(|(launcher, _)| launcher)
+}
+
+/// Asks the launcher of a game to uninstall it and says what the player should be told.
+pub fn uninstall(game: &Fields) -> Value {
+    let name = game.get("Name").and_then(Value::as_str).unwrap_or_default();
+    let asked = uninstaller(game).map(|(launcher, address)| (launcher, execute(OsStr::new(&address), None, None)));
+    match asked {
+        Some((launcher, true)) => json!({ "title": format!("Asked {launcher} to uninstall"), "detail": name }),
+        Some((launcher, false)) => json!({
+            "failed": true,
+            "title": format!("Couldn't ask {launcher} to uninstall {name}"),
+            "detail": format!("Check that {launcher} is installed and signed in, then try again."),
+        }),
+        None => json!({ "failed": true, "title": format!("Couldn't uninstall {name}"), "detail": "It is no longer installed." }),
+    }
+}
+
 /// How the play button should look.
 pub fn state(game: &Fields) -> &'static str {
     match target(game) {
@@ -209,5 +237,16 @@ mod tests {
         assert_eq!(of(json!({ "ImportedFrom": "Heuristic Scan", "Executable": program, "IsInstalled": false })), Target::Broken(program));
         assert_eq!(of(json!({ "ImportedFrom": "Manual", "Executable": "C:\\nicht\\da.exe" })), Target::Broken("C:\\nicht\\da.exe".into()));
         assert_eq!(of(json!({ "ImportedFrom": "Manual" })), Target::None);
+    }
+
+    #[test]
+    fn us_041a_only_an_installed_steam_game_can_be_uninstalled() {
+        let of = |value: Value| uninstaller(value.as_object().unwrap());
+        let address = Some(("Steam", "steam://uninstall/620".to_owned()));
+        assert_eq!(of(json!({ "ImportedFrom": "Steam", "SteamID": 620, "IsInstalled": true })), address);
+        assert_eq!(of(json!({ "ImportedFrom": "Steam", "SteamID": 620, "IsInstalled": false, "IsSteamOwned": true })), None);
+        assert_eq!(of(json!({ "ImportedFrom": "Steam", "IsInstalled": true })), None);
+        assert_eq!(of(json!({ "ImportedFrom": "Epic Games", "SteamID": 620, "EpicAppId": "a", "IsInstalled": true })), None);
+        assert_eq!(of(json!({ "ImportedFrom": "Heuristic Scan", "SteamID": 620, "IsInstalled": true })), None);
     }
 }

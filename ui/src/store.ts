@@ -51,7 +51,7 @@ export type Question = {
   refuse?: () => void;
 };
 /** What the page of a game shows: everything stored about it, and what its play button does. */
-export type Detail = GameRecord & { Id: string; Name: string; Launch?: "play" | "install" | "broken" | "none" };
+export type Detail = GameRecord & { Id: string; Name: string; Launch?: "play" | "install" | "broken" | "none"; /** The launcher that can uninstall it. */ Uninstalls?: string | null };
 
 type State = {
   games: Game[];
@@ -279,6 +279,10 @@ export function receive(message: Message) {
     case "played":
       showPlayed(message);
       break;
+    case "uninstall":
+      if (message.failed) notify({ id: "action", kind: "error", text: message.title, ownText: true, detail: message.detail, closes: true });
+      else notify({ id: "action", kind: "info", text: message.title, detail: message.detail, ownDetail: true, hides: true });
+      break;
     case "launch":
       set((s) => ({ launches: { ...s.launches, [message.id]: message.state } }));
       break;
@@ -447,6 +451,19 @@ export function play(id: string) {
   set({ failed: null });
   if (globalThis.native) tell("play", id);
   else receive({ on: "played", id, state: "play" });
+}
+
+/** Its launcher takes the game from the disk. Sundown only asks for it and notices by itself when it is gone. */
+export function uninstall({ Id, Name, Uninstalls }: Detail) {
+  set({
+    question: {
+      title: `Uninstall ${Name}?`,
+      text: `${Uninstalls} removes the game from your PC. To only take it out of the library, use Hide and ignore in Game Settings.`,
+      yes: "Uninstall",
+      danger: true,
+      answer: () => tell("uninstall", Id),
+    },
+  });
 }
 
 function showPlayed({ id, state, title, detail }: Extract<Message, { on: "played" }>) {

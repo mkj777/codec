@@ -103,7 +103,8 @@ impl App {
             "game" => {
                 let id = value.as_str()?.to_owned();
                 let game = game(&id)?;
-                let answer = Value::Object(game.clone());
+                let mut answer = Value::Object(game.clone());
+                answer["Uninstalls"] = launch::uninstalls(&game).into();
                 self.answer_later(move || Some(json!({ "on": "launch", "id": id, "state": launch::state(&game) })));
                 Some(answer)
             }
@@ -138,6 +139,15 @@ impl App {
                     let mut answer = launch::play(game.as_ref(), quiet.as_deref());
                     answer["on"] = "played".into();
                     answer["id"] = id.into();
+                    Some(answer)
+                });
+                None
+            }
+            "uninstall" => {
+                let game = game(value.as_str()?)?;
+                self.answer_later(move || {
+                    let mut answer = launch::uninstall(&game);
+                    answer["on"] = "uninstall".into();
                     Some(answer)
                 });
                 None
