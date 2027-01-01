@@ -161,6 +161,7 @@ function Go({ game }: { game: Game }) {
       disabled={busy}
       class={`go ${busy ? "busy" : ""}`}
       onClick={() => {
+        if (busy) return;
         setBusy(true);
         play(game.id);
       }}

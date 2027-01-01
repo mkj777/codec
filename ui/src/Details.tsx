@@ -60,17 +60,18 @@ function PlayButton({ game }: { game: Detail }) {
     const timer = setTimeout(() => setFeedback(null), answers[feedback][1]);
     return () => clearTimeout(timer);
   }, [feedback]);
+  const progress = useProgress(Number(game.SteamID));
   if (!launch || launch === "none") return null;
   const installing = launch === "installing";
-  const progress = useProgress(Number(game.SteamID));
   const busy = installing || feedback === "play" || feedback === "install";
   const Icon = launch === "install" ? Download : Play;
   return (
     <button
       disabled={busy}
-      aria-busy={installing}
       data-tip={feedback && !installing ? "" : tips[launch]}
       onClick={() => {
+        // Blitz also reports clicks on a disabled button.
+        if (busy) return;
         answer();
         setFeedback(launch === "install" ? "install" : "play");
         play(game.Id);
