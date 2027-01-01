@@ -313,7 +313,7 @@ const closing: Question = {
   title: "Keep Sundown open?",
   text: "Sundown can stay in the tray when you close the window, so it opens at once the next time.",
   yes: "Keep open",
-  no: "Close Sundown",
+  no: "Close",
   answer: () => closeWith(true),
   refuse: () => closeWith(false),
 };

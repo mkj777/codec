@@ -21,6 +21,8 @@ Sundown ships two designs and a design changes colours only: no layout, type, ra
 - **Classic**: near-black grey and one accent, so the covers bring the colour and Sundown is still known without its name. Canvas `#1E1E20`, surface `#242427`, raised `#2B2B2E`, rail `#17171A`, white text, muted `#949398`. The accent is a calm orange-red from Shrimp's fur, `#D95F43`, with dark `#1F0D08` label text; it marks what is active, when something was played, and the next step. Small labels on a card take its lighter step `#E4745A`; behind the marked action of Game Settings it lies as a 16 % wash, and nowhere else as a surface. Danger is a cooler, pinker `#F2607A`, so it is not taken for the accent. Washes and lines are white alpha. Gold belongs to the favourite star and to warnings, nothing else.
 - **Warm**: the palette below. Code and `settings.json` call it `Codec`.
 
+The name has a colour of its own: wherever a text in the app says "Sundown", the word is a light peach, the evening sun (`#F2B88A`, in Warm `#FFBD80`), and on a filled button its dark step. Size, weight and the rest of the sentence stay. It is not the accent and marks nothing that can be clicked. `ui/src/name.ts` tints every text the interface draws, so no text does it by hand; a game's own title and texts Windows draws stay as they are.
+
 The palette values in the next section, and in the colour table under Tokens, are those of Warm.
 
 - Background: `#1C1A17`

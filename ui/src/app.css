@@ -11,6 +11,8 @@
   --primary-wash: #d95f4329;
   --on-primary: #1f0d08;
   --star: #d4a832;
+  --name: #f2b88a;
+  --name-fill: #5a2800;
   --danger: #f2607a;
   --ink: #ffffff;
   --ink-soft: #ffffffcc;
@@ -44,6 +46,8 @@
   --primary-text: #e76c2b;
   --primary-wash: #e76c2b29;
   --on-primary: #221e19;
+  --name: #ffbd80;
+  --name-fill: #5c2a00;
   --ink: #f3edc9;
   --ink-soft: #f3edc9cc;
   --ink-quiet: #f3edc9b3;
@@ -82,6 +86,7 @@
   --color-primary: var(--primary);
   --color-on-primary: var(--on-primary);
   --color-star: var(--star);
+  --color-name: var(--name);
   --color-primary-text: var(--primary-text);
   --color-primary-wash: var(--primary-wash);
   --color-danger: var(--danger);
@@ -131,6 +136,16 @@
   button {
     font: inherit;
     text-align: inherit;
+  }
+}
+
+@layer components {
+  .name {
+    color: var(--name);
+  }
+  .bg-primary .name,
+  .bg-danger .name {
+    color: var(--name-fill);
   }
 }
 
