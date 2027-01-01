@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 import { create } from "zustand";
-import { ask, type GameRecord, type Message, type Start, searchable, tell, toGame, windowAction } from "./native";
+import { ask, type GameRecord, type Install, type Message, type Start, searchable, tell, toGame, windowAction } from "./native";
 import { dismiss, dismissWork, notify, percent } from "./notice";
-import { choice, favouritesFirst } from "./shelf";
+import { choice, favouritesFirst, fromSteam, isOnItsWay } from "./shelf";
 
 /** What the shelf and the rail know about every game. */
 export type Game = {
@@ -13,6 +13,8 @@ export type Game = {
   /** The name as the search reads it. */
   words: string;
   source: string;
+  /** Its number on Steam, 0 without one. */
+  steam: number;
   installed: boolean;
   owned: boolean;
   favourite: boolean;
@@ -20,6 +22,8 @@ export type Game = {
   cover: string | null;
   icon: string | null;
   played: string | null;
+  /** When it was last installed, if Sundown knew it before. */
+  fetched: string | null;
   added: string;
   size: number;
   /** Seconds the main story takes; 0 when nobody knows. */
@@ -51,7 +55,7 @@ export type Question = {
   refuse?: () => void;
 };
 /** What the page of a game shows: everything stored about it, and what its play button does. */
-export type Detail = GameRecord & { Id: string; Name: string; Launch?: "play" | "install" | "broken" | "none" };
+export type Detail = GameRecord & { Id: string; Name: string; Launch?: "play" | "install" | "broken" | "none"; /** The launcher that can uninstall it. */ Uninstalls?: string | null };
 
 type State = {
   games: Game[];
@@ -81,6 +85,8 @@ type State = {
   loading: string[];
   /** What the play button of a game does, once its drive has answered. */
   launches: Record<string, NonNullable<Detail["Launch"]>>;
+  /** The games Steam is installing now. */
+  installing: Install[];
   /** The game that would not start just now. */
   failed: string | null;
   welcome: "hello" | "scanning" | "done" | null;
@@ -92,8 +98,8 @@ type State = {
 };
 
 const fresh: Omit<Game, "id" | "name" | "key" | "words"> = {
-  source: "", installed: false, owned: false, favourite: false, hidden: false,
-  cover: null, icon: null, played: null, added: "", size: 0, length: 0, program: "",
+  source: "", steam: 0, installed: false, owned: false, favourite: false, hidden: false,
+  cover: null, icon: null, played: null, fetched: null, added: "", size: 0, length: 0, program: "",
 };
 
 export const useApp = create<State>()(() => ({
@@ -118,6 +124,7 @@ export const useApp = create<State>()(() => ({
   importing: { active: false, scanning: false, added: 0, left: 0, outcome: "None" },
   loading: [],
   launches: {},
+  installing: [],
   failed: null,
   welcome: null,
   resetting: false,
@@ -147,10 +154,11 @@ export function begin(start: Start) {
     ready: true,
     welcome: welcome ? "hello" : null,
     arrived: !!start.afterReset,
+    installing: start.installing ?? [],
     steam: { token: start.steam, busy: false, waiting: false, share: null, code: null },
   });
   // Games on the shelf mean the first start is over, even when it was cut off before its last click.
-  if (games.length && !start.settings.OnboardingCompleted && !unreadable) configure({ OnboardingCompleted: true, ScanOnStartup: true });
+  if (games.length && !start.settings.OnboardingCompleted && !unreadable) configure({ LaunchSteamSilent: start.settings.LaunchSteamSilent ?? true, OnboardingCompleted: true, ScanOnStartup: true });
   if (start.administrator)
     notify({ id: "admin", kind: "warning", text: "Running as Administrator", detail: "Some features may not work correctly.", closes: true });
   if (unreadable)
@@ -239,12 +247,26 @@ const addProblems: Record<string, Parameters<typeof notify>[0]> = {
 };
 
 let reached = 0;
+const SETTLES = 4000;
+/** The games the player asked to uninstall. */
+const leaving = new Set<string>();
 
 export function receive(message: Message) {
   switch (message.on) {
-    case "game":
+    case "game": {
+      const before = now().games.find((g) => g.id === message.id);
       merge(message.id, message.set);
+      if (before?.installed && message.set.IsInstalled === false) showUninstalled(before);
       break;
+    }
+    case "installing": {
+      const { installing } = now();
+      const ended = installing.filter((old) => !message.games.some((g) => g.id === old.id));
+      set({ installing: [...ended, ...message.games] });
+      // The core says a moment later that a finished game is installed. Until then it is not offered for installing.
+      if (ended.length) setTimeout(() => set({ installing: now().installing.filter((g) => !ended.includes(g)) }), SETTLES);
+      break;
+    }
     case "gone":
       set((s) => ({
         games: s.games.filter((g) => g.id !== message.id),
@@ -278,6 +300,10 @@ export function receive(message: Message) {
       break;
     case "played":
       showPlayed(message);
+      break;
+    case "uninstall":
+      if (message.failed) notify({ id: "action", kind: "error", text: message.title, ownText: true, detail: message.detail, closes: true });
+      else notify({ id: "action", kind: "info", text: message.title, detail: message.detail, ownDetail: true, hides: true });
       break;
     case "launch":
       set((s) => ({ launches: { ...s.launches, [message.id]: message.state } }));
@@ -439,14 +465,36 @@ function chooseLaunch(what: string, path: string, folder: string | null) {
 }
 
 /** What the play button of a game does. Until the drive has answered, which takes a while when it sleeps, an installed game counts as ready to play. */
-export const useLaunch = (game?: Detail) =>
-  useApp((s) => (game ? s.launches[game.Id] : undefined)) ?? game?.Launch ?? (game?.IsInstalled ? "play" : undefined);
+export function useLaunch(game?: Detail) {
+  const known = useApp((s) => (game ? s.launches[game.Id] : undefined));
+  const installing = useApp((s) => !!game && !game.IsInstalled && fromSteam(String(game.ImportedFrom ?? "")) && s.installing.some((g) => g.id === Number(game.SteamID)));
+  return installing ? "installing" : (known ?? game?.Launch ?? (game?.IsInstalled ? "play" : undefined));
+}
+
+/** How far Steam is with a game, once it has loaded something. */
+export const useProgress = (steam: number) =>
+  useApp((s) => s.installing.find((g) => g.id === steam && g.done > 0));
+export const share = (install: Install) => `${Math.floor(install.share * 100)}%`;
 
 /** Starts a game. How it went arrives later, as a `played` message. */
 export function play(id: string) {
   set({ failed: null });
   if (globalThis.native) tell("play", id);
   else receive({ on: "played", id, state: "play" });
+}
+
+/** Its launcher asks the player and takes the game from the disk. Sundown notices by itself when it is gone. */
+export function uninstall(id: string) {
+  leaving.add(id);
+  tell("uninstall", id);
+}
+
+/** Says that a game is gone when the player waits for it. Without Steam's library its page has nothing left to offer, so it closes. */
+function showUninstalled({ id, name, source }: Game) {
+  const isOpen = now().game === id;
+  if (!leaving.delete(id) && !isOpen) return;
+  notify({ id: "action", kind: "done", text: "Uninstalled", detail: name, ownDetail: true, hides: true });
+  if (isOpen && /^steam/i.test(source) && !isConnected(now())) set({ game: null, overlay: null });
 }
 
 function showPlayed({ id, state, title, detail }: Extract<Message, { on: "played" }>) {
@@ -473,12 +521,19 @@ export function back() {
 
 export const isConnected = (s: Pick<State, "steam" | "settings">) => s.steam.token && !!s.settings.SteamAccountName;
 
+/** The Steam ids of the games on their way. It stays the same while they only get further. */
+export function useInstalling() {
+  const ids = useApp((s) => s.installing.map((g) => g.id).join());
+  return useMemo(() => new Set(ids ? ids.split(",").map(Number) : []), [ids]);
+}
+
 export function useReady(): Game[] {
   const games = useApp((s) => s.games);
+  const installing = useInstalling();
   const connected = useApp(isConnected);
   return useMemo(
-    () => games.filter((g) => !g.hidden && g.cover && (connected || g.installed || !g.owned)),
-    [games, connected],
+    () => games.filter((g) => !g.hidden && g.cover && (connected || g.installed || !g.owned || isOnItsWay(g, installing))),
+    [games, connected, installing],
   );
 }
 

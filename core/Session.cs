@@ -33,6 +33,7 @@ internal sealed partial class Session
     private readonly Dictionary<Guid, byte[]> _sent;
     private readonly Channel<string?> _inbox = Channel.CreateUnbounded<string?>();
     private readonly SemaphoreSlim _installStates = new(1, 1);
+    private readonly SemaphoreSlim _steamInstallStates = new(1, 1);
     private readonly PriorityPause _artworkPause = new();
     private readonly long _began = Environment.TickCount64;
     private byte[] _sentSettings;
@@ -178,6 +179,9 @@ internal sealed partial class Session
                 string path = Text("path");
                 Start("add", () => AddAsync(path));
                 break;
+            case "installs":
+                Start("install states", RefreshSteamInstallStatesAsync);
+                break;
             case "covers":
                 Start("covers", RefreshCoversAsync);
                 break;
@@ -311,6 +315,7 @@ internal sealed partial class Session
 
     private async Task MaintainAsync(bool scan)
     {
+        await StepAsync("install states of Steam", RefreshSteamInstallStatesAsync);
         HashSet<Guid> lost = Read(() => _games.Where(game => !game.IsHidden && game.IsFullyImported && HasLostArtwork(game)).Select(game => game.Id).ToHashSet());
         await Task.WhenAll(
             StepAsync("lost artwork", () => RefreshArtworkAsync(lost, force: false)),
@@ -330,10 +335,19 @@ internal sealed partial class Session
 
     private async Task RefreshInstallStatesAsync()
     {
-        await _installStates.WaitAsync();
+        await RefreshSteamInstallStatesAsync();
+        await RefreshInstallStatesAsync(_installStates, game => !game.IsSteamLaunchTarget);
+    }
+
+    /// <summary>Apart from the others, because it only reads manifests and the player may be waiting for it.</summary>
+    private Task RefreshSteamInstallStatesAsync() => RefreshInstallStatesAsync(_steamInstallStates, game => game.IsSteamLaunchTarget);
+
+    private async Task RefreshInstallStatesAsync(SemaphoreSlim turn, Func<Game, bool> isMeant)
+    {
+        await turn.WaitAsync();
         try
         {
-            List<Game> copies = Copies();
+            List<Game> copies = Copies().Where(isMeant).ToList();
             var seen = copies.ToDictionary(game => game.Id, game => (game.IsInstalled, game.FolderLocation));
             IReadOnlyList<InstallStateUpdate> updates = await _services.InstallState.CheckAsync(copies);
             Change(() => updates.Select(update =>
@@ -347,7 +361,7 @@ internal sealed partial class Session
         }
         finally
         {
-            _installStates.Release();
+            turn.Release();
         }
     }
 }

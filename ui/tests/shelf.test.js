@@ -26,6 +26,17 @@ test("US-021: the history names each stretch once and ends with what was never p
   assert.deepEqual(ids(history(games, now)), ["This week", "today", "monday", "2025", "old", "Never played", "never"]);
 });
 
+test("US-021a: downloads stand on top until they are played or two weeks old", () => {
+  const games = [
+    game("coming", { installed: false, steam: 7 }), game("away", { installed: false, steam: 8 }),
+    game("new", { fetched: before(3), played: before(9) }), game("newer", { fetched: before(1) }),
+    game("played", { fetched: before(3), played: before(2) }), game("old", { fetched: before(20) }),
+    game("removed", { installed: false, fetched: before(1) }),
+  ];
+  const expected = ["Downloads", "coming", "newer", "new", "This week", "played", "Never played", "old", "away", "removed"];
+  assert.deepEqual(ids(history(games, now, new Set([7]))), expected);
+});
+
 test("US-021: before anything was played every game stands under one heading, installed ones first", () => {
   const games = [game("away", { installed: false }), game("b"), game("a", { source: "Epic Games" })];
   assert.deepEqual(ids(history(games, now)), ["Never played", "a", "b", "away"]);

@@ -591,7 +591,17 @@ aside > div > button:focus-visible {
 }
 
 .play {
-  &:active {
+  &.waiting:hover {
+    background: color-mix(in srgb, var(--chrome), var(--ink) 8%);
+    color: var(--ink);
+  }
+  &.waiting:hover svg {
+    color: var(--primary-text);
+  }
+  &.waiting:hover span {
+    color: var(--ink-soft);
+  }
+  &:not(.waiting):active {
     transform: scale(0.985);
   }
 }

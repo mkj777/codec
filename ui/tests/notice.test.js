@@ -6,7 +6,7 @@ registerHooks({
   resolve: (name, context, next) =>
     next(name === "react" ? "preact/compat" : name.startsWith("./") && context.parentURL.includes("/src/") ? `${name}.ts` : name, context),
 });
-const { receive, scan } = await import("../src/store.ts");
+const { receive, scan, useApp } = await import("../src/store.ts");
 const { useNotices } = await import("../src/notice.ts");
 
 const report = (more) =>
@@ -40,4 +40,50 @@ test("a search in the background that finds nothing says nothing and leaves no o
   report({ background: true });
   ended("Completed", { background: true });
   assert.deepEqual(cards(), []);
+});
+
+test("a game that leaves the disk says so, and its page closes only without Steam's library", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const record = { Id: "a", Name: "Portal", ImportedFrom: "Steam", SteamID: 400, IsInstalled: true, IsSteamOwned: true };
+  const left = { on: "game", id: "a", set: { IsInstalled: false } };
+  for (const [token, page] of [[false, null], [true, "a"]]) {
+    receive({ on: "game", id: "a", set: record });
+    useApp.setState({ game: "a", settings: { SteamAccountName: "player" }, steam: { ...useApp.getState().steam, token } });
+    receive(left);
+    assert.equal(useApp.getState().game, page);
+    assert.deepEqual(cards(), ["done: Uninstalled"]);
+    t.mock.timers.tick(5000);
+  }
+  receive({ on: "game", id: "a", set: record });
+  useApp.setState({ game: null });
+  receive(left);
+  assert.deepEqual(cards(), []);
+});
+
+test("a finished download counts as installing until the core has looked", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const installing = () => useApp.getState().installing.map((g) => g.id);
+  receive({ on: "installing", games: [{ id: 400, done: 0, total: 0, share: 0, speed: 0 }] });
+  t.mock.timers.tick(10_000);
+  assert.deepEqual(installing(), [400]);
+  receive({ on: "installing", games: [] });
+  assert.deepEqual(installing(), [400]);
+  t.mock.timers.tick(10_000);
+  assert.deepEqual(installing(), []);
+});
+
+test("a finished download keeps its full grace while another one reports", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const installing = () => useApp.getState().installing.map((g) => g.id);
+  const at = (id, done) => ({ id, done, total: 10, share: done / 10, speed: 1 });
+  receive({ on: "installing", games: [at(400, 1), at(500, 1)] });
+  receive({ on: "installing", games: [at(500, 2)] });
+  t.mock.timers.tick(3000);
+  receive({ on: "installing", games: [at(500, 3)] });
+  assert.deepEqual(installing(), [400, 500]);
+  t.mock.timers.tick(1000);
+  assert.deepEqual(installing(), [500]);
+  receive({ on: "installing", games: [] });
+  t.mock.timers.tick(4000);
+  assert.deepEqual(installing(), []);
 });

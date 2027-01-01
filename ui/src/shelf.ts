@@ -6,6 +6,10 @@ export const byName = (a: Game, b: Game) => compare(a.key, b.key) || compare(a.i
 export const favouritesFirst = (a: Game, b: Game) => +b.favourite - +a.favourite || byName(a, b);
 const shortest = (a: Game, b: Game) => (a.length || Infinity) - (b.length || Infinity) || byName(a, b);
 
+export const fromSteam = (source: string) => /^steam/i.test(source);
+/** Steam installs only its own entry of a game, not one from elsewhere that carries the same number. */
+export const isOnItsWay = (g: Game, installing: Set<number>) => fromSteam(g.source) && installing.has(g.steam);
+
 export const story = (game: Game) => (game.length ? `${Math.max(1, Math.round(game.length / 3600))} h` : "");
 
 /** One way to look at the library that the search offers: which games, in which order, and what their covers say. */
@@ -51,16 +55,26 @@ export function ago(played: string, now = new Date()) {
   return years === 1 ? "A year ago" : `${years} years ago`;
 }
 
-/** Every game under the stretch of time it was last played in, latest first, and what was never played at the end, installed games before the others. */
-export function history(games: Game[], now = new Date()): (string | Game)[] {
+const RECENT = 14 * DAY;
+/** Installed lately and not played since. */
+const isFresh = (g: Game, now: Date) =>
+  g.installed && !!g.fetched && +now - Date.parse(g.fetched) < RECENT && !(g.played && Date.parse(g.played) > Date.parse(g.fetched));
+
+/** Downloads first: what is on its way, then what has arrived and was not played since, latest first. Then every other game under the stretch of time it was last played in, latest first, and what was never played at the end, installed games before the others. */
+export function history(all: Game[], now = new Date(), installing = new Set<number>()): (string | Game)[] {
+  const isComing = (g: Game) => !g.installed && isOnItsWay(g, installing);
+  const downloads = all.filter((g) => isComing(g) || isFresh(g, now));
+  downloads.sort((a, b) => +isComing(b) - +isComing(a) || compare(b.fetched ?? "", a.fetched ?? "") || byName(a, b));
+  const games = all.filter((g) => !downloads.includes(g));
   const order = (a: Game, b: Game) => compare(b.played ?? "", a.played ?? "") || (a.played ? 0 : +b.installed - +a.installed) || byName(a, b);
   let last = "";
-  return [...games].sort(order).flatMap((game) => {
+  const played = games.sort(order).flatMap((game) => {
     const at = game.played ? span(game.played, now) : "Never played";
     if (at === last) return [game];
     last = at;
     return [at, game];
   });
+  return downloads.length ? ["Downloads", ...downloads, ...played] : played;
 }
 
 /** Installed and never played, shortest first. Only Steam tells what was played without Sundown, so only its games can be called unplayed. */

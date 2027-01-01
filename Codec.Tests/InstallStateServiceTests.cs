@@ -126,12 +126,62 @@ namespace Codec.Tests
 
             Assert.Single(await CheckAsync(game)).ApplyTo(game);
             Assert.False(game.IsInstalled);
+            Assert.Null(game.InstalledUtc);
 
             InstallSteamApp(_libraryA, AppId, "Hogwarts Legacy");
             Assert.Single(await CheckAsync(game)).ApplyTo(game);
 
             Assert.True(game.IsInstalled);
             Assert.Equal(folder, game.FolderLocation);
+            Assert.Equal(DateTime.UtcNow, game.InstalledUtc!.Value, TimeSpan.FromMinutes(1));
+        }
+
+        [Theory]
+        [InlineData(false, 0, 66662933)]
+        [InlineData(false, 500, 66662933)]
+        [InlineData(true, 0, 66662933)]
+        [InlineData(true, 500, 500)]
+        public async Task Steam_SizeOfAnInstallation_ComesFromTheManifestUnlessOneWasMeasured(bool wasInstalled, long known, long expected)
+        {
+            AddLibrary(_libraryA, AppId);
+            Game game = SteamGame(wasInstalled, InstallSteamApp(_libraryA, AppId, "Hogwarts Legacy", size: 66662933));
+            game.FolderSize = known;
+
+            foreach (InstallStateUpdate update in await CheckAsync(game))
+                update.ApplyTo(game);
+
+            Assert.True(game.IsInstalled);
+            Assert.Equal(expected, game.FolderSize);
+            Assert.Empty(await CheckAsync(game));
+        }
+
+        [Theory]
+        [InlineData(1026, false)]
+        [InlineData(1042, false)]
+        [InlineData(4, true)]
+        [InlineData(6, true)]
+        [InlineData(1030, true)]
+        public async Task Steam_CountsAsInstalledOnlyOnceEveryFileIsThere(int stateFlags, bool isInstalled)
+        {
+            AddLibrary(_libraryA);
+            AddLibrary(_libraryB, AppId);
+            string folder = InstallSteamApp(_libraryB, AppId, "Hogwarts Legacy", stateFlags: stateFlags);
+            Game game = SteamGame(isInstalled: !isInstalled, folder);
+
+            Assert.Equal(isInstalled, Assert.Single(await CheckAsync(game)).IsInstalled);
+            string list = Path.Combine(_libraryA, "steamapps", "libraryfolders.vdf");
+            Assert.Equal(isInstalled ? 1 : 0, (await new SteamScanner(list).ScanAsync(cancellationToken: TestContext.Current.CancellationToken)).Count);
+        }
+
+        [Fact]
+        public async Task Steam_ManifestBeingWritten_IsReadWithoutBeingLocked()
+        {
+            AddLibrary(_libraryA, AppId);
+            string folder = InstallSteamApp(_libraryA, AppId, "Hogwarts Legacy");
+            string manifest = Path.Combine(_libraryA, "steamapps", $"appmanifest_{AppId}.acf");
+            using var steam = new FileStream(manifest, FileMode.Open, FileAccess.Write, FileShare.Read);
+
+            Assert.True(Assert.Single(await CheckAsync(SteamGame(isInstalled: false, folder))).IsInstalled);
         }
 
         [Fact]
@@ -282,7 +332,7 @@ namespace Codec.Tests
             File.WriteAllLines(path, lines);
         }
 
-        private static string InstallSteamApp(string library, int appId, string installDir, bool populate = true)
+        private static string InstallSteamApp(string library, int appId, string installDir, bool populate = true, int stateFlags = 4, long size = 0)
         {
             File.WriteAllLines(Path.Combine(library, "steamapps", $"appmanifest_{appId}.acf"),
             [
@@ -290,7 +340,9 @@ namespace Codec.Tests
                 "{",
                 $"\t\"appid\"\t\t\"{appId}\"",
                 $"\t\"name\"\t\t\"{installDir}\"",
+                $"\t\"StateFlags\"\t\t\"{stateFlags}\"",
                 $"\t\"installdir\"\t\t\"{installDir}\"",
+                $"\t\"SizeOnDisk\"\t\t\"{size}\"",
                 "}"
             ]);
 

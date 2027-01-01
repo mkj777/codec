@@ -6,8 +6,8 @@ import { GameSettings } from "./GameSettings";
 import { Media } from "./Media";
 import { ask, type PictureTones } from "./native";
 import { Hairline, IconButton, openLink, Reveal, usePulse } from "./parts";
-import { type Detail, play, set, useApp, useLaunch } from "./store";
-import { controller, count, date, platforms, playtime } from "./text";
+import { type Detail, play, set, share, useApp, useLaunch, useProgress } from "./store";
+import { controller, count, date, platforms, playtime, sizeOf, speed } from "./text";
 
 export function Details() {
   const id = useApp((s) => s.game);
@@ -45,7 +45,7 @@ const shade = (light = 0, strongest: number) =>
   Math.min(1, Math.max(0, (light - 0.22) / 0.4)) * strongest;
 
 const answers = { play: ["Launching", 12_000], install: ["Requesting", 4000], failed: ["Failed", 1400] } as const;
-const tips = { play: "Launch game", install: "Install through Steam", broken: "Missing launch target", none: "" };
+const tips = { play: "Launch game", install: "Install through Steam", installing: "Steam is installing it", broken: "Missing launch target", none: "" };
 
 function PlayButton({ game }: { game: Detail }) {
   const [pulse, answer] = usePulse();
@@ -60,22 +60,33 @@ function PlayButton({ game }: { game: Detail }) {
     const timer = setTimeout(() => setFeedback(null), answers[feedback][1]);
     return () => clearTimeout(timer);
   }, [feedback]);
+  const progress = useProgress(Number(game.SteamID));
   if (!launch || launch === "none") return null;
-  const busy = feedback === "play" || feedback === "install";
+  const installing = launch === "installing";
+  const busy = installing || feedback === "play" || feedback === "install";
   const Icon = launch === "install" ? Download : Play;
   return (
     <button
       disabled={busy}
-      data-tip={feedback ? "" : tips[launch]}
+      data-tip={feedback && !installing ? "" : tips[launch]}
       onClick={() => {
+        // Blitz also reports clicks on a disabled button.
+        if (busy) return;
         answer();
         setFeedback(launch === "install" ? "install" : "play");
         play(game.Id);
       }}
-      class={`${pulse} play absolute bottom-5 left-5 flex h-11 min-w-[116px] items-center justify-center gap-[9px] rounded-full px-5 text-[15px] font-semibold`}
+      class={`${pulse} play ${installing ? "waiting" : ""} absolute bottom-5 left-5 flex h-11 min-w-[116px] items-center justify-center gap-[9px] rounded-full px-5 text-[15px] font-semibold`}
     >
       {busy ? <LoaderCircle size={16} strokeWidth={1.75} class="spin" /> : <Icon size={16} strokeWidth={1.75} />}
-      {feedback ? answers[feedback][0] : launch === "install" ? "Install" : "Play"}
+      {installing ? "Installing" : feedback ? answers[feedback][0] : launch === "install" ? "Install" : "Play"}
+      {installing && progress && (
+        <span class="ml-[3px] flex gap-3 text-[13px] text-muted">
+          <span>{share(progress)}</span>
+          <span>{sizeOf(progress.done, progress.total)}</span>
+          {progress.speed > 0 && <span>{speed(progress.speed)}</span>}
+        </span>
+      )}
     </button>
   );
 }

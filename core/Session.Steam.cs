@@ -201,16 +201,23 @@ internal sealed partial class Session
         Change(() => found.Select(item =>
         {
             Game fresh = item.Game;
+            // The copy may be older than what is installed by now.
+            void Merge(Game current)
+            {
+                fresh.IsInstalled = current.IsInstalled;
+                fresh.FolderLocation = current.FolderLocation;
+                current.MergeFetchedMetadataFrom(fresh);
+            }
             if (_games.Find(game => game.Id == fresh.Id) is { } existing)
             {
-                existing.MergeFetchedMetadataFrom(fresh);
+                Merge(existing);
                 return existing;
             }
             if (fresh.SteamID is int appId && _games.Find(game => game.SteamID == appId) is { } scanned)
             {
                 if (fresh.IsFullyImported)
                 {
-                    scanned.MergeFetchedMetadataFrom(fresh);
+                    Merge(scanned);
                 }
                 else
                 {

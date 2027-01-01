@@ -9,6 +9,9 @@ declare global {
 
 export type GameRecord = Record<string, unknown>;
 
+/** A game on its way, by its Steam id: the bytes loaded so far, and which share is installed, from 0 to 1, and the bytes per second. */
+export type Install = { id: number; done: number; total: number; share: number; speed: number };
+
 export type Start = {
   games: GameRecord[];
   settings: Partial<Settings>;
@@ -21,6 +24,8 @@ export type Start = {
   quiet: boolean;
   /** Animations are switched off in Windows. */
   still: boolean;
+  /** The games Steam is installing now. */
+  installing?: Install[];
   /** A reset has just emptied Sundown. */
   afterReset?: boolean;
 };
@@ -49,6 +54,8 @@ export type Message =
   | { on: "steam"; state: string; background: boolean; message?: string; done: number; total: number }
   | { on: "steam-code"; rows: string[] }
   | { on: "played"; id: string; state: "play" | "install" | "failed"; title?: string; detail?: string }
+  | { on: "uninstall"; failed?: boolean; title: string; detail: string }
+  | { on: "installing"; games: Install[] }
   | { on: "launch"; id: string; state: "play" | "install" | "broken" | "none" }
   | { on: "picked"; what: string; path: string | null; folder: string | null }
   | { on: "update"; status: "Checking" | "Downloading" | "Ready" | "NoUpdateFound" | "Error" | "DevelopmentMode"; percent: number; asked: boolean }
@@ -69,7 +76,7 @@ export function ask<K extends keyof Answers>(name: K, value?: unknown): Answers[
   return answer === undefined ? undefined : JSON.parse(answer);
 }
 
-export const tell = (name: "patch" | "settings" | "core" | "pick" | "play" | "folder" | "reset" | "start-over" | "quit", value?: unknown) =>
+export const tell = (name: "patch" | "settings" | "core" | "pick" | "play" | "uninstall" | "folder" | "reset" | "start-over" | "quit", value?: unknown) =>
   void globalThis.native?.invoke(name, value);
 
 export const kept = globalThis.native?.invoke("kept");
@@ -103,6 +110,7 @@ export function toGame(record: GameRecord): Partial<Game> {
   }
   if ("Id" in record) game.id = String(record.Id);
   if ("ImportedFrom" in record) game.source = String(record.ImportedFrom ?? "");
+  if ("SteamID" in record) game.steam = Number(record.SteamID) || 0;
   if ("IsInstalled" in record) game.installed = !!record.IsInstalled;
   if ("IsSteamOwned" in record) game.owned = !!record.IsSteamOwned;
   if ("IsFavorite" in record) game.favourite = !!record.IsFavorite;
@@ -110,6 +118,7 @@ export function toGame(record: GameRecord): Partial<Game> {
   if ("LibCapsuleCache" in record) game.cover = (record.LibCapsuleCache as string) || null;
   if ("LibIconCache" in record) game.icon = (record.LibIconCache as string) || null;
   if ("LastPlayedUtc" in record) game.played = (record.LastPlayedUtc as string) || null;
+  if ("InstalledUtc" in record) game.fetched = (record.InstalledUtc as string) || null;
   if ("DateAdded" in record) game.added = String(record.DateAdded ?? "");
   if ("FolderSize" in record) game.size = Number(record.FolderSize) || 0;
   if ("TimeToCompleteMainStory" in record) game.length = Number(record.TimeToCompleteMainStory) || 0;

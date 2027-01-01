@@ -4,8 +4,8 @@ import { menuOn } from "./input";
 import type { PictureTones } from "./native";
 import { tell } from "./native";
 import { Button, useWindowed } from "./parts";
-import { ago, favouritesFirst, story, unplayed } from "./shelf";
-import { type Game, play, scan, set, useAnswer, useApp, useReady } from "./store";
+import { ago, favouritesFirst, fromSteam, isOnItsWay, story, unplayed } from "./shelf";
+import { type Game, play, scan, set, share, useAnswer, useApp, useInstalling, useProgress, useReady } from "./store";
 
 const INSET = 32;
 const GAP = 24;
@@ -30,14 +30,18 @@ export function Library() {
   const ready = useApp((s) => s.ready);
   const asked = useApp((s) => s.choice ?? s.query);
   const begun = useApp((s) => s.begun);
+  const installing = useInstalling();
   const [width, setWidth] = useState(0);
   const inner = width - INSET * 2;
   const large = fit(inner, LARGE);
   const { next, games } = useMemo(() => {
     if (answer) return { next: [], games: answer.games };
     const next = unplayed(all, begun).slice(0, large.columns);
-    return { next, games: all.filter((g) => g.installed && !next.includes(g)).sort(favouritesFirst) };
-  }, [all, answer, begun, large.columns]);
+    return { next, games: [
+      ...all.filter((g) => !g.installed && isOnItsWay(g, installing)).sort(favouritesFirst),
+      ...all.filter((g) => g.installed && !next.includes(g)).sort(favouritesFirst),
+    ] };
+  }, [all, answer, begun, installing, large.columns]);
   const { columns, row } = next.length ? fit(inner, SMALL) : large;
   const lead = TOP + (next.length ? large.row - GAP + BETWEEN : 0);
   const changes = useRef({ columns, count: 0 });
@@ -121,14 +125,16 @@ function EmptyShelf() {
 /** Without `says` the cover tells about itself only under the pointer: when it was played, or where it can be had. */
 const Cover = memo(({ game, says }: { game: Game; says?: string }) => {
   const [art, setArt] = useState<string>();
-  const hint = says || (!game.installed ? game.source : game.played ? ago(game.played) : story(game));
+  const installing = useApp((s) => !game.installed && fromSteam(game.source) && s.installing.some((g) => g.id === game.steam));
+  const progress = useProgress(game.steam);
+  const hint = installing ? (progress ? `Installing ${share(progress)}` : "Installing") : says || (!game.installed ? game.source : game.played ? ago(game.played) : story(game));
   return (
     <div class={`cover ${game.installed ? "" : "away"}`} style={art ? { "--art": art } : undefined} {...menuOn(game.id)}>
       <button aria-label={game.name} class="face" onClick={() => set({ game: game.id, overlay: null })}>
         <img src={game.cover!} onLoad={(e) => setArt((e as PictureTones).accent)} />
       </button>
-      {hint && <span class={`says ${says ? "always" : ""}`}>{hint}</span>}
-      <Go game={game} />
+      {hint && <span class={`says ${says || installing ? "always" : ""}`}>{hint}</span>}
+      {!installing && <Go game={game} />}
     </div>
   );
 });
@@ -155,6 +161,7 @@ function Go({ game }: { game: Game }) {
       disabled={busy}
       class={`go ${busy ? "busy" : ""}`}
       onClick={() => {
+        if (busy) return;
         setBusy(true);
         play(game.id);
       }}
