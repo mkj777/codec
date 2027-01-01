@@ -8,6 +8,13 @@
 - New features reach main only through a pull request, never by a direct push, and are released only by a version tag.
 - No project-specific memories should be saved outside the project directory. Add them to this CLAUDE.md at the Bottom. If any are already saved there, add them to this CLAUDE.md.
 
+## Release notes
+
+- Every release description follows the pattern of the earlier ones. Before a release, read the last few with `gh release view <tag>` and write the new one the same way: icon with the three intro lines beside it, "What's new?", the link to the issues.
+- The release workflow publishes GitHub's generated notes. Replace them with `gh release edit <tag> --notes-file <file>` as soon as the release is out.
+- Only list what players notice, in short lines: "added …", "improved …", "bug where … fixed". No pull request list, nothing about website or CI.
+- The icon and "Refer to" stand on the same line in the source. With a blank line between them GitHub pushes the text down.
+
 ## The README contains only:
 
 1. Name and one sentence on what it is. What it solves, not how it works internally.
