@@ -625,10 +625,22 @@ aside > div > button:focus-visible {
     animation: rise 0.4s var(--ease-codec) 1.48s both;
   }
 }
-/* A reset: the library flies out in large pieces, then the greeting comes in. */
-@keyframes leave-down {
+/* A reset: the library leaves piece by piece, then the greeting comes in. */
+@keyframes leave-fade {
   to {
-    transform: translateY(100vh);
+    opacity: 0;
+  }
+}
+@keyframes leave-row {
+  to {
+    opacity: 0;
+    transform: translateX(-36px);
+  }
+}
+@keyframes leave-cover {
+  to {
+    opacity: 0;
+    transform: translateY(56px) scale(0.9);
   }
 }
 @keyframes leave-side {
@@ -639,16 +651,16 @@ aside > div > button:focus-visible {
 .arrive h1,
 .arrive p,
 .arrive button {
-  animation: rise 0.55s var(--ease-codec) backwards;
+  animation: rise 0.7s var(--ease-codec) backwards;
 }
 .arrive p {
-  animation-delay: 0.1s;
+  animation-delay: 0.15s;
 }
 .arrive button {
-  animation-delay: 0.2s;
+  animation-delay: 0.3s;
 }
 .arrive img {
-  animation: slide-in 0.7s var(--ease-codec) 0.15s backwards;
+  animation: slide-in 0.9s var(--ease-codec) 0.2s backwards;
 }
 @keyframes slide-in {
   from {

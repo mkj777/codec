@@ -99,4 +99,4 @@ One line per decision: `YYYY-MM-DD: decision — short reason`. Oldest first.
 2026-12-28: The address of the website's preview picture carries a short hash of the picture — Discord and others keep a preview by its address and went on showing the old one.
 2027-01-01: The tray icon is there whenever Sundown runs, also with the window open and with Close to tray off; Close to tray only decides what the close button does.
 2027-01-01: A reset runs in the open window and builds the interface anew instead of restarting the program — the restart looked like a crash, and a new page leaves nothing of the old library behind.
-2027-01-01: During a reset the sidebar flies out as one and the shelf row by row, then the greeting comes in; there is no sunset — one sees the library go, and large pieces read as one movement.
+2027-01-01: During a reset names and covers leave one by one and the sidebar slides out, then the greeting comes in; there is no sunset — one sees the library go, and the sun was more than the moment needs.

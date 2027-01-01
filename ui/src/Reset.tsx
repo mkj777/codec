@@ -3,28 +3,26 @@ import { tell } from "./native";
 import { useApp } from "./store";
 
 /** As long as the library takes to leave. */
-const EMPTYING = 950;
+const EMPTYING = 2200;
 
-/** Sends the sidebar off to the left as one and the shelf down row by row, the lowest first, and returns how to bring them back. */
+/** Sends off what is on screen, one piece after the other and the sidebar last, and returns how to bring it back. */
 function clear() {
+  const rail = document.getElementById("rail")!;
+  const shelf = document.querySelector<HTMLElement>("main")!;
   const gone: HTMLElement[] = [];
-  const send = (element: HTMLElement, name: string, delay: number) => {
-    element.style.animation = `${name} 520ms cubic-bezier(0.5, 0, 0.75, 0) ${Math.round(delay)}ms both`;
+  const send = (element: HTMLElement, name: string, lasts: number, delay: number) => {
+    element.style.animation = `${name} ${lasts}ms cubic-bezier(0.5, 0, 0.75, 0) ${Math.round(delay)}ms both`;
     gone.push(element);
   };
-  send(document.getElementById("rail")!, "leave-side", 120);
-  const shelf = document.querySelector<HTMLElement>("main")!;
-  const seen = (selector: string) =>
-    [...shelf.querySelectorAll<HTMLElement>(selector)]
-      .map((element) => ({ element, top: Math.round(element.getBoundingClientRect().top) }))
-      .filter((piece) => piece.top < innerHeight);
-  const covers = seen(".cover");
-  const rows = [...new Set(covers.map((cover) => cover.top))].sort((a, b) => a - b);
-  const apart = Math.min(100, 300 / Math.max(1, rows.length - 1));
-  for (const { element, top } of [...covers, ...seen("h2")]) {
-    const row = Math.max(0, rows.findIndex((r) => r >= top));
-    send(element, "leave-down", 120 + Math.max(0, rows.length - 1 - row) * apart);
-  }
+  const leave = (root: HTMLElement, selector: string, name: string, lasts: number, from: number, step: number, within: number) => {
+    const seen = [...root.querySelectorAll<HTMLElement>(selector)].filter((e) => e.getBoundingClientRect().top < innerHeight);
+    const apart = Math.min(step, within / Math.max(1, seen.length));
+    seen.forEach((element, i) => send(element, name, lasts, from + i * apart));
+  };
+  leave(shelf, "h2", "leave-fade", 420, 200, 0, 0);
+  leave(rail, "h2,button", "leave-row", 380, 200, 45, 1150);
+  leave(shelf, ".cover", "leave-cover", 520, 350, 105, 1350);
+  send(rail, "leave-side", 500, 1650);
   return () => gone.forEach((element) => (element.style.animation = "come-back 0.22s ease-out"));
 }
 
