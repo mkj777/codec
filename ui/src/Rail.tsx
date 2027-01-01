@@ -208,7 +208,7 @@ const Row = memo(({ game, on }: { game: Game; on: boolean }) => (
     ) : (
       <span class="size-5 flex-none rounded-[4px] bg-wash" />
     )}
-    <span class="min-w-0 flex-1 truncate">{game.name}</span>
+    <span data-own class="min-w-0 flex-1 truncate">{game.name}</span>
     {game.favourite && <Star size={12} strokeWidth={1.75} class="flex-none text-star" />}
   </button>
 ));
