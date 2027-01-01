@@ -325,6 +325,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - [ ] For an uninstalled Steam game the action reads "Install through Steam" and asks Steam to install it.
 - [ ] A failed request shows "Steam install request failed".
 - [ ] While Steam installs the game, its page says "Installing" instead of "Install", and so does its cover wherever it shows. It also stands on the shelf from then on, in front of the installed games. Once something has loaded it adds the share that is installed, the same number Steam shows, and the page also how much is downloaded and how fast. A paused download offers "Install" again.
+- [ ] Once the player has confirmed Steam's dialog, Sundown comes back to the front and Steam's window is minimized again if it was not open before. Nothing moves when the player has gone on to another program meanwhile.
 - [ ] Verify in the running app.
 
 #### US-041a: Uninstall a Steam game

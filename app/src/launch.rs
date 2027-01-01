@@ -99,6 +99,14 @@ pub fn uninstall(game: &Fields) -> Value {
     }
 }
 
+/// The Steam id of a game that starting would install. None in a test, which never reaches Steam.
+pub fn installs(game: &Fields) -> Option<u32> {
+    match target(game) {
+        Target::Address { install: true, .. } if !is_test() => game.get("SteamID")?.as_u64()?.try_into().ok(),
+        _ => None,
+    }
+}
+
 /// How the play button should look.
 pub fn state(game: &Fields) -> &'static str {
     match target(game) {

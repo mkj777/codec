@@ -62,6 +62,8 @@ While the greeting of a first start is on screen, the interface sends `prepare`:
 
 `app/src/steam.rs` lets Windows report writes in the `steamapps` folder of every Steam library and sleeps until then, so it costs nothing while Steam rests. It waits a second for Steam to finish writing and compares which games have a manifest whose `StateFlags` say that every file is there. Only when that differs does it send `installs`, and the core checks the Steam games as it does after every start. Which games are on their way goes straight to the interface as `installing` and is never stored. Steam's own count of the bytes stays at 0 until the end, so `download.rs` adds up the chunks that Steam lists beside the download (`downloading/state_<app>_<depot>.patch`) with the sizes from its depot manifests (`depotcache`). The gigabytes count what is loaded, the share what lies unpacked in the files, as in Steam. Both formats are undocumented: when one changes, only the numbers are missing. It looks every few seconds while a download moves, and less and less often while it waits. A library that is missing keeps what was last seen of it and is looked for once a minute.
 
+Steam comes to the front to ask where to install a game. It writes the manifest once that is answered, which is the sign for `focus.rs` to bring Sundown back, but only for a game Sundown asked for and only while Steam still is in front.
+
 The variable `CODEC_STEAM` names another folder as Steam's, which is how `scripts/steam.mjs` stands in for it.
 
 ## Starting with Windows
