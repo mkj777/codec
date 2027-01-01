@@ -1,6 +1,6 @@
 # PRD: Sundown
 
-Status as of 2026-12-13, branch `feat/avalonia-ui-migration`. This document records what Sundown is and does today. It is the reference for finishing the Avalonia migration: every user story carries a status, and its acceptance criteria are the checks to run before the migration counts as done. How things look and move is in `design-system.md`, how they are built in `architecture.md`, and why in `decisions.md`.
+Status as of 2026-12-13, branch `feat/avalonia-ui-migration`. This document records what Sundown is and does today. It is the reference for finishing the Avalonia migration: every user story carries a status, and its acceptance criteria are the checks to run before the migration counts as done. How things look and move is in `design-system.md`, how they are built in `architecture.md`, and why in `decisions/` and, up to 2027-01-01, in `decisions.md`.
 
 ## 1. Introduction
 

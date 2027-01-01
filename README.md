@@ -179,7 +179,7 @@ Then the search. Looking through the PC was never the problem, that takes 0.15 s
 
 ## What it decided
 
-Since August, decisions get one dated line each in [docs/decisions.md](docs/decisions.md). These made Sundown what it is.
+Every decision is written down with its reason: new ones as a file each in [docs/decisions/](docs/decisions/), those up to the start of 2027 in [docs/decisions.md](docs/decisions.md). These made Sundown what it is.
 
 | Sundown | because |
 |---|---|

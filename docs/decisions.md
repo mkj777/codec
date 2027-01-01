@@ -1,6 +1,6 @@
 # Decisions
 
-One line per decision: `YYYY-MM-DD: decision — short reason`. Oldest first.
+Closed archive of the decisions up to 2027-01-01, oldest first. Newer ones are one file each in [decisions/](decisions/).
 
 2026-08-11: Replace WinUI with Avalonia — more freedom than WinUI, so the app can sit closer to the modern desktop stack (Electron, Tauri) in look and feel.
 2026-09-07: Codec stays opaque, no Mica — at a tint that keeps the palette it is invisible, at one where it reads it turns the rail and caption neutral grey.

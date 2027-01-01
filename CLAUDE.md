@@ -1,8 +1,8 @@
 ## Way of working
 
-- Docs live only in /docs: architecture.md, design-system.md, decisions.md, prd.md
-- Do not create new .md files. Update the existing ones.
-- Record decisions as one dated line in decisions.md
+- Docs live only in /docs: architecture.md, design-system.md, prd.md, and one file per decision in /docs/decisions
+- Do not create new .md files, except for decisions. Update the existing ones.
+- Record each decision as its own new file `docs/decisions/YYYY-MM-DD-short-slug.md`: the decision as the `#` heading, the short reason below it. Never add to `docs/decisions.md`, it is the closed archive up to 2027-01-01. Do not keep an index of the files, it would conflict like the old list did.
 - No Code Comments unless its small explanations about complex functions that do something or smth. no justifications, no decisions inside code comments.
 - Commit messages in Conventional Commits format (feat:, fix:, refactor:, style:, chore:, docs:, ...).
 - New features reach main only through a pull request, never by a direct push, and are released only by a version tag.
