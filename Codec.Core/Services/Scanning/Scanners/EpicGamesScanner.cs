@@ -42,6 +42,8 @@ namespace Codec.Services.Scanning.Scanners
             @"C:\Program Files\Epic Games\Launcher"
         };
 
+        private static readonly string[] NonGameCategories = { "addons", "engines", "plugins" };
+
         private readonly Func<string?> _manifestsPathProvider;
         private readonly Func<string?> _launcherPathProvider;
         private readonly IReadOnlyList<string> _launcherInstallDirs;
@@ -99,7 +101,8 @@ namespace Codec.Services.Scanning.Scanners
             // Epic is installed from here on: without the new launcher, a folder that cannot be listed propagates
             // so the scan reports Epic as unchecked, while one bad manifest only skips that game.
             string? root = _rootProvider();
-            foreach (EpicGame game in await ReadGamesAsync(_manifestsPathProvider(), root, cancellationToken).ConfigureAwait(false))
+            var passedOver = new List<string>();
+            foreach (EpicGame game in await ReadGamesAsync(_manifestsPathProvider(), root, cancellationToken, passedOver).ConfigureAwait(false))
             {
                 if (!game.IsInstalled || game.Folder is not { } folder)
                     continue;
@@ -113,6 +116,8 @@ namespace Codec.Services.Scanning.Scanners
             }
 
             // What Epic put there and does not count as a game must not turn up as a folder with one either.
+            foreach (string folder in passedOver)
+                AddKnownPath(folder);
             if (root != null)
             {
                 foreach (EpicInstallation installation in (await EpicLauncherFiles.ReadInstallationsAsync(root, cancellationToken).ConfigureAwait(false)).All)
@@ -131,9 +136,10 @@ namespace Codec.Services.Scanning.Scanners
 
         /// <summary>
         /// The new launcher wins for a game both name. An entry its catalog does not know is left out, since it could
-        /// be an add-on.
+        /// be an add-on. <paramref name="passedOver"/> takes the folders of the old launcher's apps that are no games.
         /// </summary>
-        internal static async Task<IReadOnlyList<EpicGame>> ReadGamesAsync(string? manifestsPath, string? root, CancellationToken cancellationToken)
+        internal static async Task<IReadOnlyList<EpicGame>> ReadGamesAsync(
+            string? manifestsPath, string? root, CancellationToken cancellationToken, ICollection<string>? passedOver = null)
         {
             var games = new Dictionary<string, EpicGame>(StringComparer.OrdinalIgnoreCase);
             var named = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -192,6 +198,11 @@ namespace Codec.Services.Scanning.Scanners
                     if (named.Contains(appName))
                         continue;
                     string folder = NormalizePath(manifest.InstallLocation!);
+                    if (!IsGameManifest(manifest, folder))
+                    {
+                        passedOver?.Add(folder);
+                        continue;
+                    }
                     games[appName] = new EpicGame(
                         appName, manifest.DisplayName!.Trim(), null, null, folder, ResolveLaunchExecutable(folder, manifest.LaunchExecutable), true);
                 }
@@ -362,7 +373,22 @@ namespace Codec.Services.Scanning.Scanners
                 IsApplication: ReadBool(root, "bIsApplication"),
                 IsManaged: ReadBool(root, "bIsManaged"),
                 CatalogNamespace: ReadString(root, "CatalogNamespace"),
-                CatalogItemId: ReadString(root, "CatalogItemId"));
+                CatalogItemId: ReadString(root, "CatalogItemId"),
+                Categories: ReadStrings(root, "AppCategories"));
+        }
+
+        /// <summary>The old launcher also lists engines, add-ons and tools as applications.</summary>
+        private static bool IsGameManifest(EpicManifestInfo manifest, string folder)
+        {
+            if (string.Equals(manifest.CatalogNamespace, "ue", StringComparison.OrdinalIgnoreCase) ||
+                manifest.Categories.Any(category => NonGameCategories.Contains(category, StringComparer.OrdinalIgnoreCase)))
+            {
+                return false;
+            }
+
+            var candidate = new GameCandidate(manifest.DisplayName!.Trim(), folder, PlatformSourceNames.EpicGames);
+            return !NonGameSoftwareCatalog.IsNonGameCandidate(candidate) &&
+                !GameContentHeuristics.ShouldIgnoreCandidate(candidate.Name, folder, candidate.Source, hasSteamAppId: false);
         }
 
         private static bool ShouldImportManifest(EpicManifestInfo manifest)
@@ -609,6 +635,11 @@ namespace Codec.Services.Scanning.Scanners
                 : property.ToString();
         }
 
+        private static string[] ReadStrings(JsonElement root, string propertyName) =>
+            root.TryGetProperty(propertyName, out var property) && property.ValueKind == JsonValueKind.Array
+                ? [.. property.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String).Select(item => item.GetString()!)]
+                : [];
+
         private static bool ReadBool(JsonElement root, string propertyName)
         {
             if (!root.TryGetProperty(propertyName, out var property))
@@ -646,6 +677,7 @@ namespace Codec.Services.Scanning.Scanners
             bool IsApplication,
             bool IsManaged,
             string? CatalogNamespace,
-            string? CatalogItemId);
+            string? CatalogItemId,
+            string[] Categories);
     }
 }

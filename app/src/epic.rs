@@ -61,6 +61,14 @@ fn files(root: &Path) -> Vec<PathBuf> {
     [root.join("installations.jsonl"), cache.join("catalog-cache.json")].into_iter().chain(lists).collect()
 }
 
+/// The folders those files are written in, and those of accounts that have no list yet.
+fn folders(root: &Path) -> Vec<PathBuf> {
+    let cache = root.join("cache").join("prod");
+    let accounts = cache.join("account");
+    let each = std::fs::read_dir(&accounts).into_iter().flatten().flatten().map(|account| account.path()).filter(|path| path.is_dir());
+    [root.to_owned(), cache, root.join("download"), accounts].into_iter().chain(each).collect()
+}
+
 /// What was last seen of every file. The launcher writes some of them again and again without a change.
 #[derive(Default)]
 struct Seen(HashMap<PathBuf, (Option<SystemTime>, u64, u64)>);
@@ -147,11 +155,10 @@ fn follow(root: impl Fn() -> Option<PathBuf>, tell: impl Fn(News)) {
     let mut is_first = true;
     loop {
         let root = root();
-        let files = root.as_deref().map(files).unwrap_or_default();
-        let mut folders: Vec<PathBuf> = files.iter().filter_map(|file| file.parent().map(Path::to_owned)).collect();
-        folders.extend(root.as_deref().map(|root| root.join("download")));
+        let folders = root.as_deref().map(folders).unwrap_or_default();
         // Before looking, so that nothing slips through in between.
         let bells = Bells::hang(&folders);
+        let files = root.as_deref().map(files).unwrap_or_default();
         let (is_new, whole) = seen.look(&files);
         if is_new && !is_first {
             tell(News::Changed);
@@ -228,6 +235,24 @@ mod tests {
         }
         assert_eq!(measure(&folder), 400);
         assert_eq!(measure(&folder.join("missing")), 0);
+    }
+
+    #[test]
+    fn us_041b_the_list_of_an_account_that_signs_in_later_is_noticed() {
+        let root = test_folder("epic-account");
+        let accounts = root.join("cache").join("prod").join("account");
+        std::fs::create_dir_all(&accounts).unwrap();
+        std::fs::create_dir_all(root.join("download")).unwrap();
+        std::fs::write(root.join("installations.jsonl"), "{\"header\":1}\n").unwrap();
+        let (tell, told) = mpsc::channel();
+        let place = root.clone();
+        std::thread::spawn(move || follow(move || Some(place.clone()), move |news| drop(tell.send(news))));
+        assert!(told.recv_timeout(Duration::from_millis(300)).is_err());
+
+        std::fs::create_dir(accounts.join("two")).unwrap();
+        std::thread::sleep(SETTLE * 2);
+        std::fs::write(accounts.join("two").join("library-cache.json"), "{}").unwrap();
+        assert_eq!(told.recv_timeout(Duration::from_secs(5)), Ok(News::Changed));
     }
 
     #[test]

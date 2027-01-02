@@ -352,8 +352,8 @@ internal sealed partial class Session
 
     private async Task RefreshInstallStatesAsync(FollowedLauncher launcher)
     {
-        if (launcher.Sync != null)
-            await launcher.Sync(this);
+        if (launcher.Sync is { } sync)
+            await StepAsync("games of a launcher", () => sync(this));
         await RefreshInstallStatesAsync(launcher.Turn, launcher.Owns);
     }
 

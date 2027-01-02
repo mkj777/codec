@@ -32,9 +32,10 @@ test("US-021a: downloads stand on top until they are played or two weeks old", (
     game("new", { fetched: before(3), played: before(9) }), game("newer", { fetched: before(1) }),
     game("played", { fetched: before(3), played: before(2) }), game("old", { fetched: before(20) }),
     game("removed", { installed: false, fetched: before(1) }),
+    game("loading", { installed: false, source: "Epic Games", epic: "Otter" }),
   ];
-  const expected = ["Downloads", "coming", "newer", "new", "This week", "played", "Never played", "old", "away", "removed"];
-  assert.deepEqual(ids(history(games, now, new Set(["steam:7"]))), expected);
+  const expected = ["Downloads", "coming", "loading", "newer", "new", "This week", "played", "Never played", "old", "away", "removed"];
+  assert.deepEqual(ids(history(games, now, new Set(["steam:7", "epic:Otter"]))), expected);
 });
 
 test("US-021: before anything was played every game stands under one heading, installed ones first", () => {

@@ -186,7 +186,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 
 **Acceptance Criteria:**
 - [ ] Right-clicking a cover or a rail row opens Sundown's own context menu at the pointer with "Add to favourites" or "Remove from favourites"; right-click is the only way to favourite.
-- [ ] Above it the menu offers "Play", or "Install" for an owned Steam game that is not installed, which do what the button on the game page does, and "Open folder"; below it "Uninstall" for an installed Steam game. An entry that cannot do anything for the game is absent.
+- [ ] Above it the menu offers "Play", or "Install" for an owned Steam or Epic game that is not installed, which do what the button on the game page does, and "Open folder"; below it "Uninstall" for an installed game from Steam or Epic's new launcher. An entry that cannot do anything for the game is absent.
 - [ ] The menu stays inside the window near its edges.
 - [ ] Right-clicking a rail row opens the menu; elsewhere in the rail a right-click does nothing.
 - [ ] The menu does not open while a modal surface is open; clicking outside or Escape closes it.
@@ -203,7 +203,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 **Acceptance Criteria:**
 - [x] The rail holds the search and below it every game under headings in the design's colour. What was played comes first, latest on top: This week, This month, months by name, then years.
 - [x] What was never played stands at the end under "Never played", installed games before the others, each by name. Before anything was played that is the whole list, so the first start never shows an empty rail.
-- [x] Above all that stands "Downloads" while there are any: the games Steam is installing, with their share, then those installed within the last two weeks and not played since. Once played a game moves to its place in time. No game stands in the rail twice.
+- [x] Above all that stands "Downloads" while there are any: the games Steam or Epic is installing, with their share, then those installed within the last two weeks and not played since. Once played a game moves to its place in time. No game stands in the rail twice.
 - [x] Each row shows the game's icon (or a placeholder) and its name, truncated rather than scrolling sideways. A game that is no longer installed is muted.
 - [x] Rows answer in the design's wash on hover and selection; the current game is marked however it was opened.
 - [x] The list fades out at the lower edge of the window. With no games it says "Your games show up here."
@@ -342,7 +342,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - [ ] The launcher asks before it removes the game, so Sundown does not ask as well; a notice says to confirm there. Cancel changes nothing.
 - [x] The launcher does the uninstalling (`steam://uninstall/<id>`, `com.epicgames.launcher://apps/<id>?action=uninstall`); Sundown never deletes a game's files or saves.
 - [ ] Afterwards the game shows as not installed without a scan (US-012) and an owned one stays in the library with "Install".
-- [x] Once it is gone a notice says "Uninstalled". Its page closes when the game leaves the library with it: a Steam game without a Steam connection, an Epic game while owned Epic games are switched off.
+- [ ] Once it is gone a notice says "Uninstalled". Its page closes when the game leaves the library with it: a Steam game without a Steam connection, an Epic game while owned Epic games are switched off.
 - [ ] As soon as the game is gone, Sundown comes back to the front and the launcher's window is put away as after an install. The launcher keeps running. Nothing moves when the player has gone on to another program.
 - [ ] When the launcher cannot be asked, a notice says so.
 - [ ] Verify with a real Steam game and a real Epic game.
@@ -353,7 +353,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 **Acceptance Criteria:**
 - [x] Games owned on Epic that are not installed are in the library with "Install". They come from the list that Epic's new launcher keeps on the PC, without a sign-in in Sundown.
-- [x] "Owned Epic games" on the Library page of Options switches them off and on. It is on at first and shows once the library has an Epic game.
+- [ ] "Owned Epic games" on the Library page of Options switches them off and on. It is on at first and shows once the library has an Epic game.
 - [x] One that the library also shows from elsewhere, such as Steam, does not show a second time until it is installed through Epic.
 - [x] Unreal Engine, plugins, add-ons and mod kits do not show up. A game Epic's catalog does not know yet waits until it does.
 - [ ] A game claimed in Epic's store is there after the launcher has been open once.

@@ -123,6 +123,23 @@ public sealed class EpicLauncherTests : IDisposable
     }
 
     [Fact]
+    public async Task OfTheOldLaunchersApps_OnlyGamesAreGames()
+    {
+        Directory.CreateDirectory(Manifests);
+        Manifest("Old", "Old Game", categories: ["games", "applications"]);
+        Manifest("Engine", "Unreal Engine", space: "ue");
+        Manifest("Addon", "Level pack", categories: ["addons", "applications"]);
+        Manifest("Plugin", "Plugin", categories: ["plugins"]);
+        Manifest("Redist", "Some Redistributable");
+
+        Assert.Equal("Old", Assert.Single(await ReadAsync()).AppName);
+
+        var scanner = EpicGamesScanner.OfBothLaunchers(Manifests, _root);
+        Assert.Equal("Old", Assert.Single(await scanner.ScanAsync(cancellationToken: TestContext.Current.CancellationToken)).EpicAppId);
+        Assert.Contains(Folder("Engine"), scanner.KnownLibraryPaths);
+    }
+
+    [Fact]
     public void AGameOfTheFolderSearch_BecomesTheEpicGame_AndKeepsWhatThePlayerSet()
     {
         var found = new Game
@@ -245,11 +262,11 @@ public sealed class EpicLauncherTests : IDisposable
         _log.Add($$"""{"installationId":"install-{{app}}","artifactId":"{{app}}","namespace":"{{space}}","itemId":"item-{{app}}","dir":{{JsonSerializer.Serialize(Folder(app))}},"launchExecutable":"game.exe",{{state}}}""");
     }
 
-    private void Manifest(string app, string title)
+    private void Manifest(string app, string title, string space = "space", string[]? categories = null)
     {
         Directory.CreateDirectory(Folder(app));
         File.WriteAllText(Path.Combine(Folder(app), "game.exe"), "stub");
-        File.WriteAllText(Path.Combine(Manifests, $"{app}.item"), JsonSerializer.Serialize(new { DisplayName = title, AppName = app, InstallLocation = Folder(app), bIsApplication = true }));
+        File.WriteAllText(Path.Combine(Manifests, $"{app}.item"), JsonSerializer.Serialize(new { DisplayName = title, AppName = app, InstallLocation = Folder(app), bIsApplication = true, CatalogNamespace = space, AppCategories = categories ?? [] }));
     }
 
     private void Write()

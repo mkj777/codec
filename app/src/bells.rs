@@ -4,7 +4,8 @@ use std::time::Duration;
 
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Storage::FileSystem::{
-    FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE, FindCloseChangeNotification, FindFirstChangeNotificationW,
+    FILE_NOTIFY_CHANGE_DIR_NAME, FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE, FindCloseChangeNotification,
+    FindFirstChangeNotificationW,
 };
 use windows::Win32::System::Threading::{INFINITE, WaitForMultipleObjects};
 use windows::core::PCWSTR;
@@ -21,7 +22,7 @@ impl Bells {
     pub fn hang(folders: &[PathBuf]) -> Self {
         let bells = folders.iter().take(MOST).filter_map(|folder| {
             let path: Vec<u16> = folder.as_os_str().encode_wide().chain([0]).collect();
-            let what = FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE;
+            let what = FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE;
             unsafe { FindFirstChangeNotificationW(PCWSTR(path.as_ptr()), false, what) }.ok()
         });
         Self(bells.collect())
