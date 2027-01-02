@@ -1,6 +1,8 @@
 //! How the mouse wheel moves what lies under the pointer: a turn starts softly, further turns add to it, and what is
 //! left rolls out once the wheel stands still.
 
+use std::time::{Duration, Instant};
+
 use blitz_dom::{BaseDocument, CopyStyleGetters};
 use blitz_traits::node_id::NodeId;
 use blitz_traits::time::Timestamp;
@@ -23,6 +25,9 @@ const SLOWEST: f64 = 30.0;
 const FIRST: f64 = 1.0 / 60.0;
 /// CSS pixels per second from which on things rush past, which takes several quick notches, and at which they no longer do.
 const RUSH: [f64; 2] = [800.0, 150.0];
+
+/// No finger turns a wheel the other way so soon after a notch.
+const BOUNCE: Duration = Duration::from_millis(100);
 
 /// How quickly a scroll picks up speed and how long it rolls out, in seconds.
 #[derive(Clone, Copy)]
@@ -105,6 +110,28 @@ pub struct Habit {
 impl Habit {
     pub fn of_windows() -> Self {
         Self { lines_per_notch: lines_per_notch(), is_animated: are_animations_on() }
+    }
+}
+
+/// Keeps out the single notches the wrong way that many wheels report while they turn. Each would end the glide and pull back.
+#[derive(Default)]
+pub struct Steady {
+    /// The last turn that counted, and one the other way that has to be followed by a second.
+    last: Option<(f64, Instant)>,
+    doubtful: Option<(f64, Instant)>,
+}
+
+impl Steady {
+    /// How far a turn counts, or None as long as it may be a mistake of the wheel.
+    pub fn take(&mut self, lines: f64, now: Instant) -> Option<f64> {
+        let soon = |(_, at): &(f64, Instant)| now.duration_since(*at) < BOUNCE;
+        let doubtful = self.doubtful.take().filter(soon).filter(|(held, _)| held * lines > 0.0);
+        if doubtful.is_none() && self.last.as_ref().is_some_and(|last| last.0 * lines < 0.0 && soon(last)) {
+            self.doubtful = Some((lines, now));
+            return None;
+        }
+        self.last = Some((lines, now));
+        Some(lines + doubtful.map_or(0.0, |(held, _)| held))
     }
 }
 
@@ -221,8 +248,6 @@ pub fn are_animations_on() -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use blitz_dom::DocumentConfig;
     use blitz_html::HtmlDocument;
     use blitz_traits::shell::{ColorScheme, Viewport};
@@ -294,6 +319,19 @@ mod tests {
             doc.resolve_frame(now);
         }
         offset(doc, list, Axis::Down).unwrap()
+    }
+
+    #[test]
+    fn us_111_a_single_notch_the_wrong_way_does_not_count() {
+        let begun = Instant::now();
+        let turn = |notches: &[(f64, u64)]| {
+            let mut steady = Steady::default();
+            notches.iter().map(|(lines, at)| steady.take(*lines, begun + Duration::from_millis(*at)).unwrap_or(0.0)).collect::<Vec<_>>()
+        };
+        assert_eq!(turn(&[(3.0, 0), (3.0, 40), (-3.0, 50), (3.0, 80), (-3.0, 90), (3.0, 120)]), [3.0, 3.0, 0.0, 3.0, 0.0, 3.0]);
+        assert_eq!(turn(&[(3.0, 0), (-3.0, 60), (-3.0, 90), (-3.0, 120)]), [3.0, 0.0, -6.0, -3.0]);
+        assert_eq!(turn(&[(3.0, 0), (-3.0, 150), (3.0, 300)]), [3.0, -3.0, 3.0]);
+        assert_eq!(turn(&[(3.0, 0), (-3.0, 20), (-3.0, 400)]), [3.0, 0.0, -3.0]);
     }
 
     #[test]

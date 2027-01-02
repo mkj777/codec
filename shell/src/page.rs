@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::task::{Context as TaskContext, Waker};
+use std::time::Instant;
 
 use blitz_dom::{BaseDocument, DocGuard, DocGuardMut, Document, DocumentConfig, EventDriver, FontContext};
 use blitz_html::{HtmlDocument, HtmlProvider};
@@ -9,7 +10,7 @@ use blitz_traits::events::{BlitzWheelSource, UiEvent, UiEventData};
 use blitz_traits::shell::Viewport;
 use blitz_traits::time::Timestamp;
 
-use crate::glide::{Habit, Wheel};
+use crate::glide::{Habit, Steady, Wheel};
 use crate::picture::Pictures;
 use crate::video::Videos;
 use crate::script::{Invoke, Listeners, Script, attribute};
@@ -20,6 +21,7 @@ pub struct Page {
     pub script: Rc<Script>,
     pub pictures: Rc<Pictures>,
     wheel: Wheel,
+    steady: Steady,
     was_rushing: bool,
 }
 
@@ -49,7 +51,7 @@ impl Page {
         let doc = Rc::new(RefCell::new(doc));
         let runner = Script::new(doc.clone(), roots, pictures.clone(), videos, invoke, kept).unwrap();
         runner.load(script);
-        Self { doc, script: Rc::new(runner), pictures, wheel: Wheel::default(), was_rushing: false }
+        Self { doc, script: Rc::new(runner), pictures, wheel: Wheel::default(), steady: Steady::default(), was_rushing: false }
     }
 
     pub fn document(&self) -> &Rc<RefCell<BaseDocument>> {
@@ -92,7 +94,10 @@ impl Document for Page {
                 let (across, lines) = wheel.delta.to_pixels(1.0);
                 // The glide only goes up and down; a turn to the side is left to the usual scrolling.
                 if across == 0.0 {
-                    return self.wheel.turn(&mut self.doc.borrow_mut(), lines, Habit::of_windows());
+                    if let Some(lines) = self.steady.take(lines, Instant::now()) {
+                        self.wheel.turn(&mut self.doc.borrow_mut(), lines, Habit::of_windows());
+                    }
+                    return;
                 }
             }
             UiEventData::PointerDown(_) => self.wheel.stop(),
