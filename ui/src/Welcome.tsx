@@ -115,7 +115,7 @@ function Sources({ games }: { games: Game[] }) {
   return (
     <div class="mt-12 flex h-[92px] max-w-[940px] justify-center">
       {rows.map(({ place, here, away }, i) => (
-        <div key={place} class={`source flex w-[172px] flex-col px-6 ${i ? "border-l border-line" : ""}`}>
+        <div key={place} class={`source flex w-[172px] flex-col ${rows.length > 6 ? "px-4" : "px-6"} ${i ? "border-l border-line" : ""}`}>
           <span class="flex items-center gap-2 text-[13px] leading-5 font-semibold whitespace-nowrap text-ink-quiet">
             {ICONS[place]()}
             {place === "Folders on this PC" ? "Other folders" : place}
