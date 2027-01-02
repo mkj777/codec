@@ -55,8 +55,7 @@ Most of the time you are not looking at your game library, you are playing. So S
 
 - Finds games from Steam, Epic Games, Riot Games and third-party downloads, and takes any other program by hand.
 - Gives every game a page: artwork, developer, release date, price, reviews, HowLongToBeat times, controller support, screenshots, trailers and the timeline of its franchise.
-- Shows the games you own on Epic without a sign-in, installed or not.
-- Connects to Steam with a QR code, adds the games you own and shows your achievements.
+- Adds the games you own, installed or not: from Epic without a sign-in, from Steam once you connect with a QR code, which also shows your achievements.
 - Starts each game through the launcher it belongs to, and installs and uninstalls your Steam and Epic games from their pages.
 - Filters, sorts, searches, and keeps your favourites at the top.
 - Updates itself.

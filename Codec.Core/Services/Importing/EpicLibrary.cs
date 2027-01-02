@@ -19,7 +19,7 @@ namespace Codec.Services.Importing
         {
             Game? game = games.FirstOrDefault(item => item.IsEpicLaunchTarget && EpicGameDuplicateHelper.IsSameId(item, epic.AppName));
             List<Game> plain = epic.IsInstalled
-                ? games.Where(item => item.IsHeuristicScan && EpicGameDuplicateHelper.LiesIn(item, epic.Folder)).ToList()
+                ? games.Where(item => item.IsHeuristicScan && EpicGameDuplicateHelper.LiesIn(item, epic.Folder)).OrderBy(item => item.IsHidden).ToList()
                 : [];
             if (game == null && plain.Count > 0)
             {

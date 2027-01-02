@@ -142,6 +142,8 @@ fn follow(root: impl Fn() -> Option<PathBuf>, tell: impl Fn(News)) {
     let mut queue = Value::Null;
     let mut told = Vec::new();
     let mut paces = HashMap::<String, Pace>::new();
+    let mut measured = Vec::<Download>::new();
+    let mut due = Instant::now();
     let mut is_first = true;
     loop {
         let root = root();
@@ -166,13 +168,18 @@ fn follow(root: impl Fn() -> Option<PathBuf>, tell: impl Fn(News)) {
         let on_their_way = downloads(&queue);
         let is_moving = !on_their_way.is_empty() && is_running();
         let begin = Instant::now();
-        let mut installing = Vec::new();
         paces.retain(|id, _| on_their_way.iter().any(|game| game.id == *id));
-        for Download { id, folder, total, is_active } in on_their_way.iter().filter(|_| is_moving) {
+        // A write in between rings the bells, but only a changed queue is a reason to measure early.
+        let is_due = !is_moving || on_their_way != measured || begin >= due;
+        let mut installing = if is_due { Vec::new() } else { told.clone() };
+        for Download { id, folder, total, is_active } in on_their_way.iter().filter(|_| is_due && is_moving) {
             let done = measure(folder).min(*total);
             let speed = if *is_active { paces.entry(id.clone()).or_default().speed(Instant::now(), done) } else { 0 };
             let share = done as f64 / (*total).max(1) as f64;
             installing.push(Install { launcher: Launcher::Epic, id: id.clone(), done, total: *total, share, speed });
+        }
+        if is_due {
+            due = Instant::now() + PROGRESS.max(begin.elapsed() * REST);
         }
         if installing != told {
             told = installing.clone();
@@ -180,10 +187,10 @@ fn follow(root: impl Fn() -> Option<PathBuf>, tell: impl Fn(News)) {
         }
         let is_partial = !whole || bells.count() < folders.len() || folders.is_empty() || !on_their_way.is_empty();
         let is_active = is_moving && on_their_way.iter().any(|game| game.is_active);
-        bells.wait(if is_active { Some(PROGRESS.max(begin.elapsed() * REST)) } else { is_partial.then_some(ABSENCE) });
-        if !is_active {
-            std::thread::sleep(SETTLE);
-        }
+        measured = if is_moving { on_their_way } else { Vec::new() };
+        let rest = due.saturating_duration_since(Instant::now()).saturating_sub(SETTLE);
+        bells.wait(if is_active { Some(rest) } else { is_partial.then_some(ABSENCE) });
+        std::thread::sleep(SETTLE);
     }
 }
 

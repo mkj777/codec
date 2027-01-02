@@ -227,7 +227,7 @@ internal sealed partial class Session
                     return [];
                 // Only now it can turn out that another launcher already brought the same game.
                 if (!game.IsSteamOwned && !game.IsEpicLaunchTarget && found.IsFullyImported &&
-                    LibraryImportCoordinator.IsAnyTheSameGame(found, _games.Where(other => other != game && other.IsFullyImported)))
+                    LibraryImportCoordinator.IsAnyTheSameGame(found, _games.Where(other => other != game && other.IsFullyImported && !other.IsEpicLaunchTarget)))
                 {
                     Remove(game);
                     return [];

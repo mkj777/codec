@@ -143,7 +143,6 @@ namespace Codec.Models
         public void TakePlayerChoicesFrom(Game twin)
         {
             IsFavorite |= twin.IsFavorite;
-            IsHidden |= twin.IsHidden;
             if (twin.DateAdded < DateAdded)
                 DateAdded = twin.DateAdded;
             LastPlayedUtc = MergeNewer(twin.LastPlayedUtc, LastPlayedUtc);

@@ -160,6 +160,19 @@ public sealed class EpicLauncherTests : IDisposable
     }
 
     [Fact]
+    public void OfTwoEntriesInItsFolder_TheVisibleOneStays()
+    {
+        var hidden = new Game { ImportedFrom = "Heuristic Scan", FolderLocation = Folder("Otter"), IsHidden = true };
+        var visible = new Game { ImportedFrom = "Heuristic Scan", FolderLocation = Folder("Otter") };
+
+        Game? game = EpicLibrary.Take(Epic(), [hidden, visible], adds: false, out IReadOnlyList<Game> twins);
+
+        Assert.Same(visible, game);
+        Assert.Equal([hidden], twins);
+        Assert.False(visible.IsHidden);
+    }
+
+    [Fact]
     public void AGameFromElsewhere_IsNeverChanged()
     {
         var manual = new Game { ImportedFrom = "Added manually", Executable = Path.Combine(Folder("Otter"), "game.exe") };

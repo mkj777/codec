@@ -96,8 +96,8 @@ namespace Codec.Services.Scanning.Scanners
                 }
             }
 
-            // Epic is installed from here on: a folder that cannot be listed propagates so the scan
-            // reports Epic as unchecked, while one bad manifest only skips that game.
+            // Epic is installed from here on: without the new launcher, a folder that cannot be listed propagates
+            // so the scan reports Epic as unchecked, while one bad manifest only skips that game.
             string? root = _rootProvider();
             foreach (EpicGame game in await ReadGamesAsync(_manifestsPathProvider(), root, cancellationToken).ConfigureAwait(false))
             {
@@ -176,7 +176,16 @@ namespace Codec.Services.Scanning.Scanners
 
             if (!string.IsNullOrWhiteSpace(manifestsPath) && Directory.Exists(manifestsPath))
             {
-                var (manifests, _) = await ReadManifestsAsync(manifestsPath, cancellationToken).ConfigureAwait(false);
+                List<EpicManifestInfo> manifests = [];
+                try
+                {
+                    (manifests, _) = await ReadManifestsAsync(manifestsPath, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (root != null && ex is IOException or UnauthorizedAccessException)
+                {
+                    Debug.WriteLine($"[EpicGamesScanner] Manifest folder unreadable: {ex.Message}");
+                }
+
                 foreach (EpicManifestInfo manifest in manifests.Where(ShouldImportManifest))
                 {
                     string appName = manifest.AppName!.Trim();
@@ -254,7 +263,7 @@ namespace Codec.Services.Scanning.Scanners
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 Debug.WriteLine($"[EpicGamesScanner] Manifest folder unreadable: {ex.Message}");
-                return null;
+                return new EpicInstalls(new Dictionary<string, EpicInstall>(), HasUnreadableManifests: true);
             }
 
             var installs = new Dictionary<string, EpicInstall>(StringComparer.OrdinalIgnoreCase);
