@@ -7,10 +7,10 @@ using static Codec.Services.Fetching.GameAssetService;
 namespace Codec.Services.Fetching;
 
 /// <summary>
-/// Official art for games that no database covers well. Sundown's server knows which games these are,
-/// so another one needs no new version of the app.
+/// Official art for games that no database covers well. A Battle.net game has its own on this PC; for the others
+/// Sundown's server knows which games these are, so another one needs no new version of the app.
 /// </summary>
-public sealed class OfficialArtService(MetadataCache cache, GameAssetService assets)
+public sealed class OfficialArtService(MetadataCache cache, GameAssetService assets, BattleNetArtService? battleNet = null)
 {
     private static readonly TimeSpan ListLifetime = TimeSpan.FromDays(1);
     private Task<Dictionary<string, JsonElement>>? _games;
@@ -34,7 +34,11 @@ public sealed class OfficialArtService(MetadataCache cache, GameAssetService ass
     // Steam has official art of its own, and its games must not wait for Sundown's server.
     private async Task<AssetFetchResult?> FindAsync(Game game, string kind, string folder, CancellationToken cancellationToken)
     {
-        if (game.SteamID.HasValue || string.IsNullOrWhiteSpace(game.Name) ||
+        if (game.SteamID.HasValue)
+            return null;
+        if (battleNet != null && await battleNet.FindAsync(game, kind, cancellationToken).ConfigureAwait(false) is { } local)
+            return new AssetFetchResult(AssetFetchOutcome.Cached, local);
+        if (string.IsNullOrWhiteSpace(game.Name) ||
             !(await ListAsync().ConfigureAwait(false)).TryGetValue(game.Name.Trim(), out JsonElement art) ||
             !art.TryGetProperty(kind, out JsonElement address))
         {

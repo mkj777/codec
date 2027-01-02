@@ -136,7 +136,7 @@ Steam is asked about many games at once: name, cover, description, screenshots, 
 
 Covers and details are loaded in the order of the rail: installed games first, then what was played last (`Session.RankOf`, `Turns`).
 
-It also has the official art that no database has right: Riot's games and Fortnite's logo. `OfficialArtService` reads the list of it once a day and downloads the pictures of the games that are here; their addresses change with the pictures. Only games without a Steam id look there.
+It also has the official art that no database has right: Riot's games and Fortnite's logo. `OfficialArtService` reads the list of it once a day and downloads the pictures of the games that are here; their addresses change with the pictures. Only games without a Steam id look there. A Battle.net game without one takes cover, logo and icon from Battle.net's own cache instead (`BattleNetArtService`); its backgrounds are nearly black, so the hero comes from the ladder.
 
 Prices and reviews come from Steam's store API (`SteamStoreService`), which answers for fifty games at a time. They are brought up to date once a day.
 

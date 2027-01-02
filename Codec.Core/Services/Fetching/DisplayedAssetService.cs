@@ -138,7 +138,7 @@ namespace Codec.Services.Fetching
                     capsuleCachePath = coverPath;
                 }
             }
-            else
+            else if (official[0] == null)
             {
                 var gridResult = await _gridDb.ResolveGridAssetsAsync(game.EffectiveMetadataLookupName, game.GridDbId, game.LibraryCapsuleCache, forceCoverDownload: force, cancellationToken: cancellationToken).ConfigureAwait(false);
                 gridDbId = gridResult.GridDbId;

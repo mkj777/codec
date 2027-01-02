@@ -22,6 +22,11 @@ namespace Codec.Services.Scanning.Scanners
     /// <summary>What Battle.net's catalog calls a game, the name it starts under, and the full name other databases know an edition by.</summary>
     internal sealed record BattleNetTitle(string Name, string StartName, string? LookupName = null);
 
+    internal sealed record BattleNetPicture(string Path, string Extension);
+
+    /// <summary>The pictures Battle.net shows for a product, as far as the catalog names them.</summary>
+    internal sealed record BattleNetArt(BattleNetPicture? Cover, BattleNetPicture? Logo, BattleNetPicture? Icon);
+
     /// <summary>
     /// Reads what Battle.net keeps on the disk: the list of its products and the catalog of its games. Neither is documented.
     /// Its settings, logs and CachedData.db hold account data and are not read.
@@ -116,6 +121,80 @@ namespace Codec.Services.Scanning.Scanners
         public static async Task<IReadOnlyDictionary<string, BattleNetTitle>> ReadCatalogAsync(string folder, CancellationToken cancellationToken)
         {
             var titles = new Dictionary<string, BattleNetTitle>(StringComparer.OrdinalIgnoreCase);
+            await ReadIndexAsync(folder, (fragments, index) =>
+            {
+                foreach (JsonElement fragment in fragments)
+                    Collect(fragment, index, titles);
+            }, cancellationToken).ConfigureAwait(false);
+            return titles;
+        }
+
+        /// <summary>
+        /// The pictures of the newest catalog by uid. An edition takes what it names itself, such as its logo, and the rest
+        /// from the product it starts under.
+        /// </summary>
+        public static async Task<IReadOnlyDictionary<string, BattleNetArt>> ReadArtAsync(string folder, CancellationToken cancellationToken)
+        {
+            var art = new Dictionary<string, BattleNetArt>(StringComparer.OrdinalIgnoreCase);
+            await ReadIndexAsync(folder, (fragments, index) =>
+            {
+                var products = fragments
+                    .SelectMany(fragment => Member(fragment, "products") is { ValueKind: JsonValueKind.Array } list
+                        ? list.EnumerateArray().Select(product => (Product: product, Fragment: fragment))
+                        : [])
+                    .ToList();
+                var byId = new Dictionary<string, (JsonElement Basis, JsonElement Fragment)>(StringComparer.OrdinalIgnoreCase);
+                foreach (var (product, fragment) in products)
+                {
+                    if (Member(product, "base") is { } basis && (Text(product, "id") ?? Text(basis, "id")) is { } id)
+                        byId.TryAdd(id, (basis, fragment));
+                }
+
+                foreach (var (product, fragment) in products)
+                {
+                    if (Member(product, "base") is not { } basis || Member(basis, "types") is not { ValueKind: JsonValueKind.Object } types)
+                        continue;
+                    foreach (JsonProperty type in types.EnumerateObject())
+                    {
+                        if ((Text(type.Value, "uid") ?? (type.Name == "retail" ? Text(basis, "uid") : null)) is not { } uid)
+                            continue;
+                        var sources = new List<(JsonElement Element, JsonElement Fragment)> { (type.Value, fragment) };
+                        if ((Text(type.Value, "override_product_id") ?? Text(basis, "override_product_id")) is { } other && byId.TryGetValue(other, out var started))
+                            sources.Add(started);
+                        sources.Add((basis, fragment));
+
+                        BattleNetPicture? Picture(string name) => sources
+                            .Select(source => Text(source.Element, name) is { } key ? PictureOf(folder, English(source.Fragment, key) ?? key, source.Fragment, index) : null)
+                            .FirstOrDefault(picture => picture != null);
+                        var found = new BattleNetArt(Picture("key_art"), Picture("logo"), Picture("icon_medium"));
+                        if (found is not { Cover: null, Logo: null, Icon: null })
+                            art.TryAdd(uid, found);
+                    }
+                }
+            }, cancellationToken).ConfigureAwait(false);
+            return art;
+        }
+
+        private static BattleNetPicture? PictureOf(string folder, string key, JsonElement fragment, JsonElement index)
+        {
+            foreach (JsonElement source in new[] { fragment, index })
+            {
+                foreach (string locale in new[] { "enUS", "default" })
+                {
+                    if (Member(source, "files") is { } files && Member(files, locale) is { } localized && Member(localized, key) is { } entry &&
+                        Text(entry, "hash") is { Length: >= 12 } hash && hash.All(char.IsAsciiLetterOrDigit) &&
+                        Path.GetExtension(Text(entry, "name"))?.ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".webp")
+                    {
+                        return new BattleNetPicture(Path.Combine(folder, hash[..2], hash[2..4], hash), Path.GetExtension(Text(entry, "name"))!.ToLowerInvariant());
+                    }
+                }
+            }
+            return null;
+        }
+
+        /// <summary>Hands over the newest index and its fragments, the index first.</summary>
+        private static async Task ReadIndexAsync(string folder, Action<IReadOnlyList<JsonElement>, JsonElement> read, CancellationToken cancellationToken)
+        {
             List<FileInfo> files;
             try
             {
@@ -123,7 +202,7 @@ namespace Codec.Services.Scanning.Scanners
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                return titles;
+                return;
             }
 
             foreach (FileInfo file in files)
@@ -135,18 +214,18 @@ namespace Codec.Services.Scanning.Scanners
                     continue;
                 }
 
-                Collect(index.RootElement, index.RootElement, titles);
+                List<JsonElement> all = [index.RootElement];
                 foreach (JsonElement entry in fragments.EnumerateArray())
                 {
                     if (Member(entry, "requires") is { ValueKind: not JsonValueKind.Null } || Text(entry, "hash") is not { Length: > 4 } hash || !hash.All(char.IsAsciiLetterOrDigit))
                         continue;
                     using JsonDocument? fragment = await TryParseAsync(Path.Combine(folder, hash[..2], hash[2..4], hash), cancellationToken).ConfigureAwait(false);
                     if (fragment != null)
-                        Collect(fragment.RootElement, index.RootElement, titles);
+                        all.Add(fragment.RootElement.Clone());
                 }
+                read(all, index.RootElement);
                 break;
             }
-            return titles;
         }
 
         private static void Collect(JsonElement fragment, JsonElement index, Dictionary<string, BattleNetTitle> titles)

@@ -239,9 +239,15 @@ internal sealed partial class Session
 
     private static bool NeedsArtwork(Game game, DateTime oldest) =>
         HasLostArtwork(game) ||
+        LacksBattleNetArt(game) ||
         IsMissingOrOld(game.LibraryCapsuleCache, oldest) ||
         ((game.HasHeroAssetSource || !string.IsNullOrWhiteSpace(game.LibraryHeroUrl)) && IsMissingOrOld(game.LibraryHeroCache, oldest)) ||
         ((game.HasLogoAssetSource || !string.IsNullOrWhiteSpace(game.LibraryLogoUrl)) && IsMissingOrOld(game.LibraryLogoCache, oldest));
+
+    /// <summary>A game that Battle.net took over still has the cover a database had for it.</summary>
+    private static bool LacksBattleNetArt(Game game) =>
+        game is { IsBattleNetLaunchTarget: true, SteamID: null } &&
+        !Path.GetFileName(game.LibraryCapsuleCache ?? string.Empty).StartsWith("battlenet_", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsMissingOrOld(string? path, DateTime oldest)
     {

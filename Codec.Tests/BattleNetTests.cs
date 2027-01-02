@@ -59,6 +59,37 @@ public sealed class BattleNetTests : IDisposable
         Assert.Equal(expected, BattleNetFiles.FullName(title, game, "OtG"));
 
     [Fact]
+    public async Task AnEdition_HasItsOwnLogo_AndTheRestFromTheProductItStartsUnder()
+    {
+        static JsonObject Picture(string hash, string name) => new() { ["hash"] = hash, ["name"] = name };
+        var fragment = JsonNode.Parse(
+            """
+            {"fragment_id":"art","products":[
+              {"id":"Mdw","base":{"key_art":"m#cover","logo":"m#logo","types":{
+                "retail":{"uid":"marten"},
+                "classic":{"uid":"marten_classic","override_product_id":"MdwC","logo":"m#classic_logo"}}}},
+              {"id":"MdwC","base":{"key_art":"m#classic_cover","logo":"m#logo"}}]}
+            """)!.AsObject();
+        fragment["files"] = new JsonObject
+        {
+            ["default"] = new JsonObject
+            {
+                ["m#cover"] = Picture("aa00000000000000", "cover.jpg"),
+                ["m#logo"] = Picture("bb00000000000000", "logo.png"),
+                ["m#classic_cover"] = Picture("cc00000000000000", "classic.jpg"),
+                ["m#classic_logo"] = Picture("dd00000000000000", "classic.png"),
+            }
+        };
+        Index(Entry("art", Store(fragment)));
+
+        var art = await BattleNetFiles.ReadArtAsync(Catalog, TestContext.Current.CancellationToken);
+
+        Assert.Equal(("aa00000000000000", "bb00000000000000"), (Name(art["marten"].Cover), Name(art["marten"].Logo)));
+        Assert.Equal(("cc00000000000000", "dd00000000000000"), (Name(art["marten_classic"].Cover), Name(art["marten_classic"].Logo)));
+        static string? Name(BattleNetPicture? picture) => picture == null ? null : Path.GetFileName(picture.Path);
+    }
+
+    [Fact]
     public async Task AnEditionAloneInItsFolder_CountsWithAllOfIt()
     {
         Directory.CreateDirectory(Path.Combine(Folder("Otter"), "_retail_"));
