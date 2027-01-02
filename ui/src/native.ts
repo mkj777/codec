@@ -9,7 +9,7 @@ declare global {
 
 export type GameRecord = Record<string, unknown>;
 
-/** A game on its way, by the id its launcher has for it: the bytes that are there so far, and which share is installed, from 0 to 1, and the bytes per second. */
+/** A game on its way, by the id its launcher has for it: the bytes that are there so far, and which share is installed, from 0 to 1, and the bytes per second. `total` is 0 until the launcher knows it. */
 export type Install = { launcher: string; id: string; done: number; total: number; share: number; speed: number };
 
 export type Start = {
@@ -109,6 +109,7 @@ export function toGame(record: GameRecord): Partial<Game> {
   if ("ImportedFrom" in record) game.source = String(record.ImportedFrom ?? "");
   if ("SteamID" in record) game.steam = Number(record.SteamID) || 0;
   if ("EpicAppId" in record) game.epic = String(record.EpicAppId ?? "");
+  if ("BattleNetUid" in record) game.battleNet = String(record.BattleNetUid ?? "");
   if ("IsInstalled" in record) game.installed = !!record.IsInstalled;
   if ("IsSteamOwned" in record) game.owned = !!record.IsSteamOwned;
   if ("IsSteamFamily" in record) game.family = !!record.IsSteamFamily;

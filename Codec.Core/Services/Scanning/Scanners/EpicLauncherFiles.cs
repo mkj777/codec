@@ -21,6 +21,9 @@ namespace Codec.Services.Scanning.Scanners
     /// <summary>An item in the launcher's catalog, which also lists add-ons, engines and mod kits.</summary>
     internal sealed record EpicItem(string Id, string? Namespace, string? Title, bool IsGame, IReadOnlyList<string> AppIds);
 
+    /// <summary>The addresses of the pictures Epic shows for a game.</summary>
+    internal sealed record EpicArt(string? Cover, string? Hero, string? Logo);
+
     /// <summary>A game in the launcher's list of what the account owns.</summary>
     internal sealed record EpicOwned(string ArtifactId, string? Namespace, string? ItemId, string? Title);
 
@@ -136,6 +139,53 @@ namespace Codec.Services.Scanning.Scanners
             return items;
         }
 
+        /// <summary>The catalogs of the new launcher and of the old one, as far as they are there.</summary>
+        public static IReadOnlyList<string> Catalogs()
+        {
+            var files = new List<string>();
+            if (FindRoot() is { } root)
+                files.Add(Path.Combine(root, "cache", "prod", "catalog-cache.json"));
+            if (MadeUpRoot == null)
+                files.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Epic", "EpicGamesLauncher", "Data", "Catalog", "catcache.bin"));
+            return [.. files.Where(File.Exists)];
+        }
+
+        /// <summary>The pictures by item id and by app id. The first catalog that names a game counts.</summary>
+        public static async Task<IReadOnlyDictionary<string, EpicArt>> ReadArtAsync(IReadOnlyList<string> catalogs, CancellationToken cancellationToken)
+        {
+            var art = new Dictionary<string, EpicArt>(StringComparer.OrdinalIgnoreCase);
+            foreach (string file in catalogs)
+            {
+                // The old launcher's is a list in Base64, the new one's holds the same items under "items".
+                bool isOld = file.EndsWith(".bin", StringComparison.OrdinalIgnoreCase);
+                using JsonDocument? document = await TryParseAsync(file, cancellationToken, isOld).ConfigureAwait(false);
+                if (document == null)
+                    continue;
+                IEnumerable<JsonElement> items =
+                    isOld && document.RootElement.ValueKind == JsonValueKind.Array ? document.RootElement.EnumerateArray() :
+                    Member(document.RootElement, "items") is { ValueKind: JsonValueKind.Object } all ? all.EnumerateObject().Select(entry => Member(entry.Value, "item") ?? default) :
+                    [];
+                foreach (JsonElement item in items)
+                {
+                    if (Member(item, "keyImages") is not { ValueKind: JsonValueKind.Array } images)
+                        continue;
+                    string? Picture(params string[] types) => types
+                        .Select(type => images.EnumerateArray().Where(image => Text(image, "type") == type).Select(image => Text(image, "url")).FirstOrDefault())
+                        .FirstOrDefault(url => url != null && url.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
+                    var found = new EpicArt(Picture("DieselGameBoxTall"), Picture("DieselGameBox", "DieselGameBoxWide"), Picture("DieselGameBoxLogo"));
+                    if (found is { Cover: null, Hero: null, Logo: null })
+                        continue;
+                    if (Text(item, "id") is { } id)
+                        art.TryAdd(id, found);
+                    if (Member(item, "releaseInfo") is not { ValueKind: JsonValueKind.Array } releases)
+                        continue;
+                    foreach (string app in releases.EnumerateArray().Select(release => Text(release, "appId")).OfType<string>())
+                        art.TryAdd(app, found);
+                }
+            }
+            return art;
+        }
+
         /// <summary>The games of the account that was used last, empty while the list cannot be read.</summary>
         public static async Task<IReadOnlyList<EpicOwned>> ReadOwnedAsync(string root, CancellationToken cancellationToken)
         {
@@ -207,13 +257,14 @@ namespace Codec.Services.Scanning.Scanners
         public static string? FindInstalledName(string artifactId) =>
             MadeUpRoot != null ? null : ReadUserValue($@"{UninstallRegistryKey}\EpicGames-{artifactId}", "DisplayName");
 
-        private static async Task<JsonDocument?> TryParseAsync(string path, CancellationToken cancellationToken)
+        private static async Task<JsonDocument?> TryParseAsync(string path, CancellationToken cancellationToken, bool isBase64 = false)
         {
             try
             {
-                return JsonDocument.Parse(await ReadAsync(path, cancellationToken).ConfigureAwait(false));
+                string content = await ReadAsync(path, cancellationToken).ConfigureAwait(false);
+                return isBase64 ? JsonDocument.Parse(Convert.FromBase64String(content)) : JsonDocument.Parse(content);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or FormatException)
             {
                 Debug.WriteLine($"[EpicLauncherFiles] {Path.GetFileName(path)} unreadable: {ex.Message}");
                 return null;

@@ -13,7 +13,7 @@ namespace Codec.Helpers
     public static class EpicGameDuplicateHelper
     {
         /// <summary>An owned game that is not installed. It stands for no copy on this PC, so it keeps no other game out.</summary>
-        public static bool IsOnlyOwned(Game game) => game.IsEpicLaunchTarget && !game.IsInstalled;
+        public static bool IsOnlyOwned(Game game) => game.IsOwnEntry && !game.IsInstalled;
 
         public static bool IsSameId(Game game, string? epicAppId) =>
             !string.IsNullOrWhiteSpace(epicAppId) && string.Equals(game.EpicAppId, epicAppId, StringComparison.OrdinalIgnoreCase);

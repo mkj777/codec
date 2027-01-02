@@ -93,6 +93,7 @@ test("US-041: a launcher only installs its own entry of a game", () => {
   assert.equal(entry({ source: "Heuristic Scan", steam: 7 }), "");
   assert.equal(entry({ source: "Epic Games", steam: 7, epic: "Otter" }), "epic:Otter");
   assert.equal(entry({ source: "Epic Games", steam: 7, epic: "" }), "");
+  assert.equal(entry({ source: "Battle.net", steam: 7, battleNet: "otter" }), "battlenet:otter");
 });
 
 test("US-061: games of the Steam account and its family can be switched off, and those of nobody here leave once it is known whose they are", () => {

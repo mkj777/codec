@@ -12,6 +12,7 @@ const SPAN: Duration = Duration::from_secs(10);
 pub enum Launcher {
     Steam,
     Epic,
+    BattleNet,
 }
 
 impl Launcher {
@@ -20,6 +21,7 @@ impl Launcher {
         match self {
             Self::Steam => "Steam",
             Self::Epic => "Epic Games",
+            Self::BattleNet => "Battle.net",
         }
     }
 
@@ -28,6 +30,7 @@ impl Launcher {
         match self {
             Self::Steam => &["steam.exe", "steamwebhelper.exe"],
             Self::Epic => &["EpicGamesLauncher.exe"],
+            Self::BattleNet => &["Battle.net.exe", "Blizzard Uninstaller.exe"],
         }
     }
 
@@ -36,6 +39,15 @@ impl Launcher {
         match self {
             Self::Steam => "Steam",
             Self::Epic => "Epic Games Launcher",
+            Self::BattleNet => "Battle.net",
+        }
+    }
+
+    /// The class of that window, where others have the same title.
+    pub fn class(self) -> Option<&'static str> {
+        match self {
+            Self::Steam | Self::Epic => None,
+            Self::BattleNet => Some("Chrome_WidgetWin_0"),
         }
     }
 
@@ -44,6 +56,7 @@ impl Launcher {
         match self {
             Self::Steam => true,
             Self::Epic => false,
+            Self::BattleNet => crate::battlenet::rests_when_closed(),
         }
     }
 }

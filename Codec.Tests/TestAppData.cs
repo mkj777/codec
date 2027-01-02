@@ -7,7 +7,7 @@ namespace Codec.Tests
     /// <summary>
     /// Runs before any test. Points every app data path at a throwaway folder. The guard in
     /// <see cref="AppDataPaths"/> detects a test host on its own, so a host without this redirect
-    /// throws instead of reaching the user's real library.
+    /// throws instead of reaching the user's real library. The launchers on this PC stay out of reach as well.
     /// </summary>
     internal static class TestAppData
     {
@@ -19,6 +19,8 @@ namespace Codec.Tests
             Root = Path.Combine(Path.GetTempPath(), "codec-tests-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Root);
             AppDataPaths.RedirectForTests(Root);
+            foreach (string launcher in new[] { "CODEC_STEAM", "CODEC_EPIC", "CODEC_BATTLENET" })
+                Environment.SetEnvironmentVariable(launcher, Path.Combine(Root, launcher));
 
             AppDomain.CurrentDomain.ProcessExit += (_, _) =>
             {

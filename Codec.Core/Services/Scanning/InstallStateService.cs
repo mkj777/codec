@@ -39,7 +39,7 @@ namespace Codec.Services.Scanning
 
     /// <summary>
     /// Checks the installed state of every game against the disk, using what each launcher's
-    /// scanner reads: Steam manifests across all libraries, the files of Epic's launchers, and the folder or
+    /// scanner reads: Steam manifests across all libraries, the files of Epic's launchers, Battle.net's list, and the folder or
     /// executable for Riot, heuristic and manually added games. No sign-in is needed.
     /// </summary>
     /// <remarks>
@@ -52,31 +52,36 @@ namespace Codec.Services.Scanning
         private readonly ScanResourceLimiter _resourceLimiter;
         private readonly Func<CancellationToken, Task<IReadOnlyList<SteamLibraryInstalls>?>> _readSteamLibraries;
         private readonly Func<CancellationToken, Task<EpicInstalls?>> _readEpicInstalls;
+        private readonly string? _battleNetList;
 
         public InstallStateService(ScanResourceLimiter resourceLimiter)
             : this(
                 resourceLimiter,
                 ct => new SteamScanner().ReadLibraryInstallsAsync(ct),
-                ct => EpicGamesScanner.ReadInstallsAsync(ct))
+                ct => EpicGamesScanner.ReadInstallsAsync(ct),
+                BattleNetFiles.ProductList)
         {
         }
 
-        internal InstallStateService(ScanResourceLimiter resourceLimiter, string steamLibraryListPath, string epicManifestsPath, string? epicRoot = null)
+        internal InstallStateService(ScanResourceLimiter resourceLimiter, string steamLibraryListPath, string epicManifestsPath, string? epicRoot = null, string? battleNetList = null)
             : this(
                 resourceLimiter,
                 ct => new SteamScanner(steamLibraryListPath).ReadLibraryInstallsAsync(ct),
-                ct => EpicGamesScanner.ReadInstallsAsync(epicManifestsPath, epicRoot, ct))
+                ct => EpicGamesScanner.ReadInstallsAsync(epicManifestsPath, epicRoot, ct),
+                battleNetList)
         {
         }
 
         internal InstallStateService(
             ScanResourceLimiter resourceLimiter,
             Func<CancellationToken, Task<IReadOnlyList<SteamLibraryInstalls>?>> readSteamLibraries,
-            Func<CancellationToken, Task<EpicInstalls?>> readEpicInstalls)
+            Func<CancellationToken, Task<EpicInstalls?>> readEpicInstalls,
+            string? battleNetList = null)
         {
             _resourceLimiter = resourceLimiter;
             _readSteamLibraries = readSteamLibraries;
             _readEpicInstalls = readEpicInstalls;
+            _battleNetList = battleNetList;
         }
 
         /// <summary>
@@ -93,6 +98,9 @@ namespace Codec.Services.Scanning
             EpicInstalls? epicInstalls = visible.Any(game => game.IsEpicLaunchTarget)
                 ? await _readEpicInstalls(cancellationToken).ConfigureAwait(false)
                 : null;
+            var battleNetInstalls = _battleNetList != null && visible.Any(game => game.IsBattleNetLaunchTarget)
+                ? await BattleNetScanner.ReadInstallsAsync(_battleNetList, cancellationToken).ConfigureAwait(false)
+                : null;
 
             var updates = new List<InstallStateUpdate>();
             foreach (Game game in visible)
@@ -103,6 +111,8 @@ namespace Codec.Services.Scanning
                     state = EvaluateSteam(game, steamLibraries);
                 else if (game.IsEpicLaunchTarget)
                     state = await EvaluateEpicAsync(game, epicInstalls, cancellationToken).ConfigureAwait(false);
+                else if (game.IsBattleNetLaunchTarget)
+                    state = await EvaluateBattleNetAsync(game, battleNetInstalls, cancellationToken).ConfigureAwait(false);
                 else if (game.IsHeuristicScan)
                     state = await EvaluateHeuristicAsync(game, cancellationToken).ConfigureAwait(false);
                 else
@@ -165,7 +175,6 @@ namespace Codec.Services.Scanning
             return IsDriveReachable(game.FolderLocation) ? new InstallState(false) : null;
         }
 
-        /// <summary>Epic names no size, so one that has just arrived is measured.</summary>
         private async Task<InstallState?> EvaluateEpicAsync(Game game, EpicInstalls? installs, CancellationToken cancellationToken)
         {
             if (installs == null)
@@ -174,22 +183,44 @@ namespace Codec.Services.Scanning
             if (installs.ByAppName.TryGetValue(game.EpicAppId!.Trim(), out EpicInstall? install))
             {
                 if (install.IsInstalled)
-                {
-                    long? size = null;
-                    if (!game.IsInstalled)
-                    {
-                        FolderSizeResult measured = await _resourceLimiter.RunFolderSizeAsync(
-                            ct => FolderSizeService.TryCalculateAsync(install.InstallLocation, ct), cancellationToken).ConfigureAwait(false);
-                        size = measured.Success ? measured.Size : null;
-                    }
-                    return new InstallState(true, size, install.InstallLocation);
-                }
+                    return await InstalledAtAsync(game, install.InstallLocation, cancellationToken).ConfigureAwait(false);
 
                 return IsDriveReachable(install.InstallLocation) ? new InstallState(false) : null;
             }
 
             // Epic removes what it wrote on uninstall, but something unreadable may be this game's.
             return installs.HasUnreadableManifests ? null : new InstallState(false);
+        }
+
+        /// <summary>
+        /// Battle.net's word counts. While an update waits or runs, its list still calls the game installed, and a game it does
+        /// not list any more was removed.
+        /// </summary>
+        private async Task<InstallState?> EvaluateBattleNetAsync(
+            Game game, IReadOnlyDictionary<string, (string Folder, bool IsInstalled)>? installs, CancellationToken cancellationToken)
+        {
+            if (installs == null)
+                return null;
+            if (!installs.TryGetValue(game.BattleNetUid!, out var install) || !install.IsInstalled)
+                return new InstallState(false);
+            if (!IsDriveReachable(install.Folder))
+                return null;
+            return Directory.Exists(install.Folder)
+                ? await InstalledAtAsync(game, install.Folder, cancellationToken).ConfigureAwait(false)
+                : new InstallState(false);
+        }
+
+        /// <summary>Epic and Battle.net name no size, so a game that has just arrived is measured.</summary>
+        private async Task<InstallState?> InstalledAtAsync(Game game, string folder, CancellationToken cancellationToken)
+        {
+            long? size = null;
+            if (!game.IsInstalled)
+            {
+                FolderSizeResult measured = await _resourceLimiter.RunFolderSizeAsync(
+                    ct => FolderSizeService.TryCalculateAsync(folder, ct), cancellationToken).ConfigureAwait(false);
+                size = measured.Success ? measured.Size : null;
+            }
+            return new InstallState(true, size, folder);
         }
 
         private async Task<InstallState?> EvaluateHeuristicAsync(Game game, CancellationToken cancellationToken)

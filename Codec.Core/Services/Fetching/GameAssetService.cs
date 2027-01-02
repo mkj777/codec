@@ -688,6 +688,35 @@ namespace Codec.Services.Fetching
         public void PruneSupersededByPrefix(string assetType, string keepPath, string prefix) =>
             PruneSuperseded(assetType, keepPath, name => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
 
+        /// <summary>Takes a file from this PC into the asset cache, once per name.</summary>
+        public string CacheFile(string assetType, string name, string source)
+        {
+            string directory = assetType switch
+            {
+                "Logos" => GetLogosDir(),
+                "Icons" => GetIconsDir(),
+                _ => GetCapsulesDir()
+            };
+            string path = Path.Combine(directory, SanitizeFileName(name));
+            if (File.Exists(path))
+            {
+                File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+                return path;
+            }
+
+            string temp = path + $".{Guid.NewGuid():N}.tmp";
+            try
+            {
+                File.Copy(source, temp);
+                File.Move(temp, path, overwrite: true);
+            }
+            finally
+            {
+                File.Delete(temp);
+            }
+            return path;
+        }
+
         /// <summary>
         /// Deletes a file from the app's asset cache. Anything outside it, such as the art that
         /// ships with the app, is never touched.

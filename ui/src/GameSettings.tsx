@@ -14,6 +14,7 @@ function launchTarget(game: Detail) {
   const source = String(game.ImportedFrom ?? "");
   if (/^steam/i.test(source)) return "Launches through Steam";
   if (/^epic/i.test(source)) return "Launches through Epic Games";
+  if (/^battle\.net/i.test(source)) return "Launches through Battle.net";
   if (/^riot/i.test(source)) return "Launches through Riot Games";
   return program || "No launch target selected";
 }

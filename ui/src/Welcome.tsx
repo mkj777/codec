@@ -1,6 +1,6 @@
 import { FolderOpen, Plus, UsersRound } from "lucide-preact";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { EpicMark, RiotMark, SteamMark } from "./marks";
+import { BattleNetMark, EpicMark, RiotMark, SteamMark } from "./marks";
 import { tally } from "./shelf";
 import { configure, type Game, scan, set, useApp, useFound } from "./store";
 
@@ -103,6 +103,7 @@ const ICONS: Record<string, () => preact.JSX.Element> = {
   Steam: () => <SteamMark size={16} />,
   "Steam family": () => <UsersRound size={16} strokeWidth={1.75} />,
   "Epic Games": () => <EpicMark size={16} />,
+  "Battle.net": () => <BattleNetMark size={16} />,
   "Riot Games": () => <RiotMark size={16} />,
   "Added manually": () => <Plus size={16} strokeWidth={1.75} />,
   "Folders on this PC": () => <FolderOpen size={16} strokeWidth={1.75} />,
@@ -114,14 +115,14 @@ function Sources({ games }: { games: Game[] }) {
   return (
     <div class="mt-12 flex h-[92px] max-w-[940px] justify-center">
       {rows.map(({ place, here, away }, i) => (
-        <div key={place} class={`source flex w-[172px] flex-col px-6 ${i ? "border-l border-line" : ""}`}>
+        <div key={place} class={`source flex w-[172px] flex-col ${rows.length > 6 ? "px-4" : "px-6"} ${i ? "border-l border-line" : ""}`}>
           <span class="flex items-center gap-2 text-[13px] leading-5 font-semibold whitespace-nowrap text-ink-quiet">
             {ICONS[place]()}
             {place === "Folders on this PC" ? "Other folders" : place}
           </span>
           <span class="mt-2 text-[22px] leading-7 font-bold">{here + away}</span>
           <span class="mt-1 text-[12.5px] leading-[18px] text-muted">{away ? `${here} installed` : "All installed"}</span>
-          {away > 0 && <span class="text-[12.5px] leading-[18px] text-muted">{away} not installed</span>}
+          {away > 0 && <span class="text-[12.5px] leading-[18px] whitespace-nowrap text-muted">{away} not installed</span>}
         </div>
       ))}
     </div>

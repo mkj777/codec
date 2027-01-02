@@ -40,6 +40,7 @@ struct Job {
     size: (u32, u32),
     contain: bool,
     trim: bool,
+    fill: bool,
     cancelled: Arc<AtomicBool>,
 }
 
@@ -193,7 +194,7 @@ fn work(queue: &Queue, proxy: &BlitzShellProxy) {
 fn copy_of(folder: &Path, job: &Job) -> Option<PathBuf> {
     let changed = job.path.metadata().ok()?.modified().ok()?;
     let mut hasher = DefaultHasher::new();
-    (&job.path, changed, job.size, job.contain, job.trim).hash(&mut hasher);
+    (&job.path, changed, job.size, job.contain, job.trim, job.fill).hash(&mut hasher);
     Some(folder.join(format!("{:016x}", hasher.finish())))
 }
 
@@ -236,7 +237,7 @@ fn store(factory: &IWICImagingFactory, path: &Path, image: &GpuImage) -> windows
 }
 
 fn decode(factory: &IWICImagingFactory, path: &Path, job: &Job) -> windows::core::Result<Decoded> {
-    let Job { size: target, contain, trim, .. } = job;
+    let Job { size: target, contain, trim, fill, .. } = job;
     unsafe {
         let decoder =
             factory.CreateDecoderFromFilename(&HSTRING::from(path), None, GENERIC_READ, WICDecodeMetadataCacheOnDemand)?;
@@ -263,7 +264,8 @@ fn decode(factory: &IWICImagingFactory, path: &Path, job: &Job) -> windows::core
             }
         }
         let ratio = (target.0 as f64 / width as f64, target.1 as f64 / height as f64);
-        let scale = if *contain { ratio.0.min(ratio.1) } else { ratio.0.max(ratio.1) }.min(1.0);
+        let contain = *contain && !(*fill && height > width);
+        let scale = if contain { ratio.0.min(ratio.1) } else { ratio.0.max(ratio.1) }.min(1.0);
         let scaled = |v: u32| ((v as f64 * scale).round() as u32).max(1);
         let (out_width, out_height) = (scaled(width), scaled(height));
         if scale < 1.0 {
@@ -372,6 +374,7 @@ pub struct Picture {
     node: NodeId,
     source: Option<PathBuf>,
     trim: bool,
+    fill: bool,
     requested: Option<((u32, u32), Arc<AtomicBool>)>,
     shown: Option<(ResourceId, u32, u32)>,
     shown_at: Option<Instant>,
@@ -380,7 +383,7 @@ pub struct Picture {
 
 impl Picture {
     pub fn new(pictures: Rc<Pictures>, node: NodeId) -> Self {
-        Self { pictures, node, source: None, trim: false, requested: None, shown: None, shown_at: None, device: device() }
+        Self { pictures, node, source: None, trim: false, fill: false, requested: None, shown: None, shown_at: None, device: device() }
     }
 
     fn cancel(&mut self) {
@@ -404,6 +407,8 @@ impl Widget for Picture {
             self.source = value.filter(|v| !v.is_empty()).map(|v| self.pictures.find(v));
         } else if name == "data-trim" {
             self.trim = value.is_some();
+        } else if name == "data-fill" {
+            self.fill = value.is_some();
         }
     }
 
@@ -447,6 +452,7 @@ impl Widget for Picture {
                     size: (width, height),
                     contain,
                     trim: self.trim,
+                    fill: self.fill,
                     cancelled: cancelled.clone(),
                 });
                 self.requested = Some(((width, height), cancelled));
@@ -464,6 +470,7 @@ impl Widget for Picture {
         let Some((image, w, h)) = self.shown else { return scene };
         let (width, height) = (width as f64, height as f64);
         let ratio = (width / w as f64, height / h as f64);
+        let contain = contain && !(self.fill && h > w);
         let fit = if contain { ratio.0.min(ratio.1) } else { ratio.0.max(ratio.1) };
         let position = styles.slow_clone_object_position();
         let place = |space: f64, axis: &style::values::computed::LengthPercentage| {

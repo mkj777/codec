@@ -6,7 +6,7 @@ registerHooks({
   resolve: (name, context, next) =>
     next(name === "react" ? "preact/compat" : name.startsWith("./") && context.parentURL.includes("/src/") ? `${name}.ts` : name, context),
 });
-const { collect, receive, scan, useApp } = await import("../src/store.ts");
+const { collect, receive, scan, share, useApp } = await import("../src/store.ts");
 const { useNotices } = await import("../src/notice.ts");
 
 const report = (more) =>
@@ -88,6 +88,12 @@ test("a finished download keeps its full grace while another one reports", (t) =
   receive({ on: "installing", launcher: "steam", games: [] });
   t.mock.timers.tick(4000);
   assert.deepEqual(installing(), []);
+});
+
+test("US-041: a game on its way says how much is there until its full size is known", () => {
+  const install = { launcher: "battlenet", id: "otter", done: 2.5 * 1024 ** 3, total: 0, share: 0, speed: 0 };
+  assert.equal(share(install), "2.5 GB");
+  assert.equal(share({ ...install, total: 5 * 1024 ** 3, share: 0.5 }), "50%");
 });
 
 test("what one launcher reports leaves the games of another alone", (t) => {

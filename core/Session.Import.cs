@@ -45,7 +45,7 @@ internal sealed partial class Session
     private async Task<bool> IsAnotherLaunchersGameAsync(Game found)
     {
         if (found is not { SteamID: int appId, SteamMetadataAppId: null, IgdbId: null, ImportedFrom: PlatformSourceNames.Steam } ||
-            !Read(() => _games.All(game => game.SteamID != appId || game.IsEpicLaunchTarget) && _games.Any(game => game.IsFullyImported && game.IgdbId != null && !game.IsSteamLaunchTarget && !game.IsEpicLaunchTarget)))
+            !Read(() => _games.All(game => game.SteamID != appId || game.IsOwnEntry) && _games.Any(game => game.IsFullyImported && game.IgdbId != null && !game.IsSteamLaunchTarget && !game.IsOwnEntry)))
         {
             return false;
         }
@@ -241,7 +241,7 @@ internal sealed partial class Session
         {
             if (EpicGameDuplicateHelper.IsSameId(existing, scanned.EpicAppId))
                 return existing;
-            bool isOfOneLauncher = !existing.IsEpicLaunchTarget && !scanned.IsEpicLaunchTarget;
+            bool isOfOneLauncher = !existing.IsOwnEntry && !scanned.IsOwnEntry;
             if ((isOfOneLauncher && scanned.SteamID is int appId && existing.SteamID == appId) || existing.IsMovedInstallOf(scanned))
                 return existing;
         }
@@ -306,8 +306,8 @@ internal sealed partial class Session
                 if (_games.Find(item => item.Id == id) is not { } game)
                     return [];
                 // Only now it can turn out that another launcher already brought the same game.
-                if (!game.IsSteamOwned && !game.IsSteamFamily && !game.IsEpicLaunchTarget && found.IsFullyImported &&
-                    LibraryImportCoordinator.IsAnyTheSameGame(found, _games.Where(other => other != game && other.IsFullyImported && !other.IsEpicLaunchTarget && !IsOnlyOnSteam(other))))
+                if (!game.IsSteamOwned && !game.IsSteamFamily && !game.IsOwnEntry && found.IsFullyImported &&
+                    LibraryImportCoordinator.IsAnyTheSameGame(found, _games.Where(other => other != game && other.IsFullyImported && !other.IsOwnEntry && !IsOnlyOnSteam(other))))
                 {
                     Remove(game);
                     return [];

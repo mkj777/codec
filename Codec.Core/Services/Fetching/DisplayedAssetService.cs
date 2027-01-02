@@ -138,7 +138,7 @@ namespace Codec.Services.Fetching
                     capsuleCachePath = coverPath;
                 }
             }
-            else
+            else if (official[0] == null)
             {
                 var gridResult = await _gridDb.ResolveGridAssetsAsync(game.EffectiveMetadataLookupName, game.GridDbId, game.LibraryCapsuleCache, forceCoverDownload: force, cancellationToken: cancellationToken).ConfigureAwait(false);
                 gridDbId = gridResult.GridDbId;
@@ -148,7 +148,7 @@ namespace Codec.Services.Fetching
             bool hasLogoSource = !string.IsNullOrWhiteSpace(game.LibraryLogoUrl);
             string? logoCachePath = game.LibraryLogoCache;
             bool logoLookupFailed = false;
-            if (!string.IsNullOrWhiteSpace(game.LibraryLogoUrl))
+            if (official[2] == null && !string.IsNullOrWhiteSpace(game.LibraryLogoUrl))
             {
                 var logo = await _gameAssets.CacheImageWithOutcomeAsync("Logos", BuildAssetKey(game, "library_logo"), game.LibraryLogoUrl, force, cancellationToken).ConfigureAwait(false);
                 logoLookupFailed = logo.Outcome == GameAssetService.AssetFetchOutcome.Failed;
@@ -163,7 +163,11 @@ namespace Codec.Services.Fetching
             bool needsSteamHeroFallback = false;
             bool preferSteamHeaderImage = false;
 
-            if (!string.IsNullOrWhiteSpace(game.LibraryHeroUrl))
+            if (official[1] != null)
+            {
+                heroCachePath = official[1];
+            }
+            else if (!string.IsNullOrWhiteSpace(game.LibraryHeroUrl))
             {
                 var hero = await _gameAssets.CacheImageWithOutcomeAsync("Heroes", BuildAssetKey(game, "library_hero"), game.LibraryHeroUrl, force, cancellationToken).ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(hero.Path))
@@ -184,7 +188,7 @@ namespace Codec.Services.Fetching
 
             // Logo 404 fallback for Steam games: clear broken logo and let hero fall back to Steam headers / RAWG.
             // A failed download is not a 404; the logo source stays so a later pass retries it.
-            if (steamMetadataId.HasValue && hasLogoSource && logoCachePath == null && !logoLookupFailed)
+            if (steamMetadataId.HasValue && official[1] == null && official[2] == null && hasLogoSource && logoCachePath == null && !logoLookupFailed)
             {
                 needsSteamHeroFallback = true;
                 preferSteamHeaderImage = true;

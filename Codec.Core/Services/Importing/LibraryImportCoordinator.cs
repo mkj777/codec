@@ -324,7 +324,7 @@ namespace Codec.Services.Importing
             {
                 // Only real launcher installs own their folder; a heuristic or manual game can
                 // carry a metadata SteamID while its folder is just its executable's directory.
-                if ((!game.IsSteamLaunchTarget && !game.IsEpicLaunchTarget) ||
+                if ((!game.IsSteamLaunchTarget && !game.IsOwnEntry) ||
                     string.IsNullOrWhiteSpace(game.FolderLocation))
                 {
                     continue;
@@ -627,11 +627,11 @@ namespace Codec.Services.Importing
         }
 
         /// <summary>
-        /// The games one from a launcher is compared with by more than its own id. An Epic game and a Steam game are never
-        /// the same entry, and a game that is only owned on Epic is no copy at all.
+        /// The games one from a launcher is compared with by more than its own id. A game of Epic or Battle.net and a Steam game
+        /// are never the same entry, and one that is not installed is no copy at all.
         /// </summary>
         internal static IReadOnlyCollection<Game> Comparable(bool isEpicGame, bool isSteamGame, IEnumerable<Game> library) =>
-            isEpicGame ? [] : library.Where(game => !EpicGameDuplicateHelper.IsOnlyOwned(game) && !(isSteamGame && game.IsEpicLaunchTarget)).ToList();
+            isEpicGame ? [] : library.Where(game => !EpicGameDuplicateHelper.IsOnlyOwned(game) && !(isSteamGame && game.IsOwnEntry)).ToList();
 
         internal static bool IsAnyTheSameGame(Game candidate, IEnumerable<Game> library)
         {

@@ -140,6 +140,18 @@ namespace Codec.Models
 
         [ObservableProperty]
         private string? epicItemId;
+
+        /// <summary>How Battle.net tells its games apart, and the other name it starts this one under.</summary>
+        [ObservableProperty]
+        private string? battleNetUid;
+
+        [ObservableProperty]
+        private string? battleNetStartName;
+
+        /// <summary>Another installed edition starts under the same name, so Battle.net has to be told first which one is meant.</summary>
+        [ObservableProperty]
+        private bool battleNetSharesStart;
+
         [ObservableProperty] private int? rawgID;
         [ObservableProperty] private string? rawgSlug;
         [property: JsonPropertyName("IgdbId")]
@@ -501,6 +513,7 @@ namespace Codec.Models
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(LibraryHero))]
         [NotifyPropertyChangedFor(nameof(DisplayedAssetsReady))]
+        [NotifyPropertyChangedFor(nameof(HeroNamesGame))]
         [property: JsonPropertyName("LibHeroCache")]
         private string? libraryHeroCache;
         [JsonIgnore]
@@ -516,6 +529,7 @@ namespace Codec.Models
         [NotifyPropertyChangedFor(nameof(LibraryLogo))]
         [NotifyPropertyChangedFor(nameof(HasLogo))]
         [NotifyPropertyChangedFor(nameof(DisplayedAssetsReady))]
+        [NotifyPropertyChangedFor(nameof(HeroNamesGame))]
         [property: JsonPropertyName("LibLogoCache")]
         private string? libraryLogoCache;
         [JsonIgnore]
@@ -523,6 +537,9 @@ namespace Codec.Models
         [JsonIgnore]
         public bool HasLogo => !string.IsNullOrWhiteSpace(LibraryLogoUrl) || !string.IsNullOrWhiteSpace(LibraryLogoCache);
         public bool DisplayedAssetsReady => HasRequiredDisplayedAssetsCached();
+        /// <summary>Epic's wide art has the title in it, unless a logo comes with it.</summary>
+        public bool HeroNamesGame =>
+            string.IsNullOrEmpty(LibraryLogoCache) && Path.GetFileName(LibraryHeroCache)?.StartsWith("epic_", StringComparison.Ordinal) == true;
 
         // library_icon
         //
@@ -812,7 +829,7 @@ namespace Codec.Models
         /// </summary>
         public bool IsMovedInstallOf(Game scanned)
         {
-            if (IsInstalled || SteamID.HasValue || !string.IsNullOrWhiteSpace(EpicAppId) ||
+            if (IsInstalled || SteamID.HasValue || HasLauncherId ||
                 scanned.SteamID.HasValue || !string.IsNullOrWhiteSpace(scanned.EpicAppId))
                 return false;
 
@@ -849,6 +866,20 @@ namespace Codec.Models
         public bool IsEpicLaunchTarget =>
             !string.IsNullOrWhiteSpace(EpicAppId) &&
             PlatformSourceNames.IsEpicGames(ImportedFrom);
+
+        [JsonIgnore]
+        public bool IsBattleNetLaunchTarget =>
+            !string.IsNullOrWhiteSpace(BattleNetUid) &&
+            string.Equals(ImportedFrom, PlatformSourceNames.BattleNet, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Its launcher tells it apart by an id of its own. Such a game is an entry of its own, even when the library has the
+        /// same game from Steam.
+        /// </summary>
+        [JsonIgnore]
+        public bool IsOwnEntry => IsEpicLaunchTarget || IsBattleNetLaunchTarget;
+
+        private bool HasLauncherId => !string.IsNullOrWhiteSpace(EpicAppId) || !string.IsNullOrWhiteSpace(BattleNetUid);
 
         [JsonIgnore]
         public bool IsRiotLaunchTarget =>
@@ -1053,6 +1084,9 @@ namespace Codec.Models
                 EpicAppId = EpicAppId,
                 EpicNamespace = EpicNamespace,
                 EpicItemId = EpicItemId,
+                BattleNetUid = BattleNetUid,
+                BattleNetStartName = BattleNetStartName,
+                BattleNetSharesStart = BattleNetSharesStart,
                 RawgID = RawgID,
                 RawgSlug = RawgSlug,
                 IgdbId = IgdbId,
@@ -1137,6 +1171,9 @@ namespace Codec.Models
             EpicAppId = source.EpicAppId;
             EpicNamespace = source.EpicNamespace;
             EpicItemId = source.EpicItemId;
+            BattleNetUid = source.BattleNetUid;
+            BattleNetStartName = source.BattleNetStartName;
+            BattleNetSharesStart = source.BattleNetSharesStart;
             RawgID = source.RawgID;
             RawgSlug = source.RawgSlug;
             IgdbId = source.IgdbId;

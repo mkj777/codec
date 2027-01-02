@@ -8,6 +8,7 @@ namespace Codec.Helpers
         public const string EpicGames = "Epic Games";
         public const string LegacyEpicGamesStore = "Epic Games Store";
         public const string RiotGames = "Riot Games";
+        public const string BattleNet = "Battle.net";
         public const string HeuristicScan = "Heuristic Scan";
         public const string Manual = "Added manually";
 

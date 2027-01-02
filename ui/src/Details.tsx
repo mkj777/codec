@@ -85,7 +85,7 @@ function PlayButton({ game }: { game: Detail }) {
       {installing && progress && (
         <span class="ml-[3px] flex gap-3 text-[13px] text-muted">
           <span>{share(progress)}</span>
-          <span>{sizeOf(progress.done, progress.total)}</span>
+          {progress.total > 0 && <span>{sizeOf(progress.done, progress.total)}</span>}
           {progress.speed > 0 && <span>{speed(progress.speed)}</span>}
         </span>
       )}
@@ -124,12 +124,12 @@ function Page({ game }: { game: Detail }) {
             background: "radial-gradient(circle at 100% 100%, var(--canvas), transparent 70%)",
           }}
         />
-        {!logo && !loading && <div class="pointer-events-none absolute inset-y-0 left-0 w-3/5 bg-linear-to-r from-play to-transparent" />}
+        {!logo && !game.HeroNamesGame && !loading && <div class="pointer-events-none absolute inset-y-0 left-0 w-3/5 bg-linear-to-r from-play to-transparent" />}
         <div class="hero-title absolute flex items-center">
           {logo ? (
             <img src={logo} data-trim class="h-full w-full object-contain object-left" />
           ) : (
-            <h1 data-own class="text-[42px] leading-[50px] font-bold tracking-[-0.63px]">{game.Name}</h1>
+            !game.HeroNamesGame && <h1 data-own class="text-[42px] leading-[50px] font-bold tracking-[-0.63px]">{game.Name}</h1>
           )}
         </div>
         <div class="absolute bottom-5 left-5 flex items-center gap-3">

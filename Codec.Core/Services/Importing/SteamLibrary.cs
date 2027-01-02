@@ -40,11 +40,11 @@ namespace Codec.Services.Importing
         }
 
         /// <summary>
-        /// Whether an entry already stands for its game on Steam. One from Epic only does while it is installed and Steam has no
+        /// Whether an entry already stands for its game on Steam. One from Epic or Battle.net only does while it is installed and Steam has no
         /// entry of its own.
         /// </summary>
         private static bool StandsInForSteam(Game game, IReadOnlyCollection<Game> games) =>
-            !game.IsEpicLaunchTarget || (game.IsInstalled && !games.Any(other => other.IsSteamLaunchTarget && other.SteamID == game.SteamID));
+            !game.IsOwnEntry || (game.IsInstalled && !games.Any(other => other.IsSteamLaunchTarget && other.SteamID == game.SteamID));
 
         private static Game Create(SteamGame game, IReadOnlyList<SteamLibraryInstalls>? installs)
         {
@@ -75,7 +75,7 @@ namespace Codec.Services.Importing
             IReadOnlyDictionary<int, SteamAchievements> achievements,
             bool isOtherAccount)
         {
-            foreach (Game game in games.Where(game => game.SteamID.HasValue && !game.IsEpicLaunchTarget))
+            foreach (Game game in games.Where(game => game.SteamID.HasValue && !game.IsOwnEntry))
             {
                 (DateTime?, int?, int?) before = (game.LastPlayedUtc, game.SteamAchievementsUnlocked, game.SteamAchievementsTotal);
                 if (lastPlayed.TryGetValue(game.SteamID!.Value, out DateTime played) && (game.LastPlayedUtc is not { } last || played > last))

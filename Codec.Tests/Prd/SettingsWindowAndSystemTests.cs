@@ -421,7 +421,8 @@ namespace Codec.Tests.Prd
         [Trait("Story", "US-101")]
         public void NoCodeBuildsAnAppDataPathOutsideAppDataPaths()
         {
-            string[] allowed = ["AppDataPaths.cs", "AppResetService.cs"];
+            // Battle.net keeps its own catalog there, which has nothing to do with Sundown's data.
+            string[] allowed = ["AppDataPaths.cs", "AppResetService.cs", "BattleNetFiles.cs"];
             var offenders = Repo.Files("Codec.Core", "*.cs").Concat(Repo.Files("Codec.Avalonia", "*.cs"))
                 .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") &&
                                !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))

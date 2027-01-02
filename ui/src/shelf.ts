@@ -10,6 +10,7 @@ const shortest = (a: Game, b: Game) => (a.length || Infinity) - (b.length || Inf
 const launchers: { key: string; name: string; source: RegExp; id: (g: Partial<Game>) => string | number | undefined }[] = [
   { key: "steam", name: "Steam", source: /^steam/i, id: (g) => g.steam },
   { key: "epic", name: "Epic Games", source: /^epic/i, id: (g) => g.epic },
+  { key: "battlenet", name: "Battle.net", source: /^battle\.net$/i, id: (g) => g.battleNet },
 ];
 const known = new Map<string, (typeof launchers)[number] | undefined>();
 /** Asked for every game of the library at every change, so each source is only looked at once. */
@@ -50,7 +51,7 @@ export function shown(games: Game[], installing: Set<string>, { steam = true, kn
   return ready.filter((g) => !onlyEpics.has(g) || (!numbers.has(g.steam) && !names.has(g.words)));
 }
 
-const PLACES = ["Steam", "Steam family", "Epic Games", "Riot Games", "Added manually", "Folders on this PC"];
+const PLACES = ["Steam", "Steam family", "Epic Games", "Battle.net", "Riot Games", "Added manually", "Folders on this PC"];
 const placeOf = (g: Game) => (g.family ? "Steam family" : PLACES.includes(g.source) ? g.source : "Folders on this PC");
 
 /** How many games came from where, and how many of them are on this PC. */

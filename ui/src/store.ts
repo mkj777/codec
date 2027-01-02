@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { ask, type GameRecord, type Install, type Message, type Start, searchable, tell, toGame, windowAction } from "./native";
 import { dismiss, dismissWork, notify, percent } from "./notice";
 import { choice, entry, entryOf, favouritesFirst, shown } from "./shelf";
+import { size } from "./text";
 
 /** What the shelf and the rail know about every game. */
 export type Game = {
@@ -17,6 +18,8 @@ export type Game = {
   steam: number;
   /** The id at Epic, empty without one. */
   epic: string;
+  /** The id at Battle.net, empty without one. */
+  battleNet: string;
   installed: boolean;
   owned: boolean;
   /** Not the player's own on Steam, but of someone in the Steam family. */
@@ -108,7 +111,7 @@ type State = {
 };
 
 const fresh: Omit<Game, "id" | "name" | "key" | "words"> = {
-  source: "", steam: 0, epic: "", installed: false, owned: false, family: false, favourite: false, hidden: false,
+  source: "", steam: 0, epic: "", battleNet: "", installed: false, owned: false, family: false, favourite: false, hidden: false,
   cover: null, icon: null, played: null, fetched: null, added: "", size: 0, length: 0, program: "",
 };
 
@@ -489,7 +492,7 @@ function chooseLaunch(what: string, path: string, folder: string | null) {
     patch(game, { ...kept, LaunchScript: path, UseLaunchScriptOverride: true, UseExecutableOverride: false });
     return;
   }
-  const launcher = /^(steam|epic|riot)/i.test(source);
+  const launcher = /^(steam|epic|battle\.net|riot)/i.test(source);
   patch(game, { ...kept, Executable: path, FolderLocation: folder, LaunchScript: imported, UseLaunchScriptOverride: false, UseExecutableOverride: launcher });
 }
 
@@ -504,7 +507,8 @@ export function useLaunch(game?: Detail) {
 /** How far the launcher is with a game, by its `entry`, once something of it is there. */
 export const useProgress = (at: string) =>
   useApp((s) => s.installing.find((g) => entryOf(g) === at && g.done > 0));
-export const share = (install: Install) => `${Math.floor(install.share * 100)}%`;
+/** The share that is installed, or how much is there while nobody knows the whole. */
+export const share = (install: Install) => (install.total ? `${Math.floor(install.share * 100)}%` : size(install.done));
 
 /** Starts a game. How it went arrives later, as a `played` message. */
 export function play(id: string) {

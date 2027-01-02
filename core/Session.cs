@@ -26,6 +26,7 @@ internal sealed partial class Session
     {
         ["steam"] = new(game => game.IsSteamLaunchTarget, (session, adds) => session.SyncSteamAsync(adds)) { ListsInstallsApart = true },
         ["epic"] = new(game => game.IsEpicLaunchTarget, (session, adds) => session.SyncEpicAsync(adds)),
+        ["battlenet"] = new(game => game.IsBattleNetLaunchTarget, (session, adds) => session.SyncBattleNetAsync(adds)),
     };
 
     private static readonly JsonSerializerOptions Json = new() { TypeInfoResolver = CodecJson.Resolver };
