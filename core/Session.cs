@@ -191,7 +191,11 @@ internal sealed partial class Session
                 Start("covers", RefreshCoversAsync);
                 break;
             case "achievements":
-                Start("achievements", () => SyncSteamAsync(_settings.OnboardingCompleted));
+                Start("achievements", async () =>
+                {
+                    await SyncSteamAsync(_settings.OnboardingCompleted);
+                    await BringInAsync();
+                });
                 break;
             case "update":
                 bool asked = Flag("asked");
@@ -343,12 +347,14 @@ internal sealed partial class Session
             await sync;
         await RefreshInstallStatesAsync(launcher.Turn, launcher.Owns);
         await sync;
+        await StepAsync("covers of new games", BringInAsync);
     }
 
     private async Task SyncLaunchersAsync(bool adds)
     {
         foreach (FollowedLauncher launcher in _launchers.Values)
             await StepAsync("games of a launcher", () => launcher.Sync(this, adds));
+        await StepAsync("covers of new games", BringInAsync);
     }
 
     private async Task RefreshInstallStatesAsync(SemaphoreSlim turn, Func<Game, bool> isMeant)

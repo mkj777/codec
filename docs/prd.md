@@ -75,7 +75,8 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 **Acceptance Criteria:**
 - [x] Begin starts a full scan without a pause before it; the title and a sweeping hairline show it is working.
 - [ ] Each game that lands drops a cover into the crate; past the capped queue, games are counted, not shown.
-- [x] The hairline goes solid and the title reads "Your shelf is ready." when the scan ends.
+- [x] Games the player owns or has from the Steam family but has not installed arrive in the same animation. It goes on until they have their covers.
+- [x] The hairline goes solid and the title reads "Your shelf is ready." when all of them are there. The number below is what the library then shows.
 - [x] Onboarding is not dismissed by games arriving; only the player leaves it, through "Open library".
 - [ ] Verify in the running app.
 

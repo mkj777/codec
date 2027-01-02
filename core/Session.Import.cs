@@ -15,6 +15,11 @@ internal sealed partial class Session
     private readonly object _scanStart = new();
     private volatile bool _importActive;
 
+    private readonly SemaphoreSlim _arrivalTurn = new(1, 1);
+    /// <summary>Games that a launcher only knows as owned and that are new in the library.</summary>
+    private readonly List<Guid> _arriving = [];
+    private readonly ScanEnd _scanEnd = new();
+
     private bool IsImporting => _importActive || Read(() => _completions.Count > 0);
 
     /// <summary>
@@ -76,17 +81,27 @@ internal sealed partial class Session
         // First, so that the scan does not add a game again that the library has as a plain folder.
         await SyncLaunchersAsync(adds: false);
         List<Guid> unfinished = Unfinished();
-        Task started;
-        lock (_scanStart)
+        if (!background)
+            _scanEnd.Hold();
+        try
         {
-            // Work that already runs stays in front; only the player's own click may bring it there.
-            if (!_importActive || !background)
-                _scanIsBackground = background;
-            started = _imports.StartScanAsync();
+            Task started;
+            lock (_scanStart)
+            {
+                // Work that already runs stays in front; only the player's own click may bring it there.
+                if (!_importActive || !background)
+                    _scanIsBackground = background;
+                started = _imports.StartScanAsync();
+            }
+            await started;
+            await _imports.WaitForIdleAsync();
+            await SyncLaunchersAsync(adds: true);
         }
-        await started;
-        await _imports.WaitForIdleAsync();
-        await SyncLaunchersAsync(adds: true);
+        finally
+        {
+            if (!background && _scanEnd.Release() is { } end)
+                ReportImport(end);
+        }
         await RefreshInstallStatesAsync();
         await Task.WhenAll(Read(() => _completions.ToArray()));
         // First, because it finds out more about a game nobody could name than its title does.
@@ -101,8 +116,70 @@ internal sealed partial class Session
         await (scan ? ScanAsync(background: true) : CompleteAsync(Unfinished()));
     }
 
+    /// <summary>
+    /// Gets new games of the launchers their covers before anything else of them, since a game stands on the shelf only
+    /// with one. The details follow.
+    /// </summary>
+    private async Task BringInAsync()
+    {
+        await _arrivalTurn.WaitAsync();
+        try
+        {
+            List<Guid> arriving = Read(() =>
+            {
+                List<Guid> all = [.. _arriving];
+                _arriving.Clear();
+                return all;
+            });
+            ReportArrivals(arriving.Count, added: 0);
+            int left = arriving.Count;
+            await Parallel.ForEachAsync(arriving, new ParallelOptions { MaxDegreeOfParallelism = _services.ScanConcurrency.ValidationWorkers }, async (id, _) =>
+            {
+                bool hasCover = await GetCoverAsync(id);
+                ReportArrivals(Interlocked.Decrement(ref left), hasCover ? 1 : 0);
+            });
+            foreach (Guid id in arriving)
+                Complete(id, isAwaited: false);
+        }
+        finally
+        {
+            _arrivalTurn.Release();
+        }
+    }
+
+    private async Task<bool> GetCoverAsync(Guid id)
+    {
+        if (Read(() => _games.Find(item => item.Id == id)?.CreateHydrationSnapshot()) is not { } found)
+            return false;
+        try
+        {
+            if (!await _services.GameImportPipeline.EnsureCoverAsync(found))
+                return false;
+        }
+        catch (Exception)
+        {
+            // The details ask for it again.
+            return false;
+        }
+        Change(() =>
+        {
+            if (_games.Find(item => item.Id == id) is not { } game)
+                return [];
+            (game.LibraryCapsuleCache, game.GridDbId) = (found.LibraryCapsuleCache, found.GridDbId);
+            return [game];
+        });
+        return true;
+    }
+
+    private void ReportArrivals(int left, int added)
+    {
+        if (_scanEnd.Arrive(left, added) is { } status)
+            SendImport(status);
+    }
+
     private void ReportImport(GameImportStatusSnapshot snapshot)
     {
+        snapshot = _scanEnd.Tell(snapshot);
         _importActive = snapshot.IsActive;
         if (!snapshot.IsActive)
         {
@@ -112,6 +189,13 @@ internal sealed partial class Session
                 _settings.EpicLauncherPath = _imports.DetectedEpicLauncherPath;
             ReportSettings();
         }
+        SendImport(snapshot);
+        if (!snapshot.IsActive)
+            _scanIsBackground = false;
+    }
+
+    private void SendImport(GameImportStatusSnapshot snapshot)
+    {
         _wire.Send("import", writer =>
         {
             writer.WriteBoolean("active", snapshot.IsActive);
@@ -135,8 +219,6 @@ internal sealed partial class Session
             }
             writer.WriteEndArray();
         });
-        if (!snapshot.IsActive)
-            _scanIsBackground = false;
     }
 
     private void ReportAdd(string status) => _wire.Send("add", writer => writer.WriteString("status", status));

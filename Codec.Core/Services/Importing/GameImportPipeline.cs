@@ -421,6 +421,10 @@ namespace Codec.Services.Importing
             }
         }
 
+        /// <summary>Gets a game its cover and nothing else, for one that a launcher vouches for.</summary>
+        public Task<bool> EnsureCoverAsync(Game game, CancellationToken cancellationToken = default) =>
+            _displayedAssets.EnsureCoverAsync(game, cancellationToken);
+
         /// <summary>
         /// Loads everything there is to know about a game that was identified, and all of its art.
         /// What it found is on the game even when the result says that something is still missing.

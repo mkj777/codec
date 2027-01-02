@@ -54,6 +54,8 @@ A scan is a chain in which no game waits for another:
 3. `GameImportPipeline.IdentifyAsync` finds out which game it is and gets its cover. That is all it takes to stand on the shelf.
 4. `CompleteAsync` loads everything else, for all new games together. `details` tells the interface for which games it is still running. A game whose details did not arrive, because the app was closed or offline, gets them at the next start.
 
+When the search is over, the launchers' own lists add the games that are not installed. New ones get their covers first, all at once, and their details afterwards (`BringInAsync`). A search the player waits for only ends when those covers are there (`ScanEnd`).
+
 `ScanCache` remembers every check that came to an end: a game with what it was recognised by, and for a day also a folder no database knows. The next scan asks the network only about folders that changed since. A check whose lookup failed is not remembered.
 
 While the greeting of a first start is on screen, the interface sends `prepare`: the core opens its connections, so Begin starts with the search itself. `SteamServers` finds the nearest Steam server by knocking at one server of every data centre.

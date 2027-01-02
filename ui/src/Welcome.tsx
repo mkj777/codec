@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { configure, type Game, scan, set, useApp } from "./store";
+import { useEffect, useRef, useState } from "react";
+import { configure, type Game, scan, set, useApp, useReady } from "./store";
 
 const FLIGHT = 720;
 const IN_THE_AIR = 3;
@@ -47,9 +47,8 @@ const Begin = (props: { onClick: () => void; children: string }) => (
 );
 
 function Scan() {
-  const { importing, games: all } = useApp();
-  // What a launcher only knows as owned joins after the search, and was not found on this PC.
-  const games = useMemo(() => all.filter((g) => g.installed), [all]);
+  const importing = useApp((s) => s.importing);
+  const games = useReady();
   const [started, setStarted] = useState(false);
   useEffect(() => {
     if (importing.active) setStarted(true);
