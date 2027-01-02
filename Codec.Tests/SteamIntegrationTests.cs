@@ -66,7 +66,7 @@ public sealed class SteamIntegrationTests
     }
 
     [Fact]
-    public void OwnedOnly_MarksExactlyWhatDisconnectingSteamHides()
+    public void OwnedOnly_MarksExactlyWhatIsNotOnThisPc()
     {
         var ownedOnly = new Game { IsSteamOwned = true, IsInstalled = false, SteamID = 10 };
         var installed = new Game { IsSteamOwned = true, IsInstalled = true, SteamID = 20 };
@@ -80,14 +80,4 @@ public sealed class SteamIntegrationTests
     [Fact]
     public void BuildSteamInstallUri_UsesSteamProtocol()
         => Assert.Equal("steam://install/730", LauncherUris.SteamInstall(730));
-
-    [Theory]
-    [InlineData("game", true)]
-    [InlineData("Game", true)]
-    [InlineData("tool", false)]
-    [InlineData("application", false)]
-    [InlineData("software", false)]
-    [InlineData("dlc", false)]
-    public void SteamSync_OnlyAcceptsGameAppType(string appType, bool expected)
-        => Assert.Equal(expected, SteamAuthService.IsGameAppType(appType));
 }

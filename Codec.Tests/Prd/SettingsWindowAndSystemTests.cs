@@ -188,7 +188,7 @@ namespace Codec.Tests.Prd
 
             Assert.Contains("Click=\"ShowReset_Click\"", xaml);
             Assert.Contains("Reset Codec?", xaml);
-            foreach (string removed in new[] { "library", "artwork", "settings", "logs", "Steam" })
+            foreach (string removed in new[] { "library", "artwork", "settings", "logs" })
                 Assert.Matches($"(?is)Reset Codec\\?.*?{removed}", xaml);
         }
 
@@ -513,26 +513,6 @@ namespace Codec.Tests.Prd
         }
 
         [Fact]
-        [Trait("Story", "US-120")]
-        public void BrandMarks_ComeAsPaths_AndABrandButtonCarriesItsMark()
-        {
-            foreach ((string file, string label) in new[]
-            {
-                ("Codec.Avalonia/Views/SettingsView.axaml", "Connect"),
-                ("Codec.Avalonia/Views/OnboardingView.axaml", "Connect Steam")
-            })
-            {
-                var button = Repo.Xml(file).Descendants()
-                    .Where(element => element.Name.LocalName == "Button")
-                    .First(element => element.Descendants().Any(child => (string?)child.Attribute("Text") == label));
-
-                Assert.Contains(button.Descendants(), child => child.Name.LocalName == "Path");
-            }
-
-            Assert.Contains("Simple Icons", Repo.Read("Codec.Avalonia/Views/SettingsView.axaml"));
-        }
-
-        [Fact]
         [Trait("Story", "US-121")]
         public void NothingBounces()
         {
@@ -566,15 +546,12 @@ namespace Codec.Tests.Prd
 
         [Fact]
         [Trait("Story", "US-123")]
-        public void HideDisconnectAndReset_EachNeedAnInAppConfirmation()
+        public void HideAndReset_EachNeedAnInAppConfirmation()
         {
             string settings = Repo.Read("Codec.Avalonia/Views/SettingsView.axaml");
             string details = Repo.Read("Codec.Avalonia/Views/GameDetailView.axaml");
 
-            Assert.Contains("Click=\"ShowDisconnect_Click\"", settings);
-            Assert.Contains("Click=\"ConfirmDisconnect_Click\"", settings);
             Assert.Contains("Click=\"ShowReset_Click\"", settings);
-            Assert.DoesNotContain("Command=\"{Binding DisconnectSteamCommand}\"", settings.Replace("ConfirmDisconnect_Click", ""));
             Assert.Contains("Click=\"ShowHideConfirmation_Click\"", details);
         }
 
@@ -584,9 +561,8 @@ namespace Codec.Tests.Prd
         {
             string settings = Repo.Read("Codec.Avalonia/Views/SettingsView.axaml.cs");
 
-            Assert.Contains("HideDisconnect_Click", settings);
             Assert.Contains("HideReset_Click", settings);
-            Assert.DoesNotContain("ConfirmDisconnect_Click(null", settings);
+            Assert.DoesNotContain("ConfirmReset_Click(null", settings);
         }
 
         private sealed class PendingFilePicker(Task<string?> pending) : IFilePickerService

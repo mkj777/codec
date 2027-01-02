@@ -23,9 +23,9 @@ public sealed class WorkProcessTests
 
         Assert.Equal("""{"on":"rest"}""", await heard.ReadLineAsync(TestContext.Current.CancellationToken));
         await told.WriteLineAsync($$$"""{"do":"patch","id":"{{{Guid.NewGuid()}}}","set":{"LaunchScript":"\"saved\""}}""");
-        await told.WriteLineAsync("""{"do":"steam","code":true}""");
+        await told.WriteLineAsync("""{"do":"scan","again":true}""");
         Assert.Equal(
-            """{"on":"again","command":{"do":"steam","code":true}}""",
+            """{"on":"again","command":{"do":"scan","again":true}}""",
             await heard.ReadLineAsync(TestContext.Current.CancellationToken));
         Assert.False(work.IsCompleted);
 

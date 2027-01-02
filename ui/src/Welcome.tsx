@@ -1,9 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { SteamCode } from "./Code";
-import { SteamMark } from "./marks";
-import { tell } from "./native";
-import { Button } from "./parts";
-import { configure, connectSteam, type Game, isConnected, scan, set, useApp } from "./store";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { configure, type Game, scan, set, useApp } from "./store";
 
 const FLIGHT = 720;
 const IN_THE_AIR = 3;
@@ -51,8 +47,9 @@ const Begin = (props: { onClick: () => void; children: string }) => (
 );
 
 function Scan() {
-  const { importing, games, steam } = useApp();
-  const connected = useApp(isConnected);
+  const { importing, games: all } = useApp();
+  // What a launcher only knows as owned joins after the search, and was not found on this PC.
+  const games = useMemo(() => all.filter((g) => g.installed), [all]);
   const [started, setStarted] = useState(false);
   useEffect(() => {
     if (importing.active) setStarted(true);
@@ -74,22 +71,6 @@ function Scan() {
       <span class="text-[15px]">{games.length === 1 ? "1 game added" : `${games.length} games added`}</span>
       <span class="h-4 text-[12px] leading-4 text-muted">{over ? "" : activity}</span>
       <div class="h-11">{over && <Begin onClick={failed ? scan : finish}>{failed ? "Try again" : "Open library"}</Begin>}</div>
-      <div class="absolute right-20 bottom-7 flex w-[220px] flex-col items-center" data-window="page">
-        {steam.waiting ? (
-          <div class="flex flex-col items-center gap-3">
-            <SteamCode side={168} />
-            <span class="text-[12.5px] leading-[18px] text-muted">Scan with the Steam mobile app.</span>
-            <Button onClick={() => tell("core", { do: "steam-cancel" })}>Cancel</Button>
-          </div>
-        ) : (
-          !connected && (
-            <Button onClick={connectSteam}>
-              <SteamMark size={14} />
-              Connect Steam
-            </Button>
-          )
-        )}
-      </div>
     </div>
   );
 }

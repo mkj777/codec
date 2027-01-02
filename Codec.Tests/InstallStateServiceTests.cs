@@ -280,23 +280,6 @@ namespace Codec.Tests
             Assert.False(update.IsInstalled);
         }
 
-        [Fact]
-        public void SteamSync_KeepsTheStateOfAGameItCannotVerify()
-        {
-            var local = new Game { Name = "How to Fish", SteamID = 4001890, ImportedFrom = "Steam", IsSteamOwned = true, IsInstalled = true, SteamAppType = "game" };
-
-            SteamOwnedReconciliation result = SteamLibraryService.ReconcileOwnedApps(
-                [local],
-                [new SteamOwnedApp(4001890, "How to Fish", "game")],
-                new Dictionary<int, GameCandidate>(),
-                _ => false,
-                TestContext.Current.CancellationToken,
-                _ => true);
-
-            Assert.Empty(result.OwnershipUpdates);
-            Assert.True(Assert.Single(result.Games).Game.IsInstalled);
-        }
-
         private async Task<IReadOnlyList<InstallStateUpdate>> CheckAsync(params Game[] games)
         {
             string libraryList = Path.Combine(_libraryA, "steamapps", "libraryfolders.vdf");

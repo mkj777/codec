@@ -49,7 +49,7 @@ function write(game, state) {
 }
 
 const accounts = { 1001: "Sample Player", 1002: "Second Player" };
-const family = [1174180, 1551360, 870780, 292030, 582010, 1426210, 1623730];
+const family = [2358720, 870780, 2246340, 292030, 582010, 1426210, 1623730];
 const redistributables = { id: 228980, name: "Steamworks Common Redistributables", type: "Tool" };
 const ownership = path.join(root, "ownership.json");
 const number = (value) => Buffer.from(Uint32Array.of(value).buffer);

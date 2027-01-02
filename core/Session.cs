@@ -67,7 +67,6 @@ internal sealed partial class Session
             if (notice.IsManual && notice.Severity != ImportNotificationSeverity.Success)
                 ReportAdd(notice.ResultStatus?.ToString() ?? nameof(GameImportResultStatus.Failed));
         };
-        services.SteamAuth.ChallengeUrlChanged += ReportSteamCode;
     }
 
     public static async Task<Session> OpenAsync(Wire wire)
@@ -113,7 +112,6 @@ internal sealed partial class Session
             if (line == null)
             {
                 _imports.Cancel();
-                _steamCancellation?.Cancel();
                 return;
             }
             if (line.Length > 0)
@@ -191,16 +189,6 @@ internal sealed partial class Session
                 break;
             case "covers":
                 Start("covers", RefreshCoversAsync);
-                break;
-            case "steam":
-                bool code = Flag("code");
-                Start("Steam", () => SyncSteamAsync(code, background: false));
-                break;
-            case "steam-cancel":
-                _steamCancellation?.Cancel();
-                break;
-            case "steam-leave":
-                Start("Steam", DisconnectSteamAsync);
                 break;
             case "achievements":
                 Start("achievements", () => SyncSteamAsync(_settings.OnboardingCompleted));

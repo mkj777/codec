@@ -90,7 +90,6 @@ type State = {
   overlay: Overlay;
   menu: { game: string; x: number; y: number } | null;
   question: Question | null;
-  steam: { token: boolean; busy: boolean; waiting: boolean; share: number | null; code: string[] | null };
   importing: { active: boolean; scanning: boolean; added: number; left: number; outcome: string };
   /** Games on the shelf whose details and art are still on their way. */
   loading: string[];
@@ -131,7 +130,6 @@ export const useApp = create<State>()(() => ({
   overlay: null,
   menu: null,
   question: null,
-  steam: { token: false, busy: false, waiting: false, share: null, code: null },
   importing: { active: false, scanning: false, added: 0, left: 0, outcome: "None" },
   loading: [],
   launches: {},
@@ -166,7 +164,6 @@ export function begin(start: Start) {
     welcome: welcome ? "hello" : null,
     arrived: !!start.afterReset,
     installing: start.installing ?? [],
-    steam: { token: start.steam, busy: false, waiting: false, share: null, code: null },
   });
   // Games on the shelf mean the first start is over, even when it was cut off before its last click.
   if (games.length && !start.settings.OnboardingCompleted && !unreadable) configure({ LaunchSteamSilent: start.settings.LaunchSteamSilent ?? true, OnboardingCompleted: true, ScanOnStartup: true });
@@ -235,15 +232,6 @@ export const scan = () => {
   set((s) => ({ importing: { ...s.importing, active: true, scanning: true, added: 0, left: 0 } }));
   tell("core", { do: "scan" });
 };
-export const syncSteam = () => {
-  set((s) => ({ steam: { ...s.steam, busy: true } }));
-  tell("core", { do: "steam" });
-};
-export const connectSteam = () => {
-  set((s) => ({ steam: { ...s.steam, waiting: true, code: null } }));
-  tell("core", { do: "steam", code: true });
-};
-
 function add(path: string) {
   const { games } = now();
   const same = games.filter((g) => g.program === path.toLowerCase());
@@ -304,12 +292,6 @@ export function receive(message: Message) {
         const share = (message.done / message.total) * 100;
         notify({ id: "covers", kind: "working", text: percent("Updating covers", share), percent: share });
       } else dismiss("covers");
-      break;
-    case "steam":
-      showSteam(message);
-      break;
-    case "steam-code":
-      set((s) => (s.steam.waiting ? { steam: { ...s.steam, code: message.rows } } : {}));
       break;
     case "played":
       showPlayed(message);
@@ -374,7 +356,7 @@ function closeWith(tray: boolean) {
 
 /** The core program has ended. After a crash its last messages are missing, so nothing may stay busy. */
 function settle() {
-  const { importing, steam } = now();
+  const { importing } = now();
   set({ loading: [] });
   if (importing.active) {
     showImport({
@@ -382,7 +364,6 @@ function settle() {
       added: importing.added, skipped: 0, failed: 0, queued: 0, processing: 0, issues: [],
     });
   }
-  if (steam.busy || steam.waiting) showSteam({ on: "steam", state: "stopped", background: false, message: "Try again in a moment.", done: 0, total: 0 });
   dismissWork();
 }
 
@@ -436,29 +417,6 @@ function showUpdate({ status, percent: done, asked }: Extract<Message, { on: "up
   else if (status === "NoUpdateFound") notify({ id, kind: "done", text: "Sundown is up to date", hides: true });
   else if (status === "DevelopmentMode") notify({ id, kind: "info", text: "Dev mode", hides: true });
   else notify({ id, kind: "error", text: "Update failed", detail: "Check your connection, then check again in Options.", closes: true });
-}
-
-function showSteam(state: Extract<Message, { on: "steam" }>) {
-  const busy = state.state === "syncing" || state.state === "achievements" || state.state === "code";
-  set((s) => ({
-    steam: {
-      token: state.state === "off" || state.state === "sign-in-needed" ? false : s.steam.token || state.state === "syncing" || state.state === "done",
-      busy,
-      waiting: state.state === "code",
-      share: state.state === "syncing" && state.total ? (state.done / state.total) * 100 : null,
-      code: state.state === "code" ? s.steam.code : null,
-    },
-  }));
-  if (state.state === "sign-in-needed") notify({ id: "steam", kind: "warning", text: "Steam needs a new sign-in", closes: true });
-  if (state.background) return;
-  if (state.state === "syncing") {
-    const { share } = now().steam;
-    notify({ id: "steam", kind: "working", text: share === null ? "Syncing Steam library" : percent("Syncing Steam library", share), percent: share });
-  } else if (state.state === "stopped") {
-    notify({ id: "steam", kind: "error", text: "Steam sync stopped", detail: state.message, closes: true });
-  } else if (state.state !== "code" && state.state !== "sign-in-needed") {
-    dismiss("steam");
-  }
 }
 
 function chooseLaunch(what: string, path: string, folder: string | null) {
@@ -533,8 +491,6 @@ export function back() {
   else if (game) set({ game: null });
   else if (query || choice) set({ query: "", choice: null });
 }
-
-export const isConnected = (s: Pick<State, "steam" | "settings">) => s.steam.token && !!s.settings.SteamAccountName;
 
 /** The games on their way, by their `entry`. It stays the same while they only get further. */
 export function useInstalling() {

@@ -11,7 +11,7 @@ namespace Codec.Views;
 
 /// <summary>
 /// Two steps and no way around them: the welcome, then the first scan. Begin starts the scan;
-/// the scan step shows what it adds, offers Steam while it runs, and ends on Open library.
+/// the scan step shows what it adds, and ends on Open library.
 /// </summary>
 public sealed partial class OnboardingView : UserControl
 {
@@ -100,11 +100,6 @@ public sealed partial class OnboardingView : UserControl
     {
         if (DataContext is not MainViewModel viewModel)
             return;
-
-        // A sign-in still waiting for its code would carry on with nothing on screen to scan.
-        // Only then: once signed in, cancelling would stop the sync itself.
-        if (viewModel.IsSteamQrPanelOpen && viewModel.CancelSteamSignInCommand.CanExecute(null))
-            viewModel.CancelSteamSignInCommand.Execute(null);
 
         // The crate keeps what it holds while onboarding fades out; the next scan empties it.
         _crate.IsEnabled = false;

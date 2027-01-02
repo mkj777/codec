@@ -194,7 +194,6 @@ namespace Codec.ViewModels
         partial void OnSelectedOptionsSectionChanged(string value)
         {
             IsResetConfirmVisible = false;
-            IsDisconnectConfirmVisible = false;
         }
 
         partial void OnIsSettingsVisibleChanged(bool value)
@@ -206,12 +205,10 @@ namespace Codec.ViewModels
             else
             {
                 IsResetConfirmVisible = false;
-                IsDisconnectConfirmVisible = false;
             }
         }
 
         [ObservableProperty] private bool _isResetConfirmVisible;
-        [ObservableProperty] private bool _isDisconnectConfirmVisible;
         [ObservableProperty] private bool _isCloseChoiceVisible;
         [ObservableProperty]
         private bool _isSidebarCollapsed;
@@ -398,7 +395,6 @@ namespace Codec.ViewModels
                 name => string.Equals(name, _appSettings.Theme, StringComparison.OrdinalIgnoreCase)));
             _suppressSettingsSave = false;
             OnPropertyChanged(nameof(HasCloseBehaviorChoice));
-            InitializeSteamIntegration();
 
             var saved = await _services.LibraryStorage.LoadAsync();
             switch (_services.LibraryStorage.LastLoadOutcome)
@@ -510,27 +506,17 @@ namespace Codec.ViewModels
         private async Task RunBackgroundMaintenanceCoreAsync()
         {
             // First: the rail shows skeletons for every icon-less game until this ends, so it
-            // must not wait behind the scan, the Steam sync and the image refresh.
+            // must not wait behind the scan and the image refresh.
             await RunMaintenanceStepAsync("icons", () => BackfillGameIconsAsync(CancellationToken.None));
             await RunMaintenanceStepAsync("install states", RefreshInstallStatesAsync);
 
             if (_appSettings.OnboardingCompleted && _appSettings.ScanOnStartup && !_isLibraryUnreadable)
                 await RunMaintenanceStepAsync("startup scan", ScanGamesOnStartupAsync);
 
-            if (IsSteamConnected)
-                await RunMaintenanceStepAsync("Steam sync", () => SyncSteamLibraryCoreAsync(useQr: false, isBackground: true));
-
             // Hidden games get no artwork refresh and no store warmups until they are restored.
             var librarySnapshot = Games.Where(game => !game.IsHidden).ToList();
             await RunMaintenanceStepAsync("image refresh", () => SilentUpdateImagesAsync(librarySnapshot));
             QueueBackgroundPrefetch(librarySnapshot);
-
-            while (true)
-            {
-                await Task.Delay(TimeSpan.FromMinutes(30));
-                if (IsSteamConnected)
-                    await RunMaintenanceStepAsync("Steam achievements", RefreshSteamAchievementsMaintenanceAsync);
-            }
         }
 
         private static async Task RunMaintenanceStepAsync(string name, Func<Task> work)
@@ -982,20 +968,6 @@ namespace Codec.ViewModels
                 return;
             }
 
-            // A sync touches many games at once. Rather than refreshing for each, its changes
-            // fold into one coalesced pass, so nothing it changes is left off the shelf.
-            if (IsSteamSyncing)
-            {
-                if (e.PropertyName is nameof(Game.IsLibraryCoverReady) or nameof(Game.IsInstalled) or
-                    nameof(Game.FolderSize) or nameof(Game.IsSteamOwned) or nameof(Game.IsFullyImported) or
-                    nameof(Game.DisplayedAssetsReady))
-                {
-                    ScheduleLibraryChange();
-                }
-
-                return;
-            }
-
             if (e.PropertyName == nameof(Game.IsLibraryCoverReady))
             {
                 RefreshLibraryVisibility();
@@ -1367,7 +1339,7 @@ namespace Codec.ViewModels
         private bool IsReadyForLibrary(Game game)
             => !game.IsHidden &&
                game.IsLibraryCoverReady &&
-               (IsSteamConnected || !game.IsOwnedOnly) &&
+               !game.IsOwnedOnly &&
                (!game.IsSteamOwned || game.IsFullyImported);
 
         private bool MatchesImportFilter(Game game)

@@ -62,7 +62,7 @@ namespace Codec.Tests.Ui
         /// Between two sessions Avalonia's UI thread belongs to whoever asks for it first. When a leftover task of
         /// the test before is faster, the session fails before the test has begun, and is started again.
         /// </summary>
-        public static void Run(Action<Screen> test, bool steamConnected = false, int width = 1280, int height = 800, int games = 0, IFilePickerService? picker = null)
+        public static void Run(Action<Screen> test, int width = 1280, int height = 800, int games = 0, IFilePickerService? picker = null)
         {
             bool hasBegun = false;
             for (int attempt = 1; ; attempt++)
@@ -72,7 +72,7 @@ namespace Codec.Tests.Ui
                     Session.Value.Dispatch(() =>
                     {
                         hasBegun = true;
-                        Screen screen = Open(steamConnected, width, height, games, picker);
+                        Screen screen = Open(width, height, games, picker);
                         try
                         {
                             test(screen);
@@ -93,16 +93,12 @@ namespace Codec.Tests.Ui
             }
         }
 
-        private static Screen Open(bool steamConnected, int width, int height, int games, IFilePickerService? picker)
+        private static Screen Open(int width, int height, int games, IFilePickerService? picker)
         {
             Shelf.ClearStorage();
             File.WriteAllText(
                 Path.Combine(AppDataPaths.Root, "settings.json"),
-                steamConnected
-                    ? "{\"OnboardingCompleted\":true,\"SteamAccountName\":\"Tester\"}"
-                    : "{\"OnboardingCompleted\":true}");
-            if (steamConnected)
-                File.WriteAllBytes(Path.Combine(AppDataPaths.Root, "steam-token.dat"), [1, 2, 3]);
+                "{\"OnboardingCompleted\":true}");
             var windowService = new NoWindow();
             MainViewModel viewModel = Shelf.CreateViewModel(out ServiceHost host, picker ?? new NoFilePicker(), windowService);
             var reset = new RecordingReset();
