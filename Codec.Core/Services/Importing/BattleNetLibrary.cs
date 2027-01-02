@@ -28,7 +28,7 @@ namespace Codec.Services.Importing
             {
                 game = plain[0];
                 plain.RemoveAt(0);
-                (game.ImportedFrom, game.BattleNetUid, game.Name) = (PlatformSourceNames.BattleNet, found.Uid, found.Name);
+                (game.ImportedFrom, game.BattleNetUid, game.Name, game.MetadataLookupName) = (PlatformSourceNames.BattleNet, found.Uid, found.Name, found.LookupName);
             }
             twins = plain;
             if (game == null)
@@ -40,6 +40,7 @@ namespace Codec.Services.Importing
                     Name = found.Name,
                     ImportedFrom = PlatformSourceNames.BattleNet,
                     BattleNetUid = found.Uid,
+                    MetadataLookupName = found.LookupName,
                     IsInstalled = found.IsInstalled,
                     LacksDetails = true,
                 };

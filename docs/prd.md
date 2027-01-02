@@ -425,7 +425,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - [x] An Epic game counts as installed while an update for it is waiting.
 - [x] The games of Epic's new launcher are found like those of the old one. When both name a game, the new one is right.
 - [x] A game that the folder search had found and that lies in the folder of an Epic game becomes that Epic game. It keeps its favourite, its dates, its artwork and the player's own start file. One added by hand is never changed.
-- [x] Battle.net games are found under their English names, without a sign-in. Editions in one folder are games of their own; the app, its service and components do not show up. What the folder search had found becomes the Battle.net game in the same way.
+- [x] Battle.net games are found under their English names, without a sign-in. Editions in one folder are games of their own, and their art is looked up under the full name of the game; the app, its service and components do not show up. What the folder search had found becomes the Battle.net game in the same way.
 - [x] A game installed through Epic is in the library even when it is there from Steam as well.
 - [x] A later scan asks the network only about folders that changed. On the reference PC it says after a quarter of a second whether there is something new.
 - [x] Hero, logo and details of every Steam game arrive, also in an account with 5000 games, without Steam shutting the PC out. Installed games are loaded first, then those played last.

@@ -13,7 +13,7 @@ namespace Codec.Services.Scanning.Scanners
     /// A game as Battle.net knows it. Editions of one game share the <paramref name="Root"/>, and each has its own
     /// <paramref name="Folder"/> in it. <paramref name="SharesStart"/> says that another installed edition starts under the same name.
     /// </summary>
-    public sealed record BattleNetGame(string Uid, string Name, string StartName, bool SharesStart, string Root, string Folder, bool IsInstalled);
+    public sealed record BattleNetGame(string Uid, string Name, string StartName, bool SharesStart, string Root, string Folder, bool IsInstalled, string? LookupName = null);
 
     /// <summary>
     /// Finds the games of Battle.net. They come into the library through its own list, so a scan only learns which folders
@@ -68,7 +68,7 @@ namespace Codec.Services.Scanning.Scanners
             return [.. games.Select(game => new BattleNetGame(
                 game.Product.Uid, game.Title!.Name, game.Title.StartName,
                 games.Any(other => other != game && other.Product.IsInstalled && other.Title!.StartName == game.Title.StartName),
-                game.Product.Root!, game.Product.Folder!, game.Product.IsInstalled))];
+                game.Product.Root!, game.Product.Folder!, game.Product.IsInstalled, game.Title.LookupName))];
         }
 
         /// <summary>Where each product is and whether it is installed, by uid. Null while the list is missing or cannot be read.</summary>

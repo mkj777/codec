@@ -19,8 +19,8 @@ namespace Codec.Services.Scanning.Scanners
         public string? Folder => SharesRoot && Root != null && Edition != null && Path.Combine(Root, Edition) is var own && Directory.Exists(own) ? own : Root;
     }
 
-    /// <summary>What Battle.net's catalog calls a game, and the name it starts under.</summary>
-    internal sealed record BattleNetTitle(string Name, string StartName);
+    /// <summary>What Battle.net's catalog calls a game, the name it starts under, and the full name other databases know an edition by.</summary>
+    internal sealed record BattleNetTitle(string Name, string StartName, string? LookupName = null);
 
     /// <summary>
     /// Reads what Battle.net keeps on the disk: the list of its products and the catalog of its games. Neither is documented.
@@ -170,10 +170,24 @@ namespace Codec.Services.Scanning.Scanners
                         (Text(type.Value, "override_product_id") ?? Text(basis, "override_product_id") ?? id) is { } start)
                     {
                         // A test version is often called just "PTR".
-                        titles.TryAdd(uid, new BattleNetTitle(title == "PTR" && name != null ? $"{name} PTR" : title, start));
+                        titles.TryAdd(uid, new BattleNetTitle(title == "PTR" && name != null ? $"{name} PTR" : title, start, FullName(title, name, id)));
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// Editions are named in short, such as "WoW: Forever" or "Burning Crusade Anniversary", and a search for that finds
+        /// other games. Null for a title that says by itself which game it is.
+        /// </summary>
+        internal static string? FullName(string title, string? game, string? id)
+        {
+            if (game == null || title.Contains(game, StringComparison.OrdinalIgnoreCase))
+                return null;
+            if (title == "PTR" || game.Contains(title, StringComparison.OrdinalIgnoreCase))
+                return game;
+            bool isShort = id != null && title.StartsWith(id, StringComparison.OrdinalIgnoreCase) && title.Length > id.Length && !char.IsLetterOrDigit(title[id.Length]);
+            return isShort ? game + title[id!.Length..] : $"{game}: {title}";
         }
 
         /// <summary>The English texts stand under "default", the other languages under their own name.</summary>

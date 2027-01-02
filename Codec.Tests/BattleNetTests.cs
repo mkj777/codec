@@ -46,6 +46,18 @@ public sealed class BattleNetTests : IDisposable
             games.Select(game => (game.Uid, game.Name, game.StartName, game.IsInstalled)).Order());
     }
 
+    [Theory]
+    [InlineData("Otter Game", "Otter Game", null)]
+    [InlineData("Otter Game Classic", "Otter Game", null)]
+    [InlineData("OtG: Forever", "Otter Game", "Otter Game: Forever")]
+    [InlineData("OtGame", "Otter Game", "Otter Game: OtGame")]
+    [InlineData("Night Classic", "Otter Game", "Otter Game: Night Classic")]
+    [InlineData("PTR", "Otter Game", "Otter Game")]
+    [InlineData("Game", "Otter Game", "Otter Game")]
+    [InlineData("Otter", null, null)]
+    public void AnEdition_IsLookedUpUnderItsFullName(string title, string? game, string? expected) =>
+        Assert.Equal(expected, BattleNetFiles.FullName(title, game, "OtG"));
+
     [Fact]
     public async Task AnEditionAloneInItsFolder_CountsWithAllOfIt()
     {
