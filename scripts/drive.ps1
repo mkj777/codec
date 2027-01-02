@@ -141,7 +141,7 @@ function Measure-Answers($ms) {
 
 # Holds the button and moves down and up again between two heights, as on a scroll bar, for so long. Like a good
 # mouse it tells a new place a thousand times a second, if the window keeps up.
-function Measure-Drag($x, $from, $to, $ms) {
+function Measure-Drag([int]$x, [int]$from, [int]$to, [int]$ms) {
   $waits = [Collections.Generic.List[double]]::new()
   Move-Pointer $x $from
   Send 0x201 1 $x $from

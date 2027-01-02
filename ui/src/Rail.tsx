@@ -2,7 +2,7 @@ import { Search, Star, X } from "lucide-preact";
 import { memo, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Chip } from "./Franchise";
 import { menuOn } from "./input";
-import { MenuItem, Reveal, useWindowed } from "./parts";
+import { MenuItem, Reveal, useDropsFocus, useWindowed } from "./parts";
 import { choice, choices, entry, from, history, listed } from "./shelf";
 import { configure, isModal, set, share, type Game, useAnswer, useApp, useInstalling, useProgress, useReady } from "./store";
 
@@ -202,22 +202,26 @@ function Share({ at }: { at: string }) {
   return progress ? <span class="flex-none text-[12px] text-muted">{share(progress)}</span> : null;
 }
 
-const Row = memo(({ game, on }: { game: Game; on: boolean }) => (
-  <button
-    onClick={() => set({ game: game.id, overlay: null })}
-    {...menuOn(game.id)}
-    class={`relative mb-px flex h-[31px] w-full items-center gap-[10px] rounded-small pr-2 pl-[7px] transition-colors duration-[140ms] ${
-      on ? "on bg-row-selected font-semibold text-ink" : `${game.installed ? "text-ink-soft" : "text-muted"} hover:bg-row-hover hover:text-ink`
-    }`}
-  >
-    <span class="row-marker absolute top-[8px] left-0 h-[14px] w-[3px] rounded-full bg-primary" />
-    {game.icon ? (
-      <img key={game.icon} src={game.icon} class={`size-5 flex-none rounded-[4px] object-cover ${game.installed ? "" : "opacity-50"}`} />
-    ) : (
-      <span class="size-5 flex-none rounded-[4px] bg-wash" />
-    )}
-    <span data-own class="min-w-0 flex-1 truncate">{game.name}</span>
-    {!game.installed && <Share at={entry(game)} />}
-    {game.favourite && <Star size={12} strokeWidth={1.75} class="flex-none text-star" />}
-  </button>
-));
+const Row = memo(({ game, on }: { game: Game; on: boolean }) => {
+  const box = useDropsFocus<HTMLButtonElement>(game.id);
+  return (
+    <button
+      ref={box}
+      onClick={() => set({ game: game.id, overlay: null })}
+      {...menuOn(game.id)}
+      class={`relative mb-px flex h-[31px] w-full items-center gap-[10px] rounded-small pr-2 pl-[7px] transition-colors duration-[140ms] ${
+        on ? "on bg-row-selected font-semibold text-ink" : `${game.installed ? "text-ink-soft" : "text-muted"} hover:bg-row-hover hover:text-ink`
+      }`}
+    >
+      <span class="row-marker absolute top-[8px] left-0 h-[14px] w-[3px] rounded-full bg-primary" />
+      {game.icon ? (
+        <img key={game.icon} src={game.icon} class={`size-5 flex-none rounded-[4px] object-cover ${game.installed ? "" : "opacity-50"}`} />
+      ) : (
+        <span class="size-5 flex-none rounded-[4px] bg-wash" />
+      )}
+      <span data-own class="min-w-0 flex-1 truncate">{game.name}</span>
+      {!game.installed && <Share at={entry(game)} />}
+      {game.favourite && <Star size={12} strokeWidth={1.75} class="flex-none text-star" />}
+    </button>
+  );
+});

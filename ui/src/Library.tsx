@@ -3,7 +3,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { menuOn } from "./input";
 import type { PictureTones } from "./native";
 import { tell } from "./native";
-import { Button, useWindowed } from "./parts";
+import { Button, useDropsFocus, useWindowed } from "./parts";
 import { ago, entry, favouritesFirst, isOnItsWay, story, unplayed } from "./shelf";
 import { type Game, play, scan, set, share, useAnswer, useApp, useInstalling, useProgress, useReady } from "./store";
 
@@ -155,10 +155,11 @@ function finish() {
 const Cover = memo(({ game, says, installing }: { game: Game; says?: string; installing: boolean }) => {
   const [finished, setFinished] = useState("");
   const isFinished = finished === game.id;
+  const box = useDropsFocus<HTMLDivElement>(game.id);
   useEffect(() => onceStill(() => setFinished(game.id)), [game.id]);
   const hint = says || (!game.installed ? (game.family ? "Steam family" : game.source) : game.played ? ago(game.played) : story(game));
   return (
-    <div class={`cover ${game.installed ? "" : "away"}`} {...menuOn(game.id)}>
+    <div ref={box} class={`cover ${game.installed ? "" : "away"}`} {...menuOn(game.id)}>
       <button aria-label={game.family ? `${game.name}, Steam family` : game.name} class="face" onClick={() => set({ game: game.id, overlay: null })}>
         <img key={game.id} src={game.cover!} onLoad={tint} />
       </button>

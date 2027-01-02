@@ -6,6 +6,7 @@ import { configure, type Game, scan, set, useApp, useFound } from "./store";
 
 const FLIGHT = 1150;
 const EVERY = 125;
+const COVER = "h-[114px] w-[76px] rounded-small object-cover";
 /** Where covers come to stand in the crate, in the order they are filled. */
 const SLOTS = [
   { x: 0, y: 0, tilt: 0 },
@@ -137,11 +138,12 @@ type Flyer = {
 
 /** Covers are thrown in from both sides without a pause: new ones first, then known ones again. A cover stays in its place until the next one lands there. */
 function Crate({ games, flows }: { games: Game[]; flows: boolean }) {
+  const still = useApp((s) => s.still);
   const covers = useRef<string[]>([]);
   covers.current = games.flatMap((g) => g.cover ?? []);
   const [flyers, setFlyers] = useState<Flyer[]>([]);
   useEffect(() => {
-    if (!flows) return;
+    if (!flows || still) return;
     const shown = new Set<string>();
     let count = 0;
     const timer = setInterval(() => {
@@ -166,16 +168,21 @@ function Crate({ games, flows }: { games: Game[]; flows: boolean }) {
       setTimeout(() => setFlyers((now) => now.filter((f) => f.key >= key || f.slot !== flyer.slot)), FLIGHT);
     }, EVERY);
     return () => clearInterval(timer);
-  }, [flows]);
+  }, [flows, still]);
   return (
     <div class="relative mt-6 h-[140px] w-[248px]">
+      {still &&
+        covers.current.slice(0, SLOTS.length).map((cover, i) => {
+          const { x, y, tilt } = SLOTS[i];
+          return <img key={i} src={cover} class={`absolute top-0 left-[86px] ${COVER}`} style={{ transform: `translate(${x}px, ${y}px) rotate(${tilt}deg)` }} />;
+        })}
       {flyers.map(({ key, cover, slot, from, high }) => {
         const { x, y, tilt } = SLOTS[slot];
         return (
           <div key={key} class="fly-across absolute top-0 left-[86px]" style={{ "--from": `${from}px`, "--to": `${x}px` }}>
             <img
               src={cover}
-              class="fly-up block h-[114px] w-[76px] rounded-small object-cover"
+              class={`fly-up block ${COVER}`}
               style={{
                 "--high": `${high}px`,
                 "--to": `${y}px`,

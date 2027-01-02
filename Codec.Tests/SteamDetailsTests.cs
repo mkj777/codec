@@ -59,7 +59,7 @@ public sealed class SteamDetailsTests : IDisposable
               "trailers":{"highlights":[{"adaptive_trailers":[{"cdn_path":"10/1/dash_av1.mpd","encoding":"dash_av1"}]}]}}]}}
             """);
 
-        Assert.True(await CreateService(http, new Pictures(false)).PopulateFromSteamAsync(game));
+        Assert.Equal(!isInstalled, await CreateService(http, new Pictures(false)).PopulateFromSteamAsync(game));
 
         Assert.Equal(isInstalled ? 1 : 0, http.Details);
         Assert.Equal(("Portals.", "Valve", "Valve South", "ESRB 13+"), (game.Description, game.Publisher, game.Developer, game.AgeRating));

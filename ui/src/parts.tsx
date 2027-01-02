@@ -179,6 +179,19 @@ export const Hairline = (props: { share: number | null; class?: string }) => (
   </div>
 );
 
+/** An element that is handed another game drops the focus, so that Enter does not open that one. */
+export function useDropsFocus<T extends HTMLElement>(id: string) {
+  const ref = useRef<T>(null);
+  useLayoutEffect(
+    () => () => {
+      const at = document.activeElement as HTMLElement | null;
+      if (ref.current?.contains(at)) at?.blur();
+    },
+    [id],
+  );
+  return ref;
+}
+
 /**
  * Which rows of a long list are near enough to the viewport to exist. `lead` is what stands above the first. Keyed by
  * its `slot`, a row that comes into view takes over the elements of one that left, which is much cheaper than new ones.

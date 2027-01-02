@@ -122,6 +122,8 @@ internal static class SteamCatalog
         while (left > 0 && reader.ReadUInt32() is var id && id != 0)
         {
             int size = reader.ReadInt32();
+            if (size < 0 || size > file.Length - file.Position)
+                throw new InvalidDataException($"The size of app {id} is wrong.");
             if (!wanted.Contains(id))
             {
                 file.Seek(size, SeekOrigin.Current);

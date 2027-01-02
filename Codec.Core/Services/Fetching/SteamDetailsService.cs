@@ -124,7 +124,7 @@ namespace Codec.Services.Fetching
             // One question for one game, of which the store takes few. It knows a little more than the answer for many.
             if (!isDescribed || game.IsInstalled)
             {
-                isDescribed |= await PopulateDetailsAsync(game, steamId).ConfigureAwait(false);
+                isDescribed = await PopulateDetailsAsync(game, steamId).ConfigureAwait(false);
             }
 
             item?.ApplyTo(game);
@@ -179,6 +179,7 @@ namespace Codec.Services.Fetching
                 // A store that is too busy answers with "null".
                 if (doc.RootElement.ValueKind != JsonValueKind.Object)
                 {
+                    _cache.Forget("steam", url);
                     return false;
                 }
 
