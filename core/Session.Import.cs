@@ -7,18 +7,18 @@ namespace Codec.Host;
 
 internal sealed partial class Session
 {
-    private readonly SemaphoreSlim _completing;
+    private readonly Turns<(bool, long, string)> _completing;
+    private volatile bool _lacksDetails;
     private readonly HashSet<Task> _completions = [];
     private readonly TaskCompletionSource _scanBegan = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _isWarm;
     private bool _scanIsBackground;
     private readonly object _scanStart = new();
-    private bool _isCatchingUpWithStore;
     private volatile bool _importActive;
 
     private readonly SemaphoreSlim _arrivalTurn = new(1, 1);
     /// <summary>Games that a launcher only knows as owned and that are new in the library.</summary>
-    private readonly List<Guid> _arriving = [];
+    private readonly HashSet<Guid> _arriving = [];
     private readonly ScanEnd _scanEnd = new();
 
     private bool IsImporting => _importActive || Read(() => _completions.Count > 0);
@@ -110,37 +110,6 @@ internal sealed partial class Session
         await CompleteMetadataAsync(CancellationToken.None);
     }
 
-    /// <summary>
-    /// Steam's store describes only so many games in five minutes, and a whole account has more. The rest follows as
-    /// soon as the store takes questions again. Shut out three times in a row, it is left alone until the next start.
-    /// </summary>
-    private async Task CatchUpWithStoreAsync()
-    {
-        try
-        {
-            var asked = new HashSet<Guid>();
-            int refusals = 0;
-            while (refusals < 3)
-            {
-                List<Guid> open = Unfinished().FindAll(id => !asked.Contains(id));
-                if (open.Count == 0)
-                    return;
-                while (Connections.Store.Room == 0)
-                    await Task.Delay(TimeSpan.FromSeconds(5));
-                long begun = Environment.TickCount64;
-                open = open[..Math.Min(open.Count, Connections.Store.Room)];
-                await Task.WhenAll(open.Select(CompleteAsync));
-                refusals = Connections.Store.IsShutOut ? refusals + 1 : 0;
-                if (!Connections.Store.LeftOpenSince(begun))
-                    asked.UnionWith(open);
-            }
-        }
-        finally
-        {
-            Volatile.Write(ref _isCatchingUpWithStore, false);
-        }
-    }
-
     /// <summary>Asks again for what Sundown's server or a database was too busy to answer.</summary>
     private async Task CatchUpAsync(bool scan)
     {
@@ -159,7 +128,7 @@ internal sealed partial class Session
         {
             List<Guid> arriving = Read(() =>
             {
-                List<Guid> all = [.. _arriving];
+                List<Guid> all = [.. _games.Where(game => _arriving.Contains(game.Id)).OrderBy(RankOf).Select(game => game.Id)];
                 _arriving.Clear();
                 return all;
             });
@@ -304,6 +273,9 @@ internal sealed partial class Session
         return Task.CompletedTask;
     }
 
+    /// <summary>In which order games are loaded: what is installed first, then what was played last, as in the side list.</summary>
+    internal static (bool, long, string) RankOf(Game game) => (!game.IsInstalled, -(game.LastPlayedUtc?.Ticks ?? 0), game.Name);
+
     private void Complete(Guid id, bool isAwaited)
     {
         ReportDetails(id, loading: true);
@@ -322,15 +294,13 @@ internal sealed partial class Session
     private async Task CompleteAsync(Guid id)
     {
         await Task.WhenAny(_imports.WaitForIdleAsync(), Task.Delay(TimeSpan.FromSeconds(5)));
-        await _completing.WaitAsync();
+        await _completing.WaitAsync(Read(() => _games.Find(item => item.Id == id) is { } game ? RankOf(game) : default));
         try
         {
             if (Read(() => _games.Find(item => item.Id == id)?.CreateHydrationSnapshot()) is not { } found)
                 return;
-            long begun = Environment.TickCount64;
             await _services.GameImportPipeline.CompleteAsync(found);
-            if (found.LacksDetails && Connections.Store.LeftOpenSince(begun) && !Interlocked.Exchange(ref _isCatchingUpWithStore, true))
-                _ = Start("catching up with the store", () => _services.ScanResources.RunAsBackgroundAsync(CatchUpWithStoreAsync), isAwaited: false);
+            _lacksDetails |= found.LacksDetails;
             Change(() =>
             {
                 if (_games.Find(item => item.Id == id) is not { } game)

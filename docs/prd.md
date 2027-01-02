@@ -132,7 +132,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 **Description:** As a player, I want to see what I could start right now, so that opening Sundown already answers what I came for.
 
 **Acceptance Criteria:**
-- [x] Without a search or a choice the shelf shows installed games under "Installed", favourites first, then by name.
+- [x] Without a search or a choice the shelf shows installed games under "Installed games", favourites first, then by name.
 - [x] A search looks at every game, so an uninstalled one can still be found.
 - [x] The first heading stands on the line of the window controls; no empty strip lies above the shelf.
 - [x] Under the pointer a cover shows when it was last played and a button that starts or installs it.
@@ -142,7 +142,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 **Description:** As a player looking for something new, I want the games I own but never started in front of me, so that I choose instead of scrolling.
 
 **Acceptance Criteria:**
-- [x] One row of larger covers above "Installed" shows installed games without a session, the shortest main story first, each with its hours.
+- [x] One row of larger covers above "Installed games" shows installed games without a session, the shortest main story first, each with its hours.
 - [x] The row appears once anything was played, and only holds games from Steam: for other sources Sundown knows only what it started itself.
 - [x] A game started from the row keeps its place until Sundown closes.
 - [ ] A launch from Sundown sets the game's last-played time; Steam's play history sets it for Steam games.
@@ -195,8 +195,8 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 **Description:** As a player, I want to see what I played and when, so that I find my way back to it.
 
 **Acceptance Criteria:**
-- [x] The rail holds the search and below it every game under headings in the design's colour. What was played comes first, latest on top: This week, This month, months by name, then years.
-- [x] What was never played stands at the end under "Never played", installed games before the others, each by name. Before anything was played that is the whole list, so the first start never shows an empty rail.
+- [x] The rail holds the search and below it every installed game under headings in the design's colour. What was played comes first, latest on top: This week, This month, months by name, then years.
+- [x] What was never played stands at the end under "Never played", by name. Games that are not installed stand in the rail only while "All games" or "Not installed" is chosen in the search, after the installed ones. Before anything was played that is the whole list, so the first start never shows an empty rail.
 - [x] Above all that stands "Downloads" while there are any: the games Steam or Epic is installing, with their share, then those installed within the last two weeks and not played since. Once played a game moves to its place in time. No game stands in the rail twice.
 - [x] Each row shows the game's icon (or a placeholder) and its name, truncated rather than scrolling sideways. A game that is no longer installed is muted.
 - [x] Rows answer in the design's wash on hover and selection; the current game is marked however it was opened.
@@ -423,7 +423,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - [x] A game that the folder search had found and that lies in the folder of an Epic game becomes that Epic game. It keeps its favourite, its dates, its artwork and the player's own start file. One added by hand is never changed.
 - [x] A game installed through Epic is in the library even when it is there from Steam as well.
 - [x] A later scan asks the network only about folders that changed. On the reference PC it says after a quarter of a second whether there is something new.
-- [x] Hero and logo of a Steam game arrive even when Steam's store gives no details about it. Those of a large account follow in the background, never faster than the store allows.
+- [x] Hero, logo and details of every Steam game arrive, also in an account with 5000 games, without Steam shutting the PC out. Installed games are loaded first, then those played last.
 - [x] The interface stays smooth during a scan: while scrolling, 95 of 100 frames come within 6 ms.
 - [x] Progress shows in a notice with Added and Processing counts; the library stays usable.
 - [x] A scan starts from Find games on the Library page of Options.

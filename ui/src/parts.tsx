@@ -179,23 +179,44 @@ export const Hairline = (props: { share: number | null; class?: string }) => (
   </div>
 );
 
-/** Which rows of a long list are near enough to the viewport to exist. `lead` is what stands above the first. */
+/**
+ * Which rows of a long list are near enough to the viewport to exist. `lead` is what stands above the first. Keyed by
+ * its `slot`, a row that comes into view takes over the elements of one that left, which is much cheaper than new ones.
+ */
 export function useWindowed(rows: number, height: number, overscan: number, lead = 0) {
   const ref = useRef<HTMLDivElement>(null);
-  const [range, setRange] = useState({ first: 0, last: 0, width: 0 });
+  const [range, setRange] = useState({ first: 0, last: 0, width: 0, slots: 1 });
   const measure = useCallback(() => {
     const box = ref.current;
     if (!box) return;
     const first = Math.max(0, Math.floor((box.scrollTop - lead) / height) - overscan);
     const last = Math.min(rows, Math.ceil((box.scrollTop + box.clientHeight - lead) / height) + overscan);
     const width = box.clientWidth;
-    setRange((r) => (r.first === first && r.last === last && r.width === width ? r : { first, last, width }));
+    // The elements of a row that left soon stand for another one, which Enter must not open.
+    const at = document.activeElement as HTMLElement | null;
+    if (at && at !== box && box.contains(at)) {
+      const [row, view] = [at.getBoundingClientRect(), box.getBoundingClientRect()];
+      if (row.bottom < view.top - height * overscan || row.top > view.bottom + height * overscan) at.blur();
+    }
+    const slots = Math.ceil(box.clientHeight / height) + 1 + overscan * 2;
+    setRange((r) => (r.first === first && r.last === last && r.width === width && r.slots === slots ? r : { first, last, width, slots }));
   }, [rows, height, overscan, lead]);
+  const latest = useRef(measure);
   useLayoutEffect(() => {
+    latest.current = measure;
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(ref.current!);
     return () => observer.disconnect();
   }, [measure]);
-  return { ref, onScroll: measure, ...range };
+  // A mouse on the scroll bar reports up to a thousand places a second, and only the one of the next frame is seen.
+  const frame = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+  const onScroll = () => {
+    frame.current ||= requestAnimationFrame(() => {
+      frame.current = 0;
+      latest.current();
+    });
+  };
+  return { ref, onScroll, ...range, slot: (row: number) => row % range.slots };
 }

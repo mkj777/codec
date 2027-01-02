@@ -3,13 +3,13 @@ import { memo, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Chip } from "./Franchise";
 import { menuOn } from "./input";
 import { MenuItem, Reveal, useWindowed } from "./parts";
-import { choice, choices, entry, from, history } from "./shelf";
+import { choice, choices, entry, from, history, listed } from "./shelf";
 import { configure, isModal, set, share, type Game, useAnswer, useApp, useInstalling, useProgress, useReady } from "./store";
 
 const ROW = 32;
 const USUAL = 240;
 
-/** The search, and below it every game: the downloads, what was played, back through time, then what never was. */
+/** The search, and below it every game on this PC: the downloads, what was played, back through time, then what never was. */
 export function Rail() {
   const covered = useApp(isModal);
   return (
@@ -171,20 +171,21 @@ function Choices() {
 function History() {
   const ready = useReady();
   const installing = useInstalling();
-  const lines = useMemo(() => history(ready, new Date(), installing), [ready, installing]);
+  const chosen = useApp((s) => s.choice);
+  const lines = useMemo(() => history(listed(ready, installing, chosen), new Date(), installing), [ready, installing, chosen]);
   const current = useApp((s) => s.game);
   const list = useWindowed(lines.length, ROW, 6);
   return (
     <div class="relative min-h-0 flex-1">
       <div ref={list.ref} onScroll={list.onScroll} class="h-full overflow-y-scroll px-[10px]">
         <div style={{ height: lines.length * ROW + 24, paddingTop: list.first * ROW }}>
-          {lines.slice(list.first, list.last).map((line) =>
+          {lines.slice(list.first, list.last).map((line, i) =>
             typeof line === "string" ? (
-              <h2 key={line} class="flex h-8 items-end px-[7px] pb-[5px] text-[13px] leading-[18px] font-bold text-primary">
+              <h2 key={`heading ${list.slot(list.first + i)}`} class="flex h-8 items-end px-[7px] pb-[5px] text-[13px] leading-[18px] font-bold text-primary">
                 {line}
               </h2>
             ) : (
-              <Row key={line.id} game={line} on={line.id === current} />
+              <Row key={list.slot(list.first + i)} game={line} on={line.id === current} />
             ),
           )}
         </div>
@@ -211,7 +212,7 @@ const Row = memo(({ game, on }: { game: Game; on: boolean }) => (
   >
     <span class="row-marker absolute top-[8px] left-0 h-[14px] w-[3px] rounded-full bg-primary" />
     {game.icon ? (
-      <img src={game.icon} class={`size-5 flex-none rounded-[4px] object-cover ${game.installed ? "" : "opacity-50"}`} />
+      <img key={game.icon} src={game.icon} class={`size-5 flex-none rounded-[4px] object-cover ${game.installed ? "" : "opacity-50"}`} />
     ) : (
       <span class="size-5 flex-none rounded-[4px] bg-wash" />
     )}

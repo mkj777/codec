@@ -54,7 +54,7 @@ internal sealed partial class Session
         _settings = settings;
         _sent = games.ToDictionary(game => game.Id, Serialize);
         _sentSettings = Serialize(settings);
-        _completing = new SemaphoreSlim(services.ScanConcurrency.ValidationWorkers);
+        _completing = new Turns<(bool, long, string)>(services.ScanConcurrency.ValidationWorkers);
         _imports = new LibraryImportCoordinator(
             new FirstStage(this, services.GameImportPipeline),
             new GameScanner(services.GameName, services.Igdb, services.ScanResources),
@@ -120,7 +120,7 @@ internal sealed partial class Session
 
         _wire.Send("rest", writer =>
         {
-            if (!Connections.Shared.LeftOpenSince(_began) || (!_hasScanned && Unfinished().Count == 0))
+            if ((!Connections.Shared.LeftOpenSince(_began) && !_lacksDetails) || (!_hasScanned && Unfinished().Count == 0))
                 return;
             writer.WriteStartObject("later");
             writer.WriteString("do", "catch-up");

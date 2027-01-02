@@ -11,7 +11,12 @@ const launchers: { key: string; name: string; source: RegExp; id: (g: Partial<Ga
   { key: "steam", name: "Steam", source: /^steam/i, id: (g) => g.steam },
   { key: "epic", name: "Epic Games", source: /^epic/i, id: (g) => g.epic },
 ];
-export const launcherOf = (source = "") => launchers.find((l) => l.source.test(source));
+const known = new Map<string, (typeof launchers)[number] | undefined>();
+/** Asked for every game of the library at every change, so each source is only looked at once. */
+export function launcherOf(source = "") {
+  if (!known.has(source)) known.set(source, launchers.find((l) => l.source.test(source)));
+  return known.get(source);
+}
 
 /** How the launcher of a game tells it apart. Empty for a game it does not install, such as one from elsewhere that carries its number on Steam. */
 export function entry(g: Partial<Game>) {
@@ -20,22 +25,29 @@ export function entry(g: Partial<Game>) {
   return id ? entryOf({ launcher: launcher!.key, id: String(id) }) : "";
 }
 export const entryOf = (g: { launcher: string; id: string }) => `${g.launcher}:${g.id}`;
-export const isOnItsWay = (g: Partial<Game>, installing: Set<string>) => installing.has(entry(g));
+export const isOnItsWay = (g: Partial<Game>, installing: Set<string>) => installing.size > 0 && installing.has(entry(g));
 
 /**
  * The games the library shows. What is not installed can be switched off for each launcher. On Steam, `steam`, it has to belong to the player or the family,
  * as soon as Sundown `knows` what does. What is only owned on Epic gives way to the same game from elsewhere.
  */
 export function shown(games: Game[], installing: Set<string>, { steam = true, knows = false, epic = true }) {
-  const isAway = (g: Game, launcher: string) => !g.installed && launcherOf(g.source)?.key === launcher && !isOnItsWay(g, installing);
-  const isOnlyEpics = (g: Game) => isAway(g, "epic");
-  const stays = (g: Game) => (g.owned || g.family ? steam : !(knows && isAway(g, "steam")));
-  const ready = games.filter((g) => !g.hidden && g.cover);
-  const others = ready.filter((g) => !isOnlyEpics(g) && (g.installed || isOnItsWay(g, installing) || stays(g)));
+  const onlyEpics = new Set<Game>();
+  const ready = games.filter((g) => {
+    if (g.hidden || !g.cover) return false;
+    if (g.installed || isOnItsWay(g, installing)) return true;
+    const launcher = launcherOf(g.source)?.key;
+    if (launcher === "epic") {
+      if (epic) onlyEpics.add(g);
+      return epic;
+    }
+    return g.owned || g.family ? steam : !(knows && launcher === "steam");
+  });
+  if (!onlyEpics.size) return ready;
+  const others = ready.filter((g) => !onlyEpics.has(g));
   const numbers = new Set(others.map((g) => g.steam).filter(Boolean));
   const names = new Set(others.map((g) => g.words));
-  const kept = new Set(others);
-  return ready.filter((g) => kept.has(g) || (epic && isOnlyEpics(g) && !numbers.has(g.steam) && !names.has(g.words)));
+  return ready.filter((g) => !onlyEpics.has(g) || (!numbers.has(g.steam) && !names.has(g.words)));
 }
 
 const PLACES = ["Steam", "Steam family", "Epic Games", "Riot Games", "Added manually", "Folders on this PC"];
@@ -102,6 +114,10 @@ const RECENT = 14 * DAY;
 /** Installed lately and not played since. */
 const isFresh = (g: Game, now: Date) =>
   g.installed && !!g.fetched && +now - Date.parse(g.fetched) < RECENT && !(g.played && Date.parse(g.played) > Date.parse(g.fetched));
+
+/** The games of the side list: what is on this PC or on its way to it. Whoever asks for games that are not installed finds them there as well. */
+export const listed = (games: Game[], installing: Set<string>, choice: string | null = null) =>
+  choice === "all" || choice === "away" ? games : games.filter((g) => g.installed || isOnItsWay(g, installing));
 
 /** Downloads first: what is on its way, then what has arrived and was not played since, latest first. Then every other game under the stretch of time it was last played in, latest first, and what was never played at the end, installed games before the others. */
 export function history(all: Game[], now = new Date(), installing = new Set<string>()): (string | Game)[] {

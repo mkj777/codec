@@ -116,18 +116,25 @@ namespace Codec.Services.Fetching
                 return true;
             }
 
-            bool[] answered = await Task.WhenAll(
-                PopulateDetailsAsync(game, steamMetadataId.Value),
-                PopulatePicturesAsync(game, steamMetadataId.Value)).ConfigureAwait(false);
-            return answered[0] && answered[1];
+            int steamId = steamMetadataId.Value;
+            Task<bool> pictures = PopulatePicturesAsync(game, steamId);
+            (SteamStoreItem? item, _) = await _store.LookupAsync(steamId).ConfigureAwait(false);
+            item?.DescribeTo(game);
+            bool isDescribed = item?.Description != null;
+            // One question for one game, of which the store takes few. It knows a little more than the answer for many.
+            if (!isDescribed || game.IsInstalled)
+            {
+                isDescribed |= await PopulateDetailsAsync(game, steamId).ConfigureAwait(false);
+            }
+
+            item?.ApplyTo(game);
+            return await pictures.ConfigureAwait(false) && isDescribed;
         }
 
-        /// <summary>Hero, logo, price and reviews. Steam answers for many games at once here, unlike for the details.</summary>
+        /// <summary>Hero and logo. Steam answers for many games at once here.</summary>
         private async Task<bool> PopulatePicturesAsync(Game game, int steamId)
         {
-            Task<SteamStoreItem?> storeTask = _store.GetAsync(steamId);
             (SteamLibraryAssets? pictures, bool lookupFailed) = await _pictures.LookupLibraryAssetsAsync((uint)steamId).ConfigureAwait(false);
-            (await storeTask.ConfigureAwait(false))?.ApplyTo(game);
 
             string old = $"https://cdn.akamai.steamstatic.com/steam/apps/{steamId}";
             game.LibraryHeroUrl = !string.IsNullOrEmpty(pictures?.HeroUrl)
@@ -427,7 +434,7 @@ namespace Codec.Services.Fetching
             return WhitespaceRegex.Replace(decoded, " ").Trim();
         }
 
-        private string MapEsrbRating(string rating)
+        internal static string MapEsrbRating(string rating)
         {
             string normalized = rating.Trim();
             string upper = normalized.ToUpperInvariant();

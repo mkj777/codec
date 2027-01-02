@@ -43,9 +43,38 @@ public sealed class SteamDetailsTests : IDisposable
         Assert.Equal("Portals.", game.Description);
     }
 
-    private SteamDetailsService CreateService(HttpStatusCode status, string body, ISteamAssetSource pictures)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OnlyAnInstalledGame_IsAskedForByItself(bool isInstalled)
     {
-        var http = new Stub(status, body);
+        var game = new Game { Name = "Portal", SteamID = 10, IsInstalled = isInstalled };
+        var http = new Stub(HttpStatusCode.Forbidden, "", """
+            {"response":{"store_items":[{"success":1,"appid":10,"name":"Portal","type":0,
+              "categories":{"controller_categoryids":[57,28]},
+              "basic_info":{"short_description":"Portals.","publishers":[{"name":"Valve"}],"developers":[{"name":"Valve South"}]},
+              "release":{"steam_release_date":1303174800},
+              "game_rating":{"rating":"t","agency":1},
+              "screenshots":{"all_ages_screenshots":[{"filename":"steam/apps/10/ss_1.jpg?t=5"}]},
+              "trailers":{"highlights":[{"adaptive_trailers":[{"cdn_path":"10/1/dash_av1.mpd","encoding":"dash_av1"}]}]}}]}}
+            """);
+
+        Assert.True(await CreateService(http, new Pictures(false)).PopulateFromSteamAsync(game));
+
+        Assert.Equal(isInstalled ? 1 : 0, http.Details);
+        Assert.Equal(("Portals.", "Valve", "Valve South", "ESRB 13+"), (game.Description, game.Publisher, game.Developer, game.AgeRating));
+        Assert.Equal(ControllerSupportLevel.Full, game.ControllerSupport);
+        Assert.Equal(2011, game.ReleaseDate?.Year);
+        Assert.Equal(
+            ["https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/10/ss_1.1920x1080.jpg", "https://video.akamai.steamstatic.com/store_trailers/10/1/dash_av1.mpd"],
+            game.Media);
+    }
+
+    private SteamDetailsService CreateService(HttpStatusCode status, string body, ISteamAssetSource pictures) =>
+        CreateService(new Stub(status, body), pictures);
+
+    private SteamDetailsService CreateService(Stub http, ISteamAssetSource pictures)
+    {
         return new SteamDetailsService(
             new MetadataCache(null, _root, http), pictures, store: new SteamStoreService(http: new HttpClient(http)), httpHandler: http);
     }
@@ -62,11 +91,20 @@ public sealed class SteamDetailsTests : IDisposable
         public SteamLibraryAssets? TryGetCachedLibraryAssets(uint appId) => null;
     }
 
-    private sealed class Stub(HttpStatusCode status, string body) : HttpMessageHandler
+    private sealed class Stub(HttpStatusCode status, string body, string? bundle = null) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(request.RequestUri!.AbsolutePath == "/api/appdetails"
-                ? new HttpResponseMessage(status) { Content = new StringContent(body) }
+        public int Details { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.RequestUri!.AbsolutePath == "/api/appdetails")
+            {
+                Details++;
+                return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body) });
+            }
+            return Task.FromResult(bundle != null && request.RequestUri.AbsolutePath.Contains("GetItems", StringComparison.Ordinal)
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(bundle) }
                 : new HttpResponseMessage(HttpStatusCode.NotFound));
+        }
     }
 }

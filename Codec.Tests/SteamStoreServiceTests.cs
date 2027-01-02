@@ -34,7 +34,8 @@ public sealed class SteamStoreServiceTests
             {
                 Name = "Portal 2",
                 IsGame = true,
-                ReleaseYear = 2011,
+                ReleaseDate = new DateTime(2011, 4, 19, 1, 0, 0, DateTimeKind.Utc),
+                ControllerSupport = ControllerSupportLevel.NotListed,
                 CoverPath = "library_600x900_2x.jpg"
             },
             items[0]);

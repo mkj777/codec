@@ -19,35 +19,6 @@ namespace Codec.Services.Fetching
         private readonly object _gate = new();
         private readonly Queue<long> _asked = new();
         private long _shutUntil = long.MinValue;
-        private long _lastUnanswered = long.MinValue;
-        private bool _isShutOut;
-
-        /// <summary>How many questions the store takes right now. After it shut the PC out, a single one tries again.</summary>
-        public int Room
-        {
-            get
-            {
-                lock (_gate)
-                {
-                    long now = _clock();
-                    Forget(now);
-                    return now < _shutUntil ? 0 : _isShutOut ? 1 : most - _asked.Count;
-                }
-            }
-        }
-
-        /// <summary>True when the store shut the PC out and has not answered since.</summary>
-        public bool IsShutOut
-        {
-            get { lock (_gate) return _isShutOut; }
-        }
-
-        /// <summary>True when a question stayed open since that moment of <see cref="Environment.TickCount64"/>.</summary>
-        public bool LeftOpenSince(long moment)
-        {
-            lock (_gate)
-                return _lastUnanswered >= moment;
-        }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -57,36 +28,20 @@ namespace Codec.Services.Fetching
             lock (_gate)
             {
                 long now = _clock();
-                Forget(now);
+                while (_asked.TryPeek(out long first) && first <= now - WindowMs)
+                    _asked.Dequeue();
                 if (now < _shutUntil || _asked.Count >= most)
-                {
-                    _lastUnanswered = now;
                     return new HttpResponseMessage(HttpStatusCode.TooManyRequests) { RequestMessage = request };
-                }
                 _asked.Enqueue(now);
             }
 
             HttpResponseMessage answer = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            lock (_gate)
+            if (answer.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
             {
-                if (answer.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
-                {
-                    _lastUnanswered = _clock();
-                    _shutUntil = _lastUnanswered + WindowMs;
-                    _isShutOut = true;
-                }
-                else if (_clock() >= _shutUntil)
-                {
-                    _isShutOut = false;
-                }
+                lock (_gate)
+                    _shutUntil = _clock() + WindowMs;
             }
             return answer;
-        }
-
-        private void Forget(long now)
-        {
-            while (_asked.TryPeek(out long first) && first <= now - WindowMs)
-                _asked.Dequeue();
         }
     }
 }

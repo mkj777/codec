@@ -198,9 +198,13 @@ export function patch(id: string, change: GameRecord) {
 
 const merge = (id: string, change: GameRecord) => mergeAll([{ id, set: change }]);
 
+/** Where each game stands in the list that `of` names. A change leaves every game at its place. */
+let index: { of: Game[]; places: Map<string, number> } = { of: [], places: new Map() };
+
 function mergeAll(changes: { id: string; set: GameRecord }[]) {
   set((s) => {
-    const places = new Map(s.games.map((g, i) => [g.id, i]));
+    if (index.of !== s.games) index = { of: s.games, places: new Map(s.games.map((g, i) => [g.id, i])) };
+    const { places } = index;
     const games = [...s.games];
     let [known, differs] = [false, false];
     for (const { id, set: change } of changes) {
@@ -216,6 +220,7 @@ function mergeAll(changes: { id: string; set: GameRecord }[]) {
       else continue;
       differs = true;
     }
+    if (differs) index.of = games;
     return known ? { revision: s.revision + 1, ...(differs && { games }) } : {};
   });
 }
@@ -262,13 +267,16 @@ const leaving = new Set<string>();
 
 /** How long messages about games are collected. A search brings thousands, and each look at the whole library takes a while. */
 const COLLECTS = 100;
+/** In a large library they are collected for longer, so that looking at it only takes this share of the time. */
+const SHARE = 0.03;
+let collects = COLLECTS;
 type Bulk = Extract<Message, { on: "game" | "details" | "import" }>;
 let collected: Bulk[] = [];
 
 /** Takes a message from the native side. Those that come in crowds are worked off together, any other at once and in its turn. */
 export function collect(message: Message) {
   if (message.on === "game" || message.on === "details" || message.on === "import") {
-    if (!collected.length) setTimeout(workOff, COLLECTS);
+    if (!collected.length) setTimeout(workOff, collects);
     collected.push(message);
   } else {
     workOff();
@@ -278,7 +286,11 @@ export function collect(message: Message) {
 
 function workOff() {
   const messages = collected;
+  if (!messages.length) return;
   collected = [];
+  const begun = performance.now();
+  // Runs after the library has been drawn anew.
+  setTimeout(() => (collects = Math.min(2000, Math.max(COLLECTS, (performance.now() - begun) / SHARE))), 0);
   const of = <K extends Bulk["on"]>(on: K) => messages.filter((m): m is Extract<Bulk, { on: K }> => m.on === on);
   takeGames(of("game"));
   const details = of("details");

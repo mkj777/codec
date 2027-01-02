@@ -32,7 +32,7 @@ internal sealed partial class Session
                 if (adds)
                 {
                     _games.AddRange(added);
-                    _arriving.AddRange(added.Select(game => game.Id));
+                    _arriving.UnionWith(added.Select(game => game.Id));
                 }
                 SteamLibrary.TakeProgress(_games, lastPlayed, achievements, isOtherAccount);
                 return _games;

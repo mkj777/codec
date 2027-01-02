@@ -292,6 +292,7 @@ aside > div > button:focus-visible {
   & .says,
   & .go {
     opacity: 0;
+    animation: tip 0.18s var(--ease-codec);
   }
   & .says {
     transition: opacity 0.18s var(--ease-codec);

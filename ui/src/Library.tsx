@@ -4,7 +4,7 @@ import { menuOn } from "./input";
 import type { PictureTones } from "./native";
 import { tell } from "./native";
 import { Button, useWindowed } from "./parts";
-import { ago, entry, entryOf, favouritesFirst, isOnItsWay, story, unplayed } from "./shelf";
+import { ago, entry, favouritesFirst, isOnItsWay, story, unplayed } from "./shelf";
 import { type Game, play, scan, set, share, useAnswer, useApp, useInstalling, useProgress, useReady } from "./store";
 
 const INSET = 32;
@@ -62,18 +62,20 @@ export function Library() {
           {width > 0 && next.length > 0 && (
             <>
               <Heading top={14}>Not played yet</Heading>
-              <Covers games={next} columns={large.columns} top={TOP} says={story} />
+              <Covers games={next} columns={large.columns} top={TOP} says={story} installing={installing} />
             </>
           )}
           {width > 0 && games.length > 0 && (
             <>
-              <Heading top={lead - TOP + 14}>{answer?.name ?? "Installed"}</Heading>
+              <Heading top={lead - TOP + 14}>{answer?.name ?? "Installed games"}</Heading>
               <Covers
                 class={dip}
                 games={games.slice(shelf.first * columns, shelf.last * columns)}
                 columns={columns}
                 top={lead + shelf.first * row}
+                slot={(i) => shelf.slot(shelf.first + Math.floor(i / columns)) * columns + (i % columns)}
                 says={answer?.says}
+                installing={installing}
               />
             </>
           )}
@@ -88,13 +90,13 @@ const Heading = (props: { top: number; children: string }) => (
   <h2 class="absolute left-8 text-[16px] leading-6 font-bold" style={{ top: props.top }}>{props.children}</h2>
 );
 
-const Covers = (props: { games: Game[]; columns: number; top: number; class?: string; says?: (g: Game) => string }) => (
+const Covers = (props: { games: Game[]; columns: number; top: number; class?: string; installing: Set<string>; slot?: (index: number) => number; says?: (g: Game) => string }) => (
   <div
     class={`absolute inset-x-8 grid ${props.class ?? ""}`}
     style={{ top: props.top, gridTemplateColumns: `repeat(${props.columns}, minmax(0, 1fr))`, gap: GAP }}
   >
-    {props.games.map((game) => (
-      <Cover key={game.id} game={game} says={props.says?.(game)} />
+    {props.games.map((game, i) => (
+      <Cover key={props.slot?.(i) ?? game.id} game={game} says={props.says?.(game)} installing={!game.installed && isOnItsWay(game, props.installing)} />
     ))}
   </div>
 );
@@ -122,37 +124,75 @@ function EmptyShelf() {
   );
 }
 
-/** Without `says` the cover tells about itself only under the pointer: when it was played, or where it can be had. */
-const Cover = memo(({ game, says }: { game: Game; says?: string }) => {
-  const [art, setArt] = useState<string>();
-  const at = game.installed ? "" : entry(game);
-  const installing = useApp((s) => at !== "" && s.installing.some((g) => entryOf(g) === at));
-  const progress = useProgress(at);
-  const hint = installing ? (progress ? `Installing ${share(progress)}` : "Installing") : says || (!game.installed ? (game.family ? "Steam family" : game.source) : game.played ? ago(game.played) : story(game));
+const RESTS = 120;
+const arriving = new Set<() => void>();
+let arrived = 0;
+let waiting = false;
+
+/** Runs once no further cover has come into view for a moment. */
+function onceStill(run: () => void) {
+  arrived = performance.now();
+  if (!waiting) setTimeout(finish, RESTS);
+  waiting = true;
+  arriving.add(run);
+  return () => void arriving.delete(run);
+}
+
+function finish() {
+  const left = arrived + RESTS - performance.now();
+  if (left > 1) return void setTimeout(finish, left);
+  waiting = false;
+  const all = [...arriving];
+  arriving.clear();
+  all.forEach((run) => run());
+}
+
+/**
+ * Without `says` the cover tells about itself only under the pointer: when it was played, or where it can be had.
+ * While the library rushes past, hundreds of covers come and go in a second. What only the pointer or the keyboard
+ * brings out is added to those that stay.
+ */
+const Cover = memo(({ game, says, installing }: { game: Game; says?: string; installing: boolean }) => {
+  const [finished, setFinished] = useState("");
+  const isFinished = finished === game.id;
+  useEffect(() => onceStill(() => setFinished(game.id)), [game.id]);
+  const hint = says || (!game.installed ? (game.family ? "Steam family" : game.source) : game.played ? ago(game.played) : story(game));
   return (
-    <div class={`cover ${game.installed ? "" : "away"}`} style={art ? { "--art": art } : undefined} {...menuOn(game.id)}>
+    <div class={`cover ${game.installed ? "" : "away"}`} {...menuOn(game.id)}>
       <button aria-label={game.family ? `${game.name}, Steam family` : game.name} class="face" onClick={() => set({ game: game.id, overlay: null })}>
-        <img src={game.cover!} onLoad={(e) => setArt((e as PictureTones).accent)} />
+        <img key={game.id} src={game.cover!} onLoad={tint} />
       </button>
-      {hint && <span class={`says ${says || installing ? "always" : ""}`}>{hint}</span>}
+      {installing ? <Installing at={entry(game)} /> : hint && (says || isFinished) && <span class={`says ${says ? "always" : ""}`}>{hint}</span>}
       {game.family && <span class="family"><UsersRound size={14} strokeWidth={2} /></span>}
-      {!installing && <Go game={game} />}
+      {!installing && isFinished && <Go game={game} />}
     </div>
   );
 });
+
+/** Gives the cover the colour of its picture. */
+function tint(e: Event) {
+  const { accent } = e as PictureTones;
+  if (accent) (e.target as Element).closest<HTMLElement>(".cover")?.style.setProperty("--art", accent);
+}
+
+function Installing({ at }: { at: string }) {
+  const progress = useProgress(at);
+  return <span class="says always">{progress ? `Installing ${share(progress)}` : "Installing"}</span>;
+}
 
 const ANSWER = 4000;
 
 /** Starts the game without a detour over its page. The keyboard has the page for that. */
 function Go({ game }: { game: Game }) {
-  const [busy, setBusy] = useState(false);
+  const [started, setStarted] = useState("");
+  const busy = started === game.id;
   const failed = useApp((s) => s.failed === game.id);
   useEffect(() => {
-    if (failed) setBusy(false);
+    if (failed) setStarted("");
   }, [failed]);
   useEffect(() => {
     if (!busy) return;
-    const timer = setTimeout(() => setBusy(false), ANSWER);
+    const timer = setTimeout(() => setStarted(""), ANSWER);
     return () => clearTimeout(timer);
   }, [busy]);
   const Icon = busy ? LoaderCircle : game.installed ? Play : Download;
@@ -164,7 +204,7 @@ function Go({ game }: { game: Game }) {
       class={`go ${busy ? "busy" : ""}`}
       onClick={() => {
         if (busy) return;
-        setBusy(true);
+        setStarted(game.id);
         play(game.id);
       }}
     >

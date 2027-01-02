@@ -24,7 +24,7 @@ Sundown is a Windows app made of two programs. `sundown.exe` is written in Rust:
 - Closing to the tray removes the interface and hands its memory back; opening builds it again from the kept state.
 - When the graphics driver is updated or crashes, the renderer opens a new device and the pictures are loaded again.
 - A control shows its `data-tip` when the pointer rests on it.
-- Long lists only contain the rows near the viewport (`useWindowed`).
+- Long lists only contain the rows near the viewport (`useWindowed`). They look at the scroll position once per frame, a row that comes into view takes over the elements of one that left, and what a cover only shows under the pointer is added once scrolling rests.
 - `shell/src/glide.rs` is how the mouse wheel feels. It follows the scroller and not the element under the pointer, which leaves a long list while it scrolls.
 - The window's thread never waits for the disk, and holds no lock that somebody else keeps while they wait for it. Whatever still keeps the window from answering for 0.4 seconds is noted in `crash.log` with the piece of work that took so long (`shell/src/watch.rs`).
 
@@ -56,7 +56,7 @@ A scan is a chain in which no game waits for another:
 
 When the search is over, the launchers' own lists add the games that are not installed. New ones get their covers first, all at once, and their details afterwards (`BringInAsync`). A search the player waits for only ends when those covers are there (`ScanEnd`).
 
-A search brings thousands of messages about games. The interface collects them for a tenth of a second and works them off together (`collect` in `store.ts`), any other message at once. The library behind the greeting of a first start rests until it is opened.
+A search brings thousands of messages about games. The interface collects them for a tenth of a second and works them off together (`collect` in `store.ts`), in a library of thousands for longer, and any other message at once. The library behind the greeting of a first start rests until it is opened.
 
 `ScanCache` remembers every check that came to an end: a game with what it was recognised by, and for a day also a folder no database knows. The next scan asks the network only about folders that changed since. A check whose lookup failed is not remembered.
 
@@ -116,7 +116,9 @@ It is a single server, so Sundown has to get along without it. When nobody answe
 
 The player does not have to do any of that. The core then adds to its `rest` what it wants to be told `later`, and the app sends it `catch-up` after 30 seconds, after another two minutes and after another five, for as long as something is still open. In between no core is running. A running game is left in peace, and any other command starts the three pauses over.
 
-Steam is asked about many games at once wherever it allows that: prices, reviews and covers 50 at a time (`SteamStoreService`), the addresses of hero, logo and icon up to 100 at a time over the anonymous connection (`CollectedLookup` in `SteamKitService`), because Steam leaves many single questions at the same time unanswered. Only the description, screenshots and ratings cost one question per game, and the store shuts out a PC that asks more than about 200 times in five minutes. `StoreBudget` keeps Sundown below that. Pictures do not depend on those details, so a game gets them even while the store is silent. The rest is marked with `LacksDetails` and follows in the background as soon as the store takes questions again.
+Steam is asked about many games at once: name, cover, description, screenshots, ratings, price and reviews 50 at a time (`SteamStoreService`), the addresses of hero, logo and icon up to 100 at a time over the anonymous connection (`CollectedLookup` in `SteamKitService`), because Steam leaves many single questions at the same time unanswered. So 5000 games take about 150 questions. Only for an installed game, and for one the store does not describe there, Sundown asks for the store page of that game alone. The store shuts out a PC that does so more than about 200 times in five minutes; `StoreBudget` keeps Sundown below that and leaves the store alone for a while after a refusal. Pictures do not depend on the description. A game that is left with gaps is marked with `LacksDetails` and comes back with the next `catch-up`.
+
+Covers and details are loaded in the order of the rail: installed games first, then what was played last (`Session.RankOf`, `Turns`).
 
 It also has the official art that no database has right: Riot's games and Fortnite's logo. `OfficialArtService` reads the list of it once a day and downloads the pictures of the games that are here; their addresses change with the pictures. Only games without a Steam id look there.
 

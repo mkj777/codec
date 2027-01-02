@@ -25,10 +25,32 @@ namespace Codec.Services.Fetching
         /// <summary>False for everything Steam lists beside a game: demos, tools, the sales page of a series.</summary>
         public bool IsGame { get; init; }
 
-        public int? ReleaseYear { get; init; }
+        public DateTime? ReleaseDate { get; init; }
+        public int? ReleaseYear => ReleaseDate?.Year;
+        public string? Description { get; init; }
+        public string? Publisher { get; init; }
+        public string? Developer { get; init; }
+        public string? AgeRating { get; init; }
+        public ControllerSupportLevel ControllerSupport { get; init; }
+
+        /// <summary>Screenshots, then trailers.</summary>
+        public IReadOnlyList<string>? Media { get; init; }
 
         /// <summary>Where the store keeps the cover, relative to the app's own folder.</summary>
         public string? CoverPath { get; init; }
+
+        /// <summary>Writes what the store tells about the game itself. What it does not name stays as it was.</summary>
+        public void DescribeTo(Game game)
+        {
+            game.Description = Description ?? game.Description;
+            game.Publisher = Publisher ?? game.Publisher;
+            game.Developer = Developer ?? game.Developer;
+            game.ReleaseDate ??= ReleaseDate;
+            game.AgeRating = AgeRating ?? game.AgeRating;
+            game.ControllerSupport = ControllerSupport;
+            if (Media is { Count: > 0 })
+                game.Media = [.. Media];
+        }
 
         /// <summary>Writes price and reviews to the game. What Steam does not name stays as it was.</summary>
         public void ApplyTo(Game game)
@@ -60,7 +82,7 @@ namespace Codec.Services.Fetching
     }
 
     /// <summary>
-    /// Asks Steam's store for games: name, cover, price and reviews. One request answers for many
+    /// Asks Steam's store for games: name, cover, description, pictures, price and reviews. One request answers for many
     /// games, so games that are asked for shortly after one another share it.
     /// </summary>
     public sealed class SteamStoreService
@@ -168,7 +190,7 @@ namespace Codec.Services.Fetching
         {
             string games = string.Join(',', ids.Select(id => $"{{\"appid\":{id}}}"));
             string url = Endpoint + Uri.EscapeDataString(
-                $"{{\"ids\":[{games}],\"context\":{{\"language\":\"english\",\"country_code\":\"US\"}},\"data_request\":{{\"include_reviews\":true,\"include_assets\":true,\"include_release\":true}}}}");
+                $"{{\"ids\":[{games}],\"context\":{{\"language\":\"english\",\"country_code\":\"US\"}},\"data_request\":{{\"include_reviews\":true,\"include_assets\":true,\"include_release\":true,\"include_basic_info\":true,\"include_screenshots\":true,\"include_trailers\":true,\"include_ratings\":true}}}}");
             string json = _resourceLimiter is null
                 ? await _http.GetStringAsync(url).ConfigureAwait(false)
                 : await _resourceLimiter.RunNetworkAsync(ct => _http.GetStringAsync(url, ct)).ConfigureAwait(false);
@@ -204,6 +226,8 @@ namespace Codec.Services.Fetching
 
             node.TryGetProperty("release", out var release);
             node.TryGetProperty("assets", out var assets);
+            node.TryGetProperty("basic_info", out var about);
+            node.TryGetProperty("game_rating", out var rating);
 
             return new SteamStoreItem(
                 IsFree: node.TryGetProperty("is_free", out var free) && free.ValueKind == JsonValueKind.True,
@@ -216,12 +240,59 @@ namespace Codec.Services.Fetching
             {
                 Name = Text(node, "name")?.Trim(),
                 IsGame = Number(node, "type") is null or 0,
-                ReleaseYear = Number(release, "steam_release_date") is int released
-                    ? DateTimeOffset.FromUnixTimeSeconds(released).Year
+                ReleaseDate = Number(release, "original_release_date") is int first and > 0 ? DateTimeOffset.FromUnixTimeSeconds(first).UtcDateTime
+                    : Number(release, "steam_release_date") is int released and > 0 ? DateTimeOffset.FromUnixTimeSeconds(released).UtcDateTime
                     : null,
-                CoverPath = CoverOf(assets)
+                CoverPath = CoverOf(assets),
+                Description = Text(about, "short_description"),
+                Publisher = Items(about, "publishers").Select(company => Text(company, "name")).FirstOrDefault(name => !string.IsNullOrWhiteSpace(name)),
+                Developer = Items(about, "developers").Select(company => Text(company, "name")).FirstOrDefault(name => !string.IsNullOrWhiteSpace(name)),
+                AgeRating = Number(rating, "agency") == Esrb && Text(rating, "rating") is { Length: > 0 } letter ? SteamDetailsService.MapEsrbRating(letter) : null,
+                ControllerSupport = SupportOf(node),
+                Media = MediaOf(node)
             };
         }
+
+        private const int Esrb = 1;
+        private const int FullControllerSupport = 28;
+        private const int PartialControllerSupport = 18;
+
+        private static ControllerSupportLevel SupportOf(JsonElement node)
+        {
+            node.TryGetProperty("categories", out var categories);
+            int[] ids = [.. Items(categories, "controller_categoryids").Where(id => id.ValueKind == JsonValueKind.Number).Select(id => id.GetInt32())];
+            return ids.Contains(FullControllerSupport) ? ControllerSupportLevel.Full
+                : ids.Contains(PartialControllerSupport) ? ControllerSupportLevel.Partial
+                : ControllerSupportLevel.NotListed;
+        }
+
+        private static List<string>? MediaOf(JsonElement node)
+        {
+            node.TryGetProperty("screenshots", out var screenshots);
+            node.TryGetProperty("trailers", out var trailers);
+            List<string> media =
+            [
+                .. Items(screenshots, "all_ages_screenshots").Concat(Items(screenshots, "mature_content_screenshots"))
+                    .Select(shot => Text(shot, "filename")).OfType<string>().Select(ScreenshotUrl),
+                .. Items(trailers, "highlights")
+                    .Select(trailer => Items(trailer, "adaptive_trailers").Select(stream => Text(stream, "cdn_path")).FirstOrDefault(path => path?.EndsWith(".mpd", StringComparison.Ordinal) == true))
+                    .OfType<string>().Select(path => $"https://video.akamai.steamstatic.com/store_trailers/{path}")
+            ];
+            return media.Count == 0 ? null : media;
+        }
+
+        /// <summary>The store names the picture as it was handed in; the size that its pages show lies beside it.</summary>
+        private static string ScreenshotUrl(string file)
+        {
+            string path = file.Split('?')[0];
+            return "https://shared.akamai.steamstatic.com/store_item_assets/" +
+                (path.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) ? $"{path[..^4]}.1920x1080.jpg" : path);
+        }
+
+        private static IEnumerable<JsonElement> Items(JsonElement node, string name) =>
+            node.ValueKind == JsonValueKind.Object && node.TryGetProperty(name, out var list) && list.ValueKind == JsonValueKind.Array
+                ? list.EnumerateArray()
+                : [];
 
         /// <summary>For a game without a library cover the store names Steam's own stand-in; its wide picture is the real one.</summary>
         private static string? CoverOf(JsonElement assets)

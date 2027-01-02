@@ -3,7 +3,7 @@ import { registerHooks } from "node:module";
 import { test } from "node:test";
 
 registerHooks({ resolve: (name, context, next) => next(name.startsWith("./") && !name.endsWith(".ts") ? `${name}.ts` : name, context) });
-const { ago, choice, entry, history, shown, span, tally, unplayed } = await import("../src/shelf.ts");
+const { ago, choice, entry, history, listed, shown, span, tally, unplayed } = await import("../src/shelf.ts");
 
 const now = new Date(2026, 11, 27, 9);
 const before = (days) => new Date(2026, 11, 27 - days, 23, 30).toISOString();
@@ -36,6 +36,15 @@ test("US-021: how long ago is told in calendar days, so late last night was yest
 test("US-021: the history names each stretch once and ends with what was never played", () => {
   const games = [game("old", { played: before(500) }), game("never"), game("today", { played: before(0) }), game("monday", { played: before(5) })];
   assert.deepEqual(ids(history(games, now)), ["This week", "today", "monday", "2025", "old", "Never played", "never"]);
+});
+
+test("US-021: the side list holds what is installed or on its way, and the rest when it is asked for", () => {
+  const games = [game("here"), game("away", { installed: false, steam: 8 }), game("coming", { installed: false, steam: 7 })];
+  const on = new Set(["steam:7"]);
+  assert.deepEqual(ids(listed(games, on)), ["here", "coming"]);
+  assert.deepEqual(ids(listed(games, on, "size")), ["here", "coming"]);
+  assert.deepEqual(ids(listed(games, on, "all")), ["here", "away", "coming"]);
+  assert.deepEqual(ids(listed(games, on, "away")), ["here", "away", "coming"]);
 });
 
 test("US-021a: downloads stand on top until they are played or two weeks old", () => {

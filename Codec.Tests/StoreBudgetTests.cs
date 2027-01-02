@@ -15,47 +15,36 @@ public sealed class StoreBudgetTests
     [Fact]
     public async Task OnlyAsManyQuestionsAsTheStoreTakes_LeaveThePc()
     {
-        (StoreBudget budget, HttpClient http) = Open(most: 3);
+        HttpClient http = Open(most: 3);
         for (int id = 1; id <= 3; id++)
             Assert.Equal(HttpStatusCode.OK, await AskAsync(http, Details + id));
 
-        Assert.Equal(0, budget.Room);
-        Assert.False(budget.LeftOpenSince(0));
         Assert.Equal(HttpStatusCode.TooManyRequests, await AskAsync(http, Details + 4));
-        Assert.True(budget.LeftOpenSince(_now));
         Assert.Equal(HttpStatusCode.OK, await AskAsync(http, "https://cdn.akamai.steamstatic.com/logo.png"));
         Assert.Equal(4, _arrived.Count);
 
         _now += StoreBudget.WindowMs;
-        Assert.Equal(3, budget.Room);
         Assert.Equal(HttpStatusCode.OK, await AskAsync(http, Details + 4));
     }
 
     [Theory]
     [InlineData(HttpStatusCode.Forbidden)]
     [InlineData(HttpStatusCode.TooManyRequests)]
-    public async Task AStoreThatShutThePcOut_IsLeftAlone_AndThenTriedWithOneQuestion(HttpStatusCode refusal)
+    public async Task AStoreThatShutThePcOut_IsLeftAloneForAWhile(HttpStatusCode refusal)
     {
-        (StoreBudget budget, HttpClient http) = Open(most: 10);
+        HttpClient http = Open(most: 10);
         _answer = refusal;
         await AskAsync(http, Details + 1);
         _answer = HttpStatusCode.OK;
 
         Assert.Equal(HttpStatusCode.TooManyRequests, await AskAsync(http, Details + 2));
         Assert.Single(_arrived);
-        Assert.Equal((0, true), (budget.Room, budget.IsShutOut));
 
         _now += StoreBudget.WindowMs;
-        Assert.Equal(1, budget.Room);
         Assert.Equal(HttpStatusCode.OK, await AskAsync(http, Details + 2));
-        Assert.Equal((9, false), (budget.Room, budget.IsShutOut));
     }
 
-    private (StoreBudget Budget, HttpClient Http) Open(int most)
-    {
-        var budget = new StoreBudget(new Network(this), most, () => _now);
-        return (budget, new HttpClient(budget));
-    }
+    private HttpClient Open(int most) => new(new StoreBudget(new Network(this), most, () => _now));
 
     private static async Task<HttpStatusCode> AskAsync(HttpClient http, string url)
     {
