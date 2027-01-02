@@ -25,7 +25,8 @@ const REST: u32 = 10;
 const TRIES: u32 = 5;
 
 /// The app itself and the service that installs for it stand in the same list as the games.
-const OWN: [&str; 2] = ["agent", "bna"];
+const APP: [&str; 2] = ["battle.net", "bna"];
+const AGENT: &str = "agent";
 
 /// How long a start may take, with Battle.net opening and signing in first.
 const PATIENCE: Duration = Duration::from_secs(90);
@@ -86,7 +87,7 @@ impl Product {
     }
 
     fn is_own(&self) -> bool {
-        OWN.contains(&self.uid.as_str())
+        self.uid == AGENT || APP.contains(&self.uid.as_str())
     }
 }
 
@@ -187,7 +188,7 @@ fn find(uid: &str) -> Option<Product> {
 }
 
 fn program() -> PathBuf {
-    let listed = find("bna").and_then(|app| app.folder);
+    let listed = APP.into_iter().find_map(find).and_then(|app| app.folder);
     listed.unwrap_or_else(|| beneath("ProgramFiles(x86)").join("Battle.net")).join("Battle.net.exe")
 }
 
@@ -524,7 +525,7 @@ mod tests {
     }
 
     fn app() -> Vec<u8> {
-        entry("bna", Path::new("C:\\App"), "us", true, None, None)
+        entry("battle.net", Path::new("C:\\App"), "us", true, None, None)
     }
 
     #[test]

@@ -22,7 +22,7 @@ namespace Codec.Services.Scanning.Scanners
     public sealed class BattleNetScanner : PlatformScanner
     {
         /// <summary>The app itself and the service that installs for it stand in the same list as the games.</summary>
-        private static readonly string[] OwnProducts = ["agent", "bna"];
+        private static readonly string[] OwnProducts = ["agent", "battle.net", "bna"];
 
         /// <summary>What was looked up, also without success, since reading the catalog means going through thousands of files.</summary>
         private static readonly ConcurrentDictionary<(string Catalog, string Uid), BattleNetTitle?> Titles = new();

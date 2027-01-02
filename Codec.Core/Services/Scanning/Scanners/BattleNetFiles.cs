@@ -12,8 +12,11 @@ namespace Codec.Services.Scanning.Scanners
     /// <summary>What Battle.net notes about one product. Editions of a game share its folder and have one of their own in it.</summary>
     internal sealed record BattleNetProduct(string Uid, string? Root, string? Edition, bool IsInstalled)
     {
+        /// <summary>Whether another product lies in the same folder. Most of a game's data is beside the folder of its edition.</summary>
+        public bool SharesRoot { get; init; }
+
         /// <summary>The folder that belongs to this product alone, as far as there is one.</summary>
-        public string? Folder => Root != null && Edition != null && Path.Combine(Root, Edition) is var own && Directory.Exists(own) ? own : Root;
+        public string? Folder => SharesRoot && Root != null && Edition != null && Path.Combine(Root, Edition) is var own && Directory.Exists(own) ? own : Root;
     }
 
     /// <summary>What Battle.net's catalog calls a game, and the name it starts under.</summary>
@@ -53,7 +56,9 @@ namespace Codec.Services.Scanning.Scanners
                 if (fields.Number == 1 && ParseProduct(fields.Bytes) is { } product && !(products.TryGetValue(product.Uid, out var other) && other.IsInstalled))
                     products[product.Uid] = product;
             }
-            return products.Count > 0 ? [.. products.Values] : throw new InvalidDataException("Battle.net's list names no product.");
+            var shared = products.Values.Where(product => product.Root != null).GroupBy(product => product.Root!, StringComparer.OrdinalIgnoreCase)
+                .Where(same => same.Count() > 1).Select(same => same.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return products.Count > 0 ? [.. products.Values.Select(product => product with { SharesRoot = product.Root != null && shared.Contains(product.Root) })] : throw new InvalidDataException("Battle.net's list names no product.");
         }
 
         private static BattleNetProduct? ParseProduct(ReadOnlySpan<byte> content)
@@ -148,7 +153,7 @@ namespace Codec.Services.Scanning.Scanners
         {
             if (Member(fragment, "products") is not { ValueKind: JsonValueKind.Array } products)
                 return;
-            string? Title(string? key) => key == null ? null : Text(Strings(fragment), key) ?? Text(Strings(index), key);
+            string? Title(string? key) => key == null ? null : English(fragment, key) ?? English(index, key);
             foreach (JsonElement product in products.EnumerateArray())
             {
                 if (Member(product, "base") is not { } basis || Member(basis, "types") is not { ValueKind: JsonValueKind.Object } types)
@@ -157,18 +162,25 @@ namespace Codec.Services.Scanning.Scanners
                 string? name = Title(Text(product, "name")) ?? Title(Text(basis, "name"));
                 foreach (JsonProperty type in types.EnumerateObject())
                 {
-                    if (Text(type.Value, "uid") is { } uid &&
-                        (Title(Text(type.Value, "name")) ?? name) is { } title &&
-                        (Text(type.Value, "override_product_id") ?? id) is { } start)
+                    bool isMain = type.Name == "retail";
+                    string? own = Title(Text(type.Value, "name")) ?? (isMain ? null : Title(Text(type.Value, "selector_display_name")));
+                    // The main type of a game with editions leaves its uid to the game.
+                    if ((Text(type.Value, "uid") ?? (isMain ? Text(basis, "uid") : null)) is { } uid &&
+                        (own ?? name) is { } title &&
+                        (Text(type.Value, "override_product_id") ?? Text(basis, "override_product_id") ?? id) is { } start)
                     {
-                        titles.TryAdd(uid, new BattleNetTitle(title, start));
+                        // A test version is often called just "PTR".
+                        titles.TryAdd(uid, new BattleNetTitle(title == "PTR" && name != null ? $"{name} PTR" : title, start));
                     }
                 }
             }
         }
 
-        private static JsonElement Strings(JsonElement fragment) =>
-            Member(fragment, "strings") is { } strings && Member(strings, "enUS") is { } english ? english : default;
+        /// <summary>The English texts stand under "default", the other languages under their own name.</summary>
+        private static string? English(JsonElement fragment, string key) =>
+            Member(fragment, "strings") is not { } strings ? null :
+            Member(strings, "enUS") is { } american && Text(american, key) is { } text ? text :
+            Member(strings, "default") is { } standard ? Text(standard, key) : null;
 
         private static async Task<JsonDocument?> TryParseAsync(string path, CancellationToken cancellationToken)
         {

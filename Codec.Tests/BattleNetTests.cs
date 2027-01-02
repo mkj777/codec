@@ -24,7 +24,7 @@ public sealed class BattleNetTests : IDisposable
     {
         Directory.CreateDirectory(Catalog);
         Product("agent", Folder("Agent"));
-        Product("bna", Folder("App"));
+        Product("battle.net", Folder("App"));
     }
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
@@ -36,7 +36,7 @@ public sealed class BattleNetTests : IDisposable
         Product("otter_beta", Folder("Otter Beta"));
         Product("coming", Folder("Coming"), isInstalled: false);
         Product("unknown", Folder("Unknown"));
-        Index(Fragment("Ott", "otter_name", new() { ["otter"] = (null, null), ["otter_beta"] = ("OttB", "beta_name"), ["coming"] = ("Com", null), ["bna"] = ("App", null) },
+        Index(Fragment("Ott", "otter_name", new() { ["otter"] = (null, null), ["otter_beta"] = ("OttB", "beta_name"), ["coming"] = ("Com", null), ["battle.net"] = ("App", null) },
             new() { ["otter_name"] = "Otter Ü", ["beta_name"] = "Otter: Beta" }));
 
         IReadOnlyList<BattleNetGame> games = await ReadAsync();
@@ -44,6 +44,40 @@ public sealed class BattleNetTests : IDisposable
         Assert.Equal(
             [("coming", "Otter Ü", "Com", false), ("otter", "Otter Ü", "Ott", true), ("otter_beta", "Otter: Beta", "OttB", true)],
             games.Select(game => (game.Uid, game.Name, game.StartName, game.IsInstalled)).Order());
+    }
+
+    [Fact]
+    public async Task AnEditionAloneInItsFolder_CountsWithAllOfIt()
+    {
+        Directory.CreateDirectory(Path.Combine(Folder("Otter"), "_retail_"));
+        Product("otter", Folder("Otter"), edition: "_retail_");
+        Index(Fragment("Ott", "n", new() { ["otter"] = (null, null) }, new() { ["n"] = "Otter" }));
+
+        Assert.Equal(Folder("Otter"), Assert.Single(await ReadAsync()).Folder);
+    }
+
+    [Fact]
+    public async Task EditionsOfAGame_AreNamedAsTheCatalogNamesThem()
+    {
+        string[] uids = ["meadow", "meadow_forever", "meadow_ptr", "meadow_beta"];
+        foreach (string uid in uids)
+            Product(uid, Folder("Meadow"));
+        string hash = Store((JsonObject)JsonNode.Parse("""
+            {
+              "fragment_id": "meadow",
+              "products": [{ "id": "Mea", "base": { "uid": "meadow", "name": "meadow#NAME", "override_product_id": "Mea", "types": {
+                "retail": { "badges": [] },
+                "forever": { "uid": "meadow_forever", "name": "meadow#FOREVER", "override_product_id": "MeaF" },
+                "ptr": { "uid": "meadow_ptr", "name": "meadow#PTR" },
+                "beta": { "uid": "meadow_beta", "selector_display_name": "meadow#BETA" } } } }],
+              "strings": { "default": { "meadow#NAME": "Meadow", "meadow#FOREVER": "Meadow: Forever", "meadow#PTR": "PTR", "meadow#BETA": "Night Beta" }, "deDE": { "meadow#NAME": "Wiese" } }
+            }
+            """)!);
+        Index(Entry("meadow", hash));
+
+        Assert.Equal(
+            [("meadow", "Meadow", "Mea"), ("meadow_beta", "Night Beta", "Mea"), ("meadow_forever", "Meadow: Forever", "MeaF"), ("meadow_ptr", "Meadow PTR", "Mea")],
+            (await ReadAsync()).Select(game => (game.Uid, game.Name, game.StartName)).Order());
     }
 
     [Fact]
@@ -234,16 +268,16 @@ public sealed class BattleNetTests : IDisposable
         ["products"] = new JsonArray(new JsonObject
         {
             ["id"] = id,
-            ["name"] = name,
             ["base"] = new JsonObject
             {
+                ["name"] = name,
                 ["types"] = new JsonObject(types.Select((type, i) => KeyValuePair.Create<string, JsonNode?>($"type{i}", new JsonObject
                 {
                     ["uid"] = type.Key, ["override_product_id"] = type.Value.Start, ["name"] = type.Value.Name
                 })))
             }
         }),
-        ["strings"] = new JsonObject { ["enUS"] = JsonSerializer.SerializeToNode(strings), ["deDE"] = new JsonObject { [name] = "Anders" } }
+        ["strings"] = new JsonObject { ["default"] = JsonSerializer.SerializeToNode(strings), ["deDE"] = new JsonObject { [name] = "Anders" } }
     };
 
     private string Store(JsonObject content, DateTime? written = null)

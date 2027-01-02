@@ -78,7 +78,7 @@ function write(all, game, state) {
 }
 
 const list = (all) => {
-  const app = product({ uid: "bna", folder: at("App"), region: "us" });
+  const app = product({ uid: "battle.net", folder: at("App"), region: "us" });
   const agent = product({ uid: "agent", folder: at("Agent"), region: "us" });
   writeFileSync(at("Agent", "product.db"), Buffer.concat([agent, app, ...Object.values(all).map(product), bytes(8, bytes(1, "bdko"))]));
   writeFileSync(notes, JSON.stringify(all));
@@ -120,8 +120,8 @@ if (only) {
   }
   const fragment = store({
     fragment_id: "games",
-    products: games.map((game) => ({ id: game.start, name: `${game.uid}_name`, base: { types: { live: { uid: game.uid } } } })),
-    strings: { enUS: Object.fromEntries(games.map((game) => [`${game.uid}_name`, game.title])) },
+    products: games.map((game) => ({ id: game.start, base: { name: `games#${game.uid}`, types: { retail: { uid: game.uid } } } })),
+    strings: { default: Object.fromEntries(games.map((game) => [`games#${game.uid}`, game.title])) },
   });
   store({ fragment_id: "default", fragments: [{ name: "games", hash: fragment }] });
   list(all);
