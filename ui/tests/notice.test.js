@@ -103,3 +103,11 @@ test("what one launcher reports leaves the games of another alone", (t) => {
   t.mock.timers.tick(5000);
   assert.deepEqual(installing(), []);
 });
+
+test("US-061: a family game never counts as owned, and its mark goes as soon as the player buys it", () => {
+  const rights = () => useApp.getState().games.filter((g) => g.id === "shared").map((g) => [g.family, g.owned]);
+  receive({ on: "game", id: "shared", set: { Id: "shared", Name: "Shared", ImportedFrom: "Steam", IsInstalled: true, IsSteamFamily: true } });
+  assert.deepEqual(rights(), [[true, false]]);
+  receive({ on: "game", id: "shared", set: { IsSteamFamily: false, IsSteamOwned: true } });
+  assert.deepEqual(rights(), [[false, true]]);
+});

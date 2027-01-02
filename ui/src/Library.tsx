@@ -131,7 +131,7 @@ const Cover = memo(({ game, says }: { game: Game; says?: string }) => {
   const hint = installing ? (progress ? `Installing ${share(progress)}` : "Installing") : says || (!game.installed ? (game.family ? "Steam family" : game.source) : game.played ? ago(game.played) : story(game));
   return (
     <div class={`cover ${game.installed ? "" : "away"}`} style={art ? { "--art": art } : undefined} {...menuOn(game.id)}>
-      <button aria-label={game.name} class="face" onClick={() => set({ game: game.id, overlay: null })}>
+      <button aria-label={game.family ? `${game.name}, Steam family` : game.name} class="face" onClick={() => set({ game: game.id, overlay: null })}>
         <img src={game.cover!} onLoad={(e) => setArt((e as PictureTones).accent)} />
       </button>
       {hint && <span class={`says ${says || installing ? "always" : ""}`}>{hint}</span>}

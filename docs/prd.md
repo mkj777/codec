@@ -487,7 +487,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Acceptance Criteria:**
 - [x] Owned games that are not installed are in the library with "Install".
 - [x] Games that only the family has are there as well, with Install or Play like any other.
-- [ ] A family game carries a mark on its cover and on its page, so it never looks like an owned one.
+- [x] A family game carries a mark on its cover and on its page, so it never looks like an owned one.
 - [x] A family game the player buys loses the mark. One that leaves the family leaves the library, unless it is installed.
 - [ ] A new game is there within seconds while Steam runs, otherwise after the next start.
 - [x] "Games not installed" on the Steam page of Options switches owned and family games that are not installed off and on. It is on at first.
