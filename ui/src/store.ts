@@ -196,17 +196,27 @@ export function patch(id: string, change: GameRecord) {
   merge(id, change);
 }
 
-function merge(id: string, change: GameRecord) {
-  const update = toGame(change);
+const merge = (id: string, change: GameRecord) => mergeAll([{ id, set: change }]);
+
+function mergeAll(changes: { id: string; set: GameRecord }[]) {
   set((s) => {
-    const revision = s.revision + 1;
-    if (!s.games.some((g) => g.id === id)) {
+    const places = new Map(s.games.map((g, i) => [g.id, i]));
+    const games = [...s.games];
+    let [known, differs] = [false, false];
+    for (const { id, set: change } of changes) {
+      const at = places.get(id);
       // Only a whole record brings a game; this one is gone.
-      if (!("Id" in change)) return {};
-      return { revision, games: [...s.games, { name: "", key: "", words: "", ...fresh, ...update, id }] };
+      if (at === undefined && !("Id" in change)) continue;
+      known = true;
+      const update = toGame(change);
+      if (at === undefined) {
+        places.set(id, games.length);
+        games.push({ name: "", key: "", words: "", ...fresh, ...update, id });
+      } else if (Object.keys(update).length) games[at] = { ...games[at], ...update };
+      else continue;
+      differs = true;
     }
-    if (!Object.keys(update).length) return { revision };
-    return { revision, games: s.games.map((g) => (g.id === id ? { ...g, ...update } : g)) };
+    return known ? { revision: s.revision + 1, ...(differs && { games }) } : {};
   });
 }
 
@@ -250,14 +260,50 @@ const SETTLES = 4000;
 /** The games the player asked to uninstall. */
 const leaving = new Set<string>();
 
+/** How long messages about games are collected. A search brings thousands, and each look at the whole library takes a while. */
+const COLLECTS = 100;
+type Bulk = Extract<Message, { on: "game" | "details" | "import" }>;
+let collected: Bulk[] = [];
+
+/** Takes a message from the native side. Those that come in crowds are worked off together, any other at once and in its turn. */
+export function collect(message: Message) {
+  if (message.on === "game" || message.on === "details" || message.on === "import") {
+    if (!collected.length) setTimeout(workOff, COLLECTS);
+    collected.push(message);
+  } else {
+    workOff();
+    receive(message);
+  }
+}
+
+function workOff() {
+  const messages = collected;
+  collected = [];
+  const of = <K extends Bulk["on"]>(on: K) => messages.filter((m): m is Extract<Bulk, { on: K }> => m.on === on);
+  takeGames(of("game"));
+  const details = of("details");
+  if (details.length) {
+    const last = new Map(details.map((m) => [m.id, m.loading]));
+    set((s) => ({ loading: [...s.loading.filter((id) => !last.has(id)), ...[...last].filter(([, loading]) => loading).map(([id]) => id)] }));
+  }
+  // How far a search is only counts in its newest message, but its begin and its end always do.
+  const imports = of("import");
+  imports.filter((m, i) => m.active !== imports[i + 1]?.active).forEach(showImport);
+}
+
+function takeGames(changes: { id: string; set: GameRecord }[]) {
+  if (!changes.length) return;
+  const gone = new Set(changes.filter((c) => c.set.IsInstalled === false).map((c) => c.id));
+  const before = gone.size ? now().games.filter((g) => g.installed && gone.has(g.id)) : [];
+  mergeAll(changes);
+  before.forEach(showUninstalled);
+}
+
 export function receive(message: Message) {
   switch (message.on) {
-    case "game": {
-      const before = now().games.find((g) => g.id === message.id);
-      merge(message.id, message.set);
-      if (before?.installed && message.set.IsInstalled === false) showUninstalled(before);
+    case "game":
+      takeGames([message]);
       break;
-    }
     case "installing": {
       const { installing } = now();
       // Each launcher only speaks for its own games.
@@ -502,8 +548,17 @@ export function useInstalling() {
 const filter = ({ settings: { ShowOwnedSteamGames, SteamAccountName, KnowsSteamLibrary, ShowOwnedEpicGames } }: Pick<State, "settings">) =>
   ({ steam: !!ShowOwnedSteamGames && !!SteamAccountName, knows: KnowsSteamLibrary, epic: ShowOwnedEpicGames });
 
+const none: Game[] = [];
+
+/** What the library shows. Behind the greeting of a first start it rests, which leaves the time to the animation. */
 export function useReady(): Game[] {
-  const games = useApp((s) => s.games);
+  const resting = useApp((s) => s.welcome !== null);
+  const found = useFound(!resting);
+  return resting ? none : found;
+}
+
+export function useFound(wanted = true): Game[] {
+  const games = useApp((s) => (wanted ? s.games : none));
   const installing = useInstalling();
   const settings = useApp((s) => s.settings);
   return useMemo(() => shown(games, installing, filter({ settings })), [games, settings, installing]);

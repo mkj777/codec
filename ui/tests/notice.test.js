@@ -6,7 +6,7 @@ registerHooks({
   resolve: (name, context, next) =>
     next(name === "react" ? "preact/compat" : name.startsWith("./") && context.parentURL.includes("/src/") ? `${name}.ts` : name, context),
 });
-const { receive, scan, useApp } = await import("../src/store.ts");
+const { collect, receive, scan, useApp } = await import("../src/store.ts");
 const { useNotices } = await import("../src/notice.ts");
 
 const report = (more) =>
@@ -110,4 +110,27 @@ test("US-061: a family game never counts as owned, and its mark goes as soon as 
   assert.deepEqual(rights(), [[true, false]]);
   receive({ on: "game", id: "shared", set: { IsSteamFamily: false, IsSteamOwned: true } });
   assert.deepEqual(rights(), [[false, true]]);
+});
+
+test("US-004: messages about hundreds of games are worked off in one go, and any other message keeps its turn", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const crowd = () => useApp.getState().games.filter((g) => g.id.startsWith("crowd"));
+  let changes = 0;
+  const stop = useApp.subscribe((s, before) => s.games !== before.games && changes++);
+  for (let i = 0; i < 300; i++) {
+    collect({ on: "game", id: `crowd${i}`, set: { Id: `crowd${i}`, Name: `Crowd ${i}`, IsInstalled: false } });
+    collect({ on: "details", id: `crowd${i}`, loading: true });
+    collect({ on: "game", id: `crowd${i}`, set: { LibCapsuleCache: "cover.jpg" } });
+    if (i) collect({ on: "details", id: `crowd${i}`, loading: false });
+  }
+  assert.equal(crowd().length, 0);
+  t.mock.timers.tick(1000);
+  assert.equal(crowd().filter((g) => g.cover && g.name).length, 300);
+  assert.equal(changes, 1);
+  assert.deepEqual(useApp.getState().loading, ["crowd0"]);
+
+  collect({ on: "game", id: "crowd0", set: { Name: "Renamed" } });
+  collect({ on: "gone", id: "crowd1" });
+  assert.deepEqual([crowd().length, crowd()[0].name], [299, "Renamed"]);
+  stop();
 });

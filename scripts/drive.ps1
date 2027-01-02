@@ -125,6 +125,20 @@ function Save($name) {
   "$Out\$name.png"
 }
 
+# Asks the window again and again whether it answers. What it does in between keeps the player waiting.
+function Measure-Answers($ms) {
+  $waits = [Collections.Generic.List[double]]::new()
+  $all = [Diagnostics.Stopwatch]::StartNew()
+  while ($all.ElapsedMilliseconds -lt $ms) {
+    $one = [Diagnostics.Stopwatch]::StartNew()
+    [void][Sundown.Win]::SendMessageW($window, 0, 0, 0)
+    $waits.Add($one.Elapsed.TotalMilliseconds)
+    Start-Sleep -Milliseconds 5
+  }
+  $long = @($waits | Where-Object { $_ -gt 50 } | Sort-Object -Descending)
+  "no answer: longest {0:N0} ms, {1} times over 50 ms, {2:N0} ms in all; {3}" -f ($waits | Measure-Object -Maximum).Maximum, $long.Count, ($long | Measure-Object -Sum).Sum, (($long | Select-Object -First 8 | ForEach-Object { '{0:N0}' -f $_ }) -join ' ')
+}
+
 foreach ($step in $Do.Split(';')) {
   $what, [string[]]$rest = $step.Trim().Split(' ')
   switch ($what) {
@@ -142,6 +156,7 @@ foreach ($step in $Do.Split(';')) {
     'size' { [void][Sundown.Win]::SetWindowPos($window, 0, 0, 0, [int]$rest[0] + 16, [int]$rest[1] + 8, 0x0016) }
     'open' { [void][Sundown.Win]::PostMessage($window, 0x8052, 0, 0) }
     'shot' { Save $rest[0] }
+    'pulse' { Measure-Answers $rest[0] }
     default { throw "There is no step '$what'" }
   }
 }

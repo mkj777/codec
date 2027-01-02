@@ -77,6 +77,8 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 - [ ] Each game that lands drops a cover into the crate; past the capped queue, games are counted, not shown.
 - [x] Games the player owns or has from the Steam family but has not installed arrive in the same animation. It goes on until they have their covers.
 - [x] The hairline goes solid and the title reads "Your shelf is ready." when all of them are there. The number below is what the library then shows.
+- [x] A table below the number tells how many games came from where (Steam, Steam family, Epic Games, Riot Games, added manually, folders on this PC) and how many of them are installed. It grows with the search.
+- [x] The window answers all the while, also with hundreds of games.
 - [x] Onboarding is not dismissed by games arriving; only the player leaves it, through "Open library".
 - [ ] Verify in the running app.
 

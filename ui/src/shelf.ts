@@ -38,6 +38,21 @@ export function shown(games: Game[], installing: Set<string>, { steam = true, kn
   return ready.filter((g) => kept.has(g) || (epic && isOnlyEpics(g) && !numbers.has(g.steam) && !names.has(g.words)));
 }
 
+const PLACES = ["Steam", "Steam family", "Epic Games", "Riot Games", "Added manually", "Folders on this PC"];
+const placeOf = (g: Game) => (g.family ? "Steam family" : PLACES.includes(g.source) ? g.source : "Folders on this PC");
+
+/** How many games came from where, and how many of them are on this PC. */
+export function tally(games: Game[]) {
+  const counts = new Map<string, { place: string; here: number; away: number }>();
+  for (const game of games) {
+    const place = placeOf(game);
+    const count = counts.get(place) ?? { place, here: 0, away: 0 };
+    count[game.installed ? "here" : "away"]++;
+    counts.set(place, count);
+  }
+  return PLACES.flatMap((place) => counts.get(place) ?? []);
+}
+
 export const story = (game: Game) => (game.length ? `${Math.max(1, Math.round(game.length / 3600))} h` : "");
 
 /** One way to look at the library that the search offers: which games, in which order, and what their covers say. */

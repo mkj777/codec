@@ -3,12 +3,24 @@ import { registerHooks } from "node:module";
 import { test } from "node:test";
 
 registerHooks({ resolve: (name, context, next) => next(name.startsWith("./") && !name.endsWith(".ts") ? `${name}.ts` : name, context) });
-const { ago, choice, entry, history, shown, span, unplayed } = await import("../src/shelf.ts");
+const { ago, choice, entry, history, shown, span, tally, unplayed } = await import("../src/shelf.ts");
 
 const now = new Date(2026, 11, 27, 9);
 const before = (days) => new Date(2026, 11, 27 - days, 23, 30).toISOString();
 const game = (id, more) => ({ id, key: id, source: "Steam", installed: true, favourite: false, played: null, added: "", size: 0, length: 0, ...more });
 const ids = (games) => games.map((g) => g.id ?? g);
+
+test("US-004: the first start tells where the games came from and how many are on this PC", () => {
+  const from = (source, installed, family) => game(source, { source, installed, family });
+  const games = [from("Heuristic Scan", true), from("Riot Games", true), from("Steam", true), from("Steam", false), from("Steam", false), from("Steam", false, true)];
+  assert.deepEqual(tally(games), [
+    { place: "Steam", here: 1, away: 2 },
+    { place: "Steam family", here: 0, away: 1 },
+    { place: "Riot Games", here: 1, away: 0 },
+    { place: "Folders on this PC", here: 1, away: 0 },
+  ]);
+  assert.deepEqual(tally([]), []);
+});
 
 test("US-021: a day is named by the stretch of time it lies in", () => {
   const names = [0, 6, 7, 26, 27, 300, 361, 500].map((days) => span(before(days), now));

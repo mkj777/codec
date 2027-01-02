@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { configure, type Game, scan, set, useApp, useReady } from "./store";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { tally } from "./shelf";
+import { configure, type Game, scan, set, useApp, useFound } from "./store";
 
 const FLIGHT = 720;
 const IN_THE_AIR = 3;
@@ -48,7 +49,7 @@ const Begin = (props: { onClick: () => void; children: string }) => (
 
 function Scan() {
   const importing = useApp((s) => s.importing);
-  const games = useReady();
+  const games = useFound();
   const [started, setStarted] = useState(false);
   useEffect(() => {
     if (importing.active) setStarted(true);
@@ -68,11 +69,43 @@ function Scan() {
       </div>
       <Crate games={games} />
       <span class="text-[15px]">{games.length === 1 ? "1 game added" : `${games.length} games added`}</span>
+      <Tally games={games} />
       <span class="h-4 text-[12px] leading-4 text-muted">{over ? "" : activity}</span>
       <div class="h-11">{over && <Begin onClick={failed ? scan : finish}>{failed ? "Try again" : "Open library"}</Begin>}</div>
     </div>
   );
 }
+
+/** Keeps the room of a full table, so that nothing moves when a launcher joins. */
+function Tally({ games }: { games: Game[] }) {
+  const rows = useMemo(() => tally(games), [games]);
+  const sum = (of: "here" | "away") => rows.reduce((all, row) => all + row[of], 0);
+  return (
+    <div class="h-[177px] w-[380px] text-[13px] leading-[22px]">
+      {rows.length > 0 && (
+        <div class="grid grid-cols-[1fr_84px_108px] text-right">
+          <span />
+          <span class="text-muted">Installed</span>
+          <span class="text-muted">Not installed</span>
+          {[...rows, ...(rows.length > 1 ? [{ place: "Total", here: sum("here"), away: sum("away") }] : [])].map((row) => (
+            <Line key={row.place} {...row} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const Line = (props: { place: string; here: number; away: number }) => {
+  const look = props.place === "Total" ? "border-t border-line font-semibold" : "";
+  return (
+    <>
+      <span class={`text-left ${look}`}>{props.place}</span>
+      <span class={look}>{props.here || "–"}</span>
+      <span class={look}>{props.away || "–"}</span>
+    </>
+  );
+};
 
 /** Never more than a few covers in the air; games that find no free one are only counted. */
 function Crate({ games }: { games: Game[] }) {

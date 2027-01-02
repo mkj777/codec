@@ -56,6 +56,8 @@ A scan is a chain in which no game waits for another:
 
 When the search is over, the launchers' own lists add the games that are not installed. New ones get their covers first, all at once, and their details afterwards (`BringInAsync`). A search the player waits for only ends when those covers are there (`ScanEnd`).
 
+A search brings thousands of messages about games. The interface collects them for a tenth of a second and works them off together (`collect` in `store.ts`), any other message at once. The library behind the greeting of a first start rests until it is opened.
+
 `ScanCache` remembers every check that came to an end: a game with what it was recognised by, and for a day also a folder no database knows. The next scan asks the network only about folders that changed since. A check whose lookup failed is not remembered.
 
 While the greeting of a first start is on screen, the interface sends `prepare`: the core opens its connections, so Begin starts with the search itself. `SteamServers` finds the nearest Steam server by knocking at one server of every data centre.
