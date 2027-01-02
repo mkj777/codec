@@ -13,6 +13,7 @@ internal sealed partial class Session
     private bool _isWarm;
     private bool _scanIsBackground;
     private readonly object _scanStart = new();
+    private bool _isCatchingUpWithStore;
     private volatile bool _importActive;
 
     private readonly SemaphoreSlim _arrivalTurn = new(1, 1);
@@ -107,6 +108,37 @@ internal sealed partial class Session
         // First, because it finds out more about a game nobody could name than its title does.
         await CompleteAsync(unfinished);
         await CompleteMetadataAsync(CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Steam's store describes only so many games in five minutes, and a whole account has more. The rest follows as
+    /// soon as the store takes questions again. Shut out three times in a row, it is left alone until the next start.
+    /// </summary>
+    private async Task CatchUpWithStoreAsync()
+    {
+        try
+        {
+            var asked = new HashSet<Guid>();
+            int refusals = 0;
+            while (refusals < 3)
+            {
+                List<Guid> open = Unfinished().FindAll(id => !asked.Contains(id));
+                if (open.Count == 0)
+                    return;
+                while (Connections.Store.Room == 0)
+                    await Task.Delay(TimeSpan.FromSeconds(5));
+                long begun = Environment.TickCount64;
+                open = open[..Math.Min(open.Count, Connections.Store.Room)];
+                await Task.WhenAll(open.Select(CompleteAsync));
+                refusals = Connections.Store.IsShutOut ? refusals + 1 : 0;
+                if (!Connections.Store.LeftOpenSince(begun))
+                    asked.UnionWith(open);
+            }
+        }
+        finally
+        {
+            Volatile.Write(ref _isCatchingUpWithStore, false);
+        }
     }
 
     /// <summary>Asks again for what Sundown's server or a database was too busy to answer.</summary>
@@ -295,7 +327,10 @@ internal sealed partial class Session
         {
             if (Read(() => _games.Find(item => item.Id == id)?.CreateHydrationSnapshot()) is not { } found)
                 return;
+            long begun = Environment.TickCount64;
             await _services.GameImportPipeline.CompleteAsync(found);
+            if (found.LacksDetails && Connections.Store.LeftOpenSince(begun) && !Interlocked.Exchange(ref _isCatchingUpWithStore, true))
+                _ = Start("catching up with the store", () => _services.ScanResources.RunAsBackgroundAsync(CatchUpWithStoreAsync), isAwaited: false);
             Change(() =>
             {
                 if (_games.Find(item => item.Id == id) is not { } game)

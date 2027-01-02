@@ -116,6 +116,8 @@ It is a single server, so Sundown has to get along without it. When nobody answe
 
 The player does not have to do any of that. The core then adds to its `rest` what it wants to be told `later`, and the app sends it `catch-up` after 30 seconds, after another two minutes and after another five, for as long as something is still open. In between no core is running. A running game is left in peace, and any other command starts the three pauses over.
 
+Steam is asked about many games at once wherever it allows that: prices, reviews and covers 50 at a time (`SteamStoreService`), the addresses of hero, logo and icon up to 100 at a time over the anonymous connection (`CollectedLookup` in `SteamKitService`), because Steam leaves many single questions at the same time unanswered. Only the description, screenshots and ratings cost one question per game, and the store shuts out a PC that asks more than about 200 times in five minutes. `StoreBudget` keeps Sundown below that. Pictures do not depend on those details, so a game gets them even while the store is silent. The rest is marked with `LacksDetails` and follows in the background as soon as the store takes questions again.
+
 It also has the official art that no database has right: Riot's games and Fortnite's logo. `OfficialArtService` reads the list of it once a day and downloads the pictures of the games that are here; their addresses change with the pictures. Only games without a Steam id look there.
 
 Prices and reviews come from Steam's store API (`SteamStoreService`), which answers for fifty games at a time. They are brought up to date once a day.

@@ -30,16 +30,23 @@ namespace Codec.Services.Fetching
             @"\bbest\s+(?:played|experienced)\s+with\s+(?:a\s+)?(?:controller|gamepad)\b",
             RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
-        private readonly HttpClient _http = new();
+        private readonly HttpClient _http;
         private readonly MetadataCache _cache;
-        private readonly SteamKitService _steamKit;
+        private readonly ISteamAssetSource _pictures;
         private readonly SteamStoreService _store;
         private readonly ScanResourceLimiter? _resourceLimiter;
 
         public SteamDetailsService(MetadataCache cache, SteamKitService steamKit, ScanResourceLimiter? resourceLimiter = null, SteamStoreService? store = null)
+            : this(cache, (ISteamAssetSource)steamKit, resourceLimiter, store)
         {
+        }
+
+        /// <param name="httpHandler">Stands in for the network in tests.</param>
+        internal SteamDetailsService(MetadataCache cache, ISteamAssetSource pictures, ScanResourceLimiter? resourceLimiter = null, SteamStoreService? store = null, HttpMessageHandler? httpHandler = null)
+        {
+            _http = Connections.Open(httpHandler);
             _cache = cache;
-            _steamKit = steamKit;
+            _pictures = pictures;
             _resourceLimiter = resourceLimiter;
             _store = store ?? new SteamStoreService(resourceLimiter);
         }
@@ -109,6 +116,31 @@ namespace Codec.Services.Fetching
                 return true;
             }
 
+            bool[] answered = await Task.WhenAll(
+                PopulateDetailsAsync(game, steamMetadataId.Value),
+                PopulatePicturesAsync(game, steamMetadataId.Value)).ConfigureAwait(false);
+            return answered[0] && answered[1];
+        }
+
+        /// <summary>Hero, logo, price and reviews. Steam answers for many games at once here, unlike for the details.</summary>
+        private async Task<bool> PopulatePicturesAsync(Game game, int steamId)
+        {
+            Task<SteamStoreItem?> storeTask = _store.GetAsync(steamId);
+            (SteamLibraryAssets? pictures, bool lookupFailed) = await _pictures.LookupLibraryAssetsAsync((uint)steamId).ConfigureAwait(false);
+            (await storeTask.ConfigureAwait(false))?.ApplyTo(game);
+
+            string old = $"https://cdn.akamai.steamstatic.com/steam/apps/{steamId}";
+            game.LibraryHeroUrl = !string.IsNullOrEmpty(pictures?.HeroUrl)
+                ? pictures.HeroUrl
+                : ChooseAssetUrl(await ResolveAssetUrlAsync($"{old}/library_hero.jpg", $"{old}/library_hero_2x.jpg").ConfigureAwait(false), game.LibraryHeroUrl, $"{old}/library_hero.jpg");
+            game.LibraryLogoUrl = !string.IsNullOrEmpty(pictures?.LogoUrl)
+                ? pictures.LogoUrl
+                : ChooseAssetUrl(await ResolveAssetUrlAsync($"{old}/logo.png", $"{old}/logo_2x.png").ConfigureAwait(false), game.LibraryLogoUrl, $"{old}/logo.png");
+            return !lookupFailed;
+        }
+
+        private async Task<bool> PopulateDetailsAsync(Game game, int steamId)
+        {
             void AddRating(JsonElement root, string key, string label, List<string> ratingList)
             {
                 if (root.TryGetProperty(key, out var r) && r.ValueKind == JsonValueKind.Object)
@@ -133,10 +165,15 @@ namespace Codec.Services.Fetching
 
             try
             {
-                int steamId = steamMetadataId.Value;
                 var url = $"https://store.steampowered.com/api/appdetails?appids={steamId}&l=english";
                 var json = await _cache.GetOrFetchAsync("steam", url, TimeSpan.FromDays(1));
                 using var doc = JsonDocument.Parse(json);
+
+                // A store that is too busy answers with "null".
+                if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                {
+                    return false;
+                }
 
                 if (!doc.RootElement.TryGetProperty(steamId.ToString(), out var appNode))
                 {
@@ -185,9 +222,6 @@ namespace Codec.Services.Fetching
                 var controllerMetadata = ParseControllerMetadata(data);
                 game.ControllerSupport = controllerMetadata.Support;
                 game.IsControllerRecommended = controllerMetadata.IsRecommended;
-
-                Task<SteamStoreItem?> storeTask = _store.GetAsync(steamId);
-                Task<SteamLibraryAssets?> picsAssetsTask = _steamKit.GetLibraryAssetsAsync((uint)steamId);
 
                 // Release date fallback: only set when missing (RAWG preferred)
                 if (!game.ReleaseDate.HasValue && data.TryGetProperty("release_date", out var releaseNode) && releaseNode.ValueKind == JsonValueKind.Object)
@@ -253,34 +287,6 @@ namespace Codec.Services.Fetching
                     game.Media = media;
                 }
 
-                // Hero + logo via SteamKit PICS hash lookup; legacy URL probe as fallback.
-                await Task.WhenAll(storeTask, picsAssetsTask).ConfigureAwait(false);
-                storeTask.Result?.ApplyTo(game);
-                var picsAssets = picsAssetsTask.Result;
-                if (!string.IsNullOrEmpty(picsAssets?.HeroUrl))
-                {
-                    game.LibraryHeroUrl = picsAssets.HeroUrl;
-                }
-                else
-                {
-                    var heroPrimary = $"https://cdn.akamai.steamstatic.com/steam/apps/{steamId}/library_hero.jpg";
-                    var heroFallback = $"https://cdn.akamai.steamstatic.com/steam/apps/{steamId}/library_hero_2x.jpg";
-                    string? heroResolved = await ResolveAssetUrlAsync(heroPrimary, heroFallback).ConfigureAwait(false);
-                    game.LibraryHeroUrl = ChooseAssetUrl(heroResolved, game.LibraryHeroUrl, heroPrimary);
-                }
-
-                if (!string.IsNullOrEmpty(picsAssets?.LogoUrl))
-                {
-                    game.LibraryLogoUrl = picsAssets.LogoUrl;
-                }
-                else
-                {
-                    var logoPrimary = $"https://cdn.akamai.steamstatic.com/steam/apps/{steamId}/logo.png";
-                    var logoFallback = $"https://cdn.akamai.steamstatic.com/steam/apps/{steamId}/logo_2x.png";
-                    string? logoResolved = await ResolveAssetUrlAsync(logoPrimary, logoFallback).ConfigureAwait(false);
-                    game.LibraryLogoUrl = ChooseAssetUrl(logoResolved, game.LibraryLogoUrl, logoPrimary);
-                }
-
                 // Links
                 if (data.TryGetProperty("website", out var site) && site.ValueKind == JsonValueKind.String)
                 {
@@ -304,7 +310,7 @@ namespace Codec.Services.Fetching
         private static bool IsNoAnswer(Exception ex) =>
             ex is OperationCanceledException ||
             ex is HttpRequestException failed &&
-            (failed.StatusCode is not { } status || status == HttpStatusCode.TooManyRequests || (int)status >= 500);
+            (failed.StatusCode is not { } status || status is HttpStatusCode.TooManyRequests or HttpStatusCode.Forbidden || (int)status >= 500);
 
         public async Task<bool> PopulateControllerMetadataAsync(Game game)
         {

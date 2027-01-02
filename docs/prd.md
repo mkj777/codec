@@ -423,6 +423,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - [x] A game that the folder search had found and that lies in the folder of an Epic game becomes that Epic game. It keeps its favourite, its dates, its artwork and the player's own start file. One added by hand is never changed.
 - [x] A game installed through Epic is in the library even when it is there from Steam as well.
 - [x] A later scan asks the network only about folders that changed. On the reference PC it says after a quarter of a second whether there is something new.
+- [x] Hero and logo of a Steam game arrive even when Steam's store gives no details about it. Those of a large account follow in the background, never faster than the store allows.
 - [x] The interface stays smooth during a scan: while scrolling, 95 of 100 frames come within 6 ms.
 - [x] Progress shows in a notice with Added and Processing counts; the library stays usable.
 - [x] A scan starts from Find games on the Library page of Options.

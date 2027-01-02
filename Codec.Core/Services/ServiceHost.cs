@@ -56,7 +56,7 @@ namespace Codec.Services
             SteamStore = new SteamStoreService(ScanResources);
             GameName = new GameNameService(GameDetails, maxConcurrentApiRequests: 32, store: SteamStore);
 
-            SteamKit = new SteamKitService(ScanResources);
+            SteamKit = new SteamKitService();
             SteamDetails = new SteamDetailsService(Cache, SteamKit, ScanResources, SteamStore);
             RawgDetails = new RawgDetailsService(Cache);
             Igdb = new IgdbService(Connections.Open(), ScanResources, SteamStore.PickGameAsync);
