@@ -73,6 +73,7 @@ public sealed class SteamLibraryTests
     }
 
     [Fact]
+    [Trait("Story", "US-063")]
     public void WithAnotherAccount_ItsGamesAreOwned_AndTheOthersComeBackWithTheirs()
     {
         Game first = Entry(1, isOwned: true), second = Entry(2), lent = Entry(3, isFamily: true);

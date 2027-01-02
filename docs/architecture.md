@@ -1,6 +1,6 @@
 # Architecture
 
-Sundown is a Windows app made of two programs. `sundown.exe` is written in Rust: it owns the window, draws the interface on the graphics card and keeps the library. `sundown-core.exe` is written in C# and compiled to native code: it finds games, fetches metadata and artwork and talks to Steam, and it only runs while there is such work. The interface is TypeScript, HTML and CSS. Why it is built this way is in `decisions/` and, up to 2027-01-01, in `decisions.md`.
+Sundown is a Windows app made of two programs. `sundown.exe` is written in Rust: it owns the window, draws the interface on the graphics card and keeps the library. `sundown-core.exe` is written in C# and compiled to native code: it finds games, fetches metadata and artwork and reads what Steam and Epic know, and it only runs while there is such work. The interface is TypeScript, HTML and CSS. Why it is built this way is in `decisions/` and, up to 2027-01-01, in `decisions.md`.
 
 ## Layout
 
@@ -64,7 +64,16 @@ While the greeting of a first start is on screen, the interface sends `prepare`:
 
 Steam comes to the front to ask where to install a game. It writes the manifest once that is answered, which is the sign for `focus.rs` to bring Sundown back and close Steam's window, but only for a game Sundown asked for and only while Steam still is in front. After an uninstall the sign is the core's word that the game is gone. Epic's window is minimized instead of closed, since nothing says that the launcher keeps running without it.
 
-The variable `CODEC_STEAM` names another folder as Steam's, which is how `scripts/steam.mjs` stands in for it.
+Which games the account may play stands in Steam's own files as well (`SteamLocalLibrary`), so there is no sign-in:
+
+- The registry (`ActiveUser`, else `AutoLoginUser`) and `config/loginusers.vdf` name the account.
+- `userdata/<account>/config/licensecache` lists its licences. One that is borrowed names the owner in the family. The file is hidden behind a stream of numbers that begins with the account id, and a checksum tells whether it was read right.
+- `appcache/packageinfo.vdf` says which apps are in a package, and `appcache/appinfo/` or the older `appcache/appinfo.vdf` which of them are games.
+- `appcache/stats/` and `userdata/<account>/config/localconfig.vdf` tell achievements and last sessions.
+
+`SteamLibrary` notes on every entry whether the game is owned or from the family. It only takes such a note back when Steam knows every package and that app; some apps stay unknown for ever, so one of them must not hold up the rest. An entry is never deleted, the interface leaves out what nobody here can play, so an account that comes back finds its favourites. The watcher looks at the same folders and sends `installs` when a licence or the account changes, and again when Steam has looked up what a new licence contains. Steam's `config.vdf` and `local.vdf`, where it keeps its tokens, are never opened, and the access tokens inside the licences are skipped.
+
+The variable `CODEC_STEAM` names another folder as Steam's, with a `registry.vdf` in place of the registry, which is how `scripts/steam.mjs` stands in for it.
 
 ## Following Epic
 
@@ -79,7 +88,7 @@ Every launcher has a watcher of its own, which reports `installing` and `install
 
 None of this is documented by Epic. When a format changes, games keep their last state. The `auth` folder, tokens and the sealed parts of these files are not read. The old launcher's manifests in `ProgramData` still count; its games can be found and started, but not installed or uninstalled from Sundown.
 
-After every change `installs` runs `EpicLibrary`: entries get their ids and folder from Epic, what the folder search had found becomes Epic's, and the rest is added. An Epic game that is only owned never counts as a copy of another game, neither for a scan nor for the Steam sync.
+After every change `installs` runs `EpicLibrary`: entries get their ids and folder from Epic, what the folder search had found becomes Epic's, and the rest is added. An Epic game that is only owned never counts as a copy of another game, neither for a scan nor for Steam's games.
 
 The variable `CODEC_EPIC` names another folder as the launcher's, also for the old manifests, which then lie in its `Manifests`. `scripts/epic.mjs` builds one.
 
