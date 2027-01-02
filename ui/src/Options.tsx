@@ -1,11 +1,10 @@
 import { ChevronDown, Library, SlidersHorizontal } from "lucide-preact";
-import { useEffect, useMemo, useState } from "react";
-import { SteamCode } from "./Code";
+import { useMemo, useState } from "react";
 import { GitHubMark, SteamMark } from "./marks";
 import { tell } from "./native";
 import { Button, openLink, Reveal } from "./parts";
 import { Group, Heading, Row, Switch, Verb } from "./popup";
-import { configure, connectSteam, isConnected, restore, scan, type Settings, set, syncSteam, useApp, useReady } from "./store";
+import { configure, restore, scan, type Settings, set, useApp, useReady } from "./store";
 
 const pages = [
   { name: "Library", icon: Library, page: LibraryPage },
@@ -15,12 +14,6 @@ const pages = [
 
 export function Options() {
   const open = useApp((s) => s.panel === "options");
-  useEffect(() => {
-    if (!open) return;
-    return () => {
-      if (useApp.getState().steam.waiting) tell("core", { do: "steam-cancel" });
-    };
-  }, [open]);
   return (
     <Reveal open={open} layer class="absolute inset-0 flex items-center justify-center bg-scrim">
       <Surface />
@@ -106,58 +99,22 @@ function LibraryPage() {
   );
 }
 
-const disconnect = {
-  title: "Disconnect Steam?",
-  text: "Games you own on Steam leave your library until you connect again.",
-  yes: "Disconnect",
-  answer: () => tell("core", { do: "steam-leave" }),
-};
-
 function SteamPage() {
-  const steam = useApp((s) => s.steam);
-  const connected = useApp(isConnected);
   const account = useApp((s) => s.settings.SteamAccountName);
   return (
-    <>
-      <Group>
-        {connected ? (
-          <>
-            <Row name="Steam account" note={`Connected as ${account}`}>
-              <div class="flex gap-2">
-                <Button disabled={steam.busy} onClick={syncSteam}>{steam.busy ? "Syncing" : "Sync now"}</Button>
-                <Button onClick={() => set({ question: disconnect })}>Disconnect</Button>
-              </div>
-            </Row>
-          </>
-        ) : (
-          <Row name="Steam account" note={steam.waiting ? "Waiting for your phone" : "Adds the games you own and your achievements. Not needed to start Steam games."}>
-            {steam.waiting ? (
-              <Button onClick={() => tell("core", { do: "steam-cancel" })}>Cancel</Button>
-            ) : (
-              <Button onClick={connectSteam}>
-                <SteamMark size={14} />
-                Connect
-              </Button>
-            )}
-          </Row>
-        )}
-        {steam.waiting && (
-          <div class="flex items-center gap-6 px-3 pt-2 pb-3">
-            <SteamCode side={168} />
-            <p class="flex-1 text-[14px] leading-[22px] text-ink-soft">
-              Open the Steam app on your phone, tap Steam Guard and scan this code.
-            </p>
-          </div>
-        )}
-        <Toggle name="Launch Steam quietly" note="Start Steam without its window." setting="LaunchSteamSilent" />
-      </Group>
-    </>
+    <Group>
+      <Row name="Steam account" note={account ? "Its games and those of its Steam family are in your library." : "Sign in to Steam on this PC, and its games appear in your library."}>
+        {account && <span data-own class="max-w-[200px] truncate font-semibold">{account}</span>}
+      </Row>
+      <Toggle name="Games not installed" note="Show games from Steam that are not on this PC." setting="ShowOwnedSteamGames" />
+      <Toggle name="Launch Steam quietly" note="Start Steam without its window." setting="LaunchSteamSilent" />
+    </Group>
   );
 }
 
 const reset = {
   title: "Reset Sundown?",
-  text: "This deletes your library, artwork, settings, logs and Steam sign-in from this PC. Your games stay installed.",
+  text: "This deletes your library, artwork, settings and logs from this PC. Your games stay installed.",
   yes: "Reset",
   danger: true,
   answer: () => {
@@ -237,7 +194,7 @@ function Designs() {
   );
 }
 
-function Toggle(props: { name: string; note?: string; setting: "LaunchSteamSilent" | "ScanOnStartup" | "StartWithWindows" | "CloseToTray" | "ShowOwnedEpicGames" }) {
+function Toggle(props: { name: string; note?: string; setting: "LaunchSteamSilent" | "ScanOnStartup" | "StartWithWindows" | "CloseToTray" | "ShowOwnedSteamGames" | "ShowOwnedEpicGames" }) {
   const on = useApp((s) => !!s.settings[props.setting]);
   return (
     <Row name={props.name} note={props.note} checked={on} onClick={() => configure({ [props.setting]: !on } as Partial<Settings>)}>

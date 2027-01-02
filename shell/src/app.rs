@@ -30,6 +30,7 @@ use crate::page::Page;
 use crate::picture::{Pictures, PicturesReady};
 use crate::video::{FrameReady, Videos};
 use crate::render::{D2dWindowRenderer, DRAWN};
+use crate::report::report;
 use crate::script::Invoke;
 use crate::watch::watch;
 
@@ -137,7 +138,7 @@ fn since_start() -> f64 {
     }
 }
 
-/// How fast the start was, how long frames take and how evenly they come, printed on exit when `CODEC_FRAMES` is set.
+/// How fast the start was, how long frames take and how evenly they come, written to the log on exit when `CODEC_FRAMES` is set.
 #[derive(Default)]
 struct Pace {
     window: f64,
@@ -174,16 +175,16 @@ impl Pace {
 impl Drop for Pace {
     fn drop(&mut self) {
         let Self { window, picture, work, resolve, paint, submit, gaps, .. } = self;
-        eprintln!("start: window after {window:.0} ms, first picture after {picture:.0} ms");
+        report("pace", format!("start: window after {window:.0} ms, first picture after {picture:.0} ms"));
         for (name, values) in
             [("work", work), ("- resolve", resolve), ("- paint", paint), ("- submit", submit), ("gap", gaps)]
         {
             values.sort_by(f64::total_cmp);
             let at = |part: f64| values.get(((values.len() as f64 - 1.0) * part) as usize).copied().unwrap_or(0.0);
-            eprintln!(
+            report("pace", format!(
                 "{name}: {} frames, median {:.2} ms, p95 {:.2} ms, p99 {:.2} ms, max {:.2} ms",
                 values.len(), at(0.5), at(0.95), at(0.99), at(1.0)
-            );
+            ));
         }
     }
 }

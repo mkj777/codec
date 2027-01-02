@@ -1,4 +1,4 @@
-import { Download, LoaderCircle, Play, Wrench } from "lucide-preact";
+import { Download, LoaderCircle, Play, UsersRound, Wrench } from "lucide-preact";
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useState } from "react";
 import { Franchise, timeline } from "./Franchise";
@@ -78,7 +78,7 @@ function PlayButton({ game }: { game: Detail }) {
         setFeedback(launch === "install" ? "install" : "play");
         play(game.Id);
       }}
-      class={`${pulse} play ${installing ? "waiting" : ""} absolute bottom-5 left-5 flex h-11 min-w-[116px] items-center justify-center gap-[9px] rounded-full px-5 text-[15px] font-semibold`}
+      class={`${pulse} play ${installing ? "waiting" : ""} flex h-11 min-w-[116px] items-center justify-center gap-[9px] rounded-full px-5 text-[15px] font-semibold`}
     >
       {busy ? <LoaderCircle size={16} strokeWidth={1.75} class="spin" /> : <Icon size={16} strokeWidth={1.75} />}
       {installing ? "Installing" : feedback ? answers[feedback][0] : launch === "install" ? "Install" : "Play"}
@@ -132,7 +132,15 @@ function Page({ game }: { game: Detail }) {
             <h1 data-own class="text-[42px] leading-[50px] font-bold tracking-[-0.63px]">{game.Name}</h1>
           )}
         </div>
-        <PlayButton game={game} />
+        <div class="absolute bottom-5 left-5 flex items-center gap-3">
+          <PlayButton game={game} />
+          {!!game.IsSteamFamily && (
+            <span class="flex h-8 items-center gap-2 rounded-full bg-[#101012cc] px-3 text-[13px] font-semibold text-white">
+              <UsersRound size={14} strokeWidth={2} />
+              Steam family
+            </span>
+          )}
+        </div>
         <IconButton
           icon={Wrench}
           label="Game settings"

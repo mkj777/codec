@@ -258,8 +258,7 @@ namespace Codec.Tests.Prd
         public void Recent_ReadsPlayHistoryFromBothSources()
         {
             string detail = Repo.Read("Codec.Avalonia/ViewModels/MainViewModel.Detail.cs");
-            string steam = Repo.Read("Codec.Core/Services/Steam/SteamLibraryService.cs") +
-                           Repo.Read("Codec.Avalonia/ViewModels/MainViewModel.Steam.cs");
+            string steam = Repo.Read("Codec.Core/Services/Importing/SteamLibrary.cs");
 
             Assert.Contains("SelectedGame.LastPlayedUtc = DateTime.UtcNow", detail);
             Assert.Contains("LastPlayedUtc", steam);

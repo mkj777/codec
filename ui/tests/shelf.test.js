@@ -3,12 +3,24 @@ import { registerHooks } from "node:module";
 import { test } from "node:test";
 
 registerHooks({ resolve: (name, context, next) => next(name.startsWith("./") && !name.endsWith(".ts") ? `${name}.ts` : name, context) });
-const { ago, choice, entry, history, shown, span, unplayed } = await import("../src/shelf.ts");
+const { ago, choice, entry, history, listed, shown, span, tally, unplayed } = await import("../src/shelf.ts");
 
 const now = new Date(2026, 11, 27, 9);
 const before = (days) => new Date(2026, 11, 27 - days, 23, 30).toISOString();
 const game = (id, more) => ({ id, key: id, source: "Steam", installed: true, favourite: false, played: null, added: "", size: 0, length: 0, ...more });
 const ids = (games) => games.map((g) => g.id ?? g);
+
+test("US-004: the first start tells where the games came from and how many are on this PC", () => {
+  const from = (source, installed, family) => game(source, { source, installed, family });
+  const games = [from("Heuristic Scan", true), from("Riot Games", true), from("Steam", true), from("Steam", false), from("Steam", false), from("Steam", false, true)];
+  assert.deepEqual(tally(games), [
+    { place: "Steam", here: 1, away: 2 },
+    { place: "Steam family", here: 0, away: 1 },
+    { place: "Riot Games", here: 1, away: 0 },
+    { place: "Folders on this PC", here: 1, away: 0 },
+  ]);
+  assert.deepEqual(tally([]), []);
+});
 
 test("US-021: a day is named by the stretch of time it lies in", () => {
   const names = [0, 6, 7, 26, 27, 300, 361, 500].map((days) => span(before(days), now));
@@ -24,6 +36,15 @@ test("US-021: how long ago is told in calendar days, so late last night was yest
 test("US-021: the history names each stretch once and ends with what was never played", () => {
   const games = [game("old", { played: before(500) }), game("never"), game("today", { played: before(0) }), game("monday", { played: before(5) })];
   assert.deepEqual(ids(history(games, now)), ["This week", "today", "monday", "2025", "old", "Never played", "never"]);
+});
+
+test("US-021: the side list holds what is installed or on its way, and the rest when it is asked for", () => {
+  const games = [game("here"), game("away", { installed: false, steam: 8 }), game("coming", { installed: false, steam: 7 })];
+  const on = new Set(["steam:7"]);
+  assert.deepEqual(ids(listed(games, on)), ["here", "coming"]);
+  assert.deepEqual(ids(listed(games, on, "size")), ["here", "coming"]);
+  assert.deepEqual(ids(listed(games, on, "all")), ["here", "away", "coming"]);
+  assert.deepEqual(ids(listed(games, on, "away")), ["here", "away", "coming"]);
 });
 
 test("US-021a: downloads stand on top until they are played or two weeks old", () => {
@@ -74,13 +95,23 @@ test("US-041: a launcher only installs its own entry of a game", () => {
   assert.equal(entry({ source: "Epic Games", steam: 7, epic: "" }), "");
 });
 
+test("US-061: games of the Steam account and its family can be switched off, and those of nobody here leave once it is known whose they are", () => {
+  const away = (id, more) => game(id, { cover: "c", words: id, steam: id.length, epic: "", installed: false, ...more });
+  const games = [away("owned", { owned: true }), away("fam", { family: true }), away("nobodys"), away("here", { installed: true }), away("riot", { source: "Riot Games" }), away("plain", { source: "Heuristic Scan" })];
+  const at = (options, installing = new Set()) => ids(shown(games, installing, options));
+  assert.deepEqual(at({ steam: true, knows: true }), ["owned", "fam", "here", "riot", "plain"]);
+  assert.deepEqual(at({ steam: true, knows: false }), ["owned", "fam", "nobodys", "here", "riot", "plain"]);
+  assert.deepEqual(at({ steam: false, knows: true }), ["here", "riot", "plain"]);
+  assert.deepEqual(at({ steam: false, knows: true }, new Set(["steam:3", "steam:7"])), ["fam", "nobodys", "here", "riot", "plain"]);
+});
+
 test("US-041b: a game that is only owned on Epic can be switched off and gives way to the same game from elsewhere", () => {
   const on = (id, more) => game(id, { cover: "c", words: id, steam: 0, epic: "", ...more });
   const epic = (id, more) => on(id, { source: "Epic Games", epic: id, installed: false, ...more });
   const games = [epic("otter"), epic("here", { installed: true }), epic("7", { steam: 7 }), on("seven", { steam: 7 }), epic("both"), on("both", { id: "steam", installed: false, owned: true })];
   const at = (options, installing = new Set()) => ids(shown(games, installing, options));
-  assert.deepEqual(at({ connected: true }), ["otter", "here", "seven", "steam"]);
-  assert.deepEqual(at({ connected: false }), ["otter", "here", "seven", "both"]);
-  assert.deepEqual(at({ epic: false }), ["here", "seven"]);
-  assert.deepEqual(at({ epic: false }, new Set(["epic:otter"])), ["otter", "here", "seven"]);
+  assert.deepEqual(at({ steam: true }), ["otter", "here", "seven", "steam"]);
+  assert.deepEqual(at({ steam: false }), ["otter", "here", "seven", "both"]);
+  assert.deepEqual(at({ steam: false, epic: false }), ["here", "seven"]);
+  assert.deepEqual(at({ steam: false, epic: false }, new Set(["epic:otter"])), ["otter", "here", "seven"]);
 });

@@ -43,7 +43,7 @@ A ticked box means a passing test exercises that criterion: a headless Avalonia 
 - [ ] The overlay stays until both a 2.2 s floor and the library load are done, then leaves over 300 ms.
 - [ ] A failed library load still dismisses the overlay.
 - [ ] With Windows animations off, the resting composition shows for 450 ms and leaves without motion.
-- [ ] Background work (icons, install states, scan, Steam sync, image refresh) starts only after the shelf is on screen.
+- [ ] Background work (icons, install states, scan, Steam's games, image refresh) starts only after the shelf is on screen.
 - [ ] Verify in the running app.
 
 #### US-002: Startup is smooth
@@ -74,18 +74,12 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 
 **Acceptance Criteria:**
 - [x] Begin starts a full scan without a pause before it; the title and a sweeping hairline show it is working.
-- [ ] Each game that lands drops a cover into the crate; past the capped queue, games are counted, not shown.
-- [x] The hairline goes solid and the title reads "Your shelf is ready." when the scan ends.
+- [x] From the first found game until the end of the scan covers fly into the crate without a pause, new ones first, then known ones again. They come from both sides of the window and stay in the crate until the next one takes their place.
+- [x] Games the player owns or has from the Steam family but has not installed arrive in the same animation. It goes on until they have their covers.
+- [x] When all of them are there the hairline gives way to "Open library" and the title reads "Your shelf is ready." The number on the crate is what the library then shows.
+- [x] Below the title stands one column for each place games came from (Steam, Steam family, Epic Games, Riot Games, added manually, other folders): its sign, a large number, and how many of them are installed and not installed. It grows with the search.
+- [x] The window answers all the while, also with hundreds of games.
 - [x] Onboarding is not dismissed by games arriving; only the player leaves it, through "Open library".
-- [ ] Verify in the running app.
-
-#### US-005: Connect Steam during onboarding
-**Status:** Built, unverified
-**Description:** As a new player with a Steam account, I want to connect Steam during setup, so that my owned games are there from the start.
-
-**Acceptance Criteria:**
-- [ ] "Connect Steam" carries the Steam mark and is hidden once connected.
-- [ ] Connecting opens the QR step (see US-060) inside onboarding.
 - [ ] Verify in the running app.
 
 #### US-006: A damaged library is not mistaken for a fresh install
@@ -138,7 +132,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 **Description:** As a player, I want to see what I could start right now, so that opening Sundown already answers what I came for.
 
 **Acceptance Criteria:**
-- [x] Without a search or a choice the shelf shows installed games under "Installed", favourites first, then by name.
+- [x] Without a search or a choice the shelf shows installed games under "Installed games", favourites first, then by name.
 - [x] A search looks at every game, so an uninstalled one can still be found.
 - [x] The first heading stands on the line of the window controls; no empty strip lies above the shelf.
 - [x] Under the pointer a cover shows when it was last played and a button that starts or installs it.
@@ -148,7 +142,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 **Description:** As a player looking for something new, I want the games I own but never started in front of me, so that I choose instead of scrolling.
 
 **Acceptance Criteria:**
-- [x] One row of larger covers above "Installed" shows installed games without a session, the shortest main story first, each with its hours.
+- [x] One row of larger covers above "Installed games" shows installed games without a session, the shortest main story first, each with its hours.
 - [x] The row appears once anything was played, and only holds games from Steam: for other sources Sundown knows only what it started itself.
 - [x] A game started from the row keeps its place until Sundown closes.
 - [ ] A launch from Sundown sets the game's last-played time; Steam's play history sets it for Steam games.
@@ -201,8 +195,8 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 **Description:** As a player, I want to see what I played and when, so that I find my way back to it.
 
 **Acceptance Criteria:**
-- [x] The rail holds the search and below it every game under headings in the design's colour. What was played comes first, latest on top: This week, This month, months by name, then years.
-- [x] What was never played stands at the end under "Never played", installed games before the others, each by name. Before anything was played that is the whole list, so the first start never shows an empty rail.
+- [x] The rail holds the search and below it every installed game under headings in the design's colour. What was played comes first, latest on top: This week, This month, months by name, then years.
+- [x] What was never played stands at the end under "Never played", by name. Games that are not installed stand in the rail only while "All games" or "Not installed" is chosen in the search, after the installed ones. Before anything was played that is the whole list, so the first start never shows an empty rail.
 - [x] Above all that stands "Downloads" while there are any: the games Steam or Epic is installing, with their share, then those installed within the last two weeks and not played since. Once played a game moves to its place in time. No game stands in the rail twice.
 - [x] Each row shows the game's icon (or a placeholder) and its name, truncated rather than scrolling sideways. A game that is no longer installed is muted.
 - [x] Rows answer in the design's wash on hover and selection; the current game is marked however it was opened.
@@ -342,7 +336,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - [ ] The launcher asks before it removes the game, so Sundown does not ask as well; a notice says to confirm there. Cancel changes nothing.
 - [x] The launcher does the uninstalling (`steam://uninstall/<id>`, `com.epicgames.launcher://apps/<id>?action=uninstall`); Sundown never deletes a game's files or saves.
 - [ ] Afterwards the game shows as not installed without a scan (US-012) and an owned one stays in the library with "Install".
-- [ ] Once it is gone a notice says "Uninstalled". Its page closes when the game leaves the library with it: a Steam game without a Steam connection, an Epic game while owned Epic games are switched off.
+- [ ] Once it is gone a notice says "Uninstalled". Its page closes when the game leaves the library with it: a Steam game while "Games not installed" is switched off or that neither the account nor its family has, an Epic game while owned Epic games are switched off.
 - [ ] As soon as the game is gone, Sundown comes back to the front and the launcher's window is put away as after an install. The launcher keeps running. Nothing moves when the player has gone on to another program.
 - [ ] When the launcher cannot be asked, a notice says so.
 - [ ] Verify with a real Steam game and a real Epic game.
@@ -429,6 +423,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - [x] A game that the folder search had found and that lies in the folder of an Epic game becomes that Epic game. It keeps its favourite, its dates, its artwork and the player's own start file. One added by hand is never changed.
 - [x] A game installed through Epic is in the library even when it is there from Steam as well.
 - [x] A later scan asks the network only about folders that changed. On the reference PC it says after a quarter of a second whether there is something new.
+- [x] Hero, logo and details of every Steam game arrive, also in an account with 5000 games, without Steam shutting the PC out. Installed games are loaded first, then those played last.
 - [x] The interface stays smooth during a scan: while scrolling, 95 of 100 frames come within 6 ms.
 - [x] Progress shows in a notice with Added and Processing counts; the library stays usable.
 - [x] A scan starts from Find games on the Library page of Options.
@@ -476,47 +471,51 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 ### Steam
 
-#### US-060: Connect Steam by QR code
+#### US-060: Steam without a sign-in
 **Status:** Built, unverified
-**Description:** As a player, I want to sign in to Steam by scanning a QR code with the Steam app, so that I never type my password into Sundown.
+**Description:** As a player, I want Sundown to know my Steam games by itself, so that I never connect an account or hand out access to it.
 
 **Acceptance Criteria:**
-- [ ] Connect, with the Steam mark, opens a panel with a skeleton in the code's place, then the QR code, and Cancel throughout.
-- [x] Cancel shows only while signing in and stops the sign-in.
-- [ ] Closing Options while the code is waiting cancels the sign-in.
-- [ ] After approval the account name and "Connected" show.
-- [ ] The sign-in token is stored with DPAPI and reused at the next launch.
-- [ ] An expired token asks for a new sign-in ("Steam needs a new sign-in").
+- [x] Sundown reads which games the account has from Steam's own files. It asks for no password, no code and no permission, and the id of the account never leaves the PC.
+- [x] It follows the account that is signed in to Steam, else the one that Steam signs in by itself.
+- [x] Tools, demos, soundtracks and add-ons do not show up.
+- [x] Files that are missing, damaged, of another account or of a new format take no game away, and neither does a game Steam has not looked up yet.
+- [x] The key that earlier versions stored for the sign-in is deleted at the next start.
+- [ ] Whoever was connected before keeps every game, favourite, setting and achievement, and nothing is there twice.
 - [ ] Verify in the running app with a real account.
 
-#### US-061: Sync the owned library
+#### US-061: The games of the account and its Steam family
 **Status:** Built, unverified
-**Description:** As a player, I want my owned Steam games in the library, installed or not, so that the library is my whole collection.
+**Description:** As a player, I want the games I own on Steam and those my Steam family shares in the library, installed or not, so that the library is everything I can play.
 
 **Acceptance Criteria:**
-- [ ] When connected, owned games are added in the background at launch and with "Sync now".
-- [ ] Sync shows its progress in a notice and nowhere else; the button reads "Syncing" meanwhile.
-- [x] Owned-only games are shown only while Steam is connected.
-- [ ] Verify in the running app.
+- [x] Owned games that are not installed are in the library with "Install".
+- [x] Games that only the family has are there as well, with Install or Play like any other.
+- [x] A family game carries a mark on its cover and on its page, so it never looks like an owned one.
+- [x] A family game the player buys loses the mark. One that leaves the family leaves the library, unless it is installed.
+- [ ] A new game is there within seconds while Steam runs, otherwise after the next start.
+- [x] "Games not installed" on the Steam page of Options switches owned and family games that are not installed off and on. It is on at first.
+- [ ] Verify in the running app with a real account.
 
 #### US-062: Achievements
 **Status:** Built, unverified
 **Description:** As a player, I want to see my achievement progress, so that I know how far I am in a game.
 
 **Acceptance Criteria:**
-- [ ] Achievement counts refresh in the background, recently played games first, and every 30 minutes while Sundown runs.
+- [x] The counts come from what Steam keeps on the PC, so they also show with a private profile and for family games.
+- [ ] They are read again at every start and every 30 minutes while Sundown runs. A game without such a file keeps its last count.
 - [ ] Game Details shows the count with a progress hairline.
 - [ ] Verify in the running app.
 
-#### US-063: Disconnect Steam
+#### US-063: Another Steam account
 **Status:** Built, unverified
-**Description:** As a player, I want to disconnect Steam, so that Sundown stops using my account.
+**Description:** As a player who shares the PC, I want the library to follow the account that is signed in to Steam, so that it never shows games I cannot play.
 
 **Acceptance Criteria:**
-- [x] Disconnect asks first and says what happens ("Games you own on Steam leave your library until you connect again.").
-- [ ] Cancel, Escape or a click outside closes the question and keeps the account.
-- [x] After confirming, the token is removed and owned-only games leave the library views.
-- [ ] Verify in the running app.
+- [ ] The Steam page of Options names the account whose games are shown. Without one it says to sign in to Steam on this PC.
+- [x] When another account signs in to Steam, its games take the place of the ones before, with its own achievements.
+- [x] When the first account comes back, its games return with the favourites and settings the player gave them.
+- [ ] Verify in the running app with a real account.
 
 ### Options
 
@@ -526,10 +525,10 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 **Acceptance Criteria:**
 - [x] Options opens from the window controls as one surface over a scrim. It stays fully inside the window, the open page scrolls, and text keeps its size.
-- [x] A rail on its left names three pages, each with an icon: Library (Find games, Add a game, Owned Epic games, Hidden games), Steam (Steam account, Launch Steam quietly) and App (Scan on startup, Close to tray, Start with Windows, Design, Updates, Start over). Options opens on Library.
+- [x] A rail on its left names three pages, each with an icon: Library (Find games, Add a game, Owned Epic games, Hidden games), Steam (Steam account, Games not installed, Launch Steam quietly) and App (Scan on startup, Close to tray, Start with Windows, Design, Updates, Start over). Options opens on Library.
 - [x] Up and Down move between the pages and open them, Right goes into the page. The GitHub link stays visible on every page; the version stands with Updates.
 - [x] Every row that does something says so with a verb on its right.
-- [x] Toggles: Scan on startup, Owned Epic games, Launch Steam quietly, Close to tray, Start with Windows; each saves at once.
+- [x] Toggles: Scan on startup, Owned Epic games, Games not installed, Launch Steam quietly, Close to tray, Start with Windows; each saves at once.
 - [x] A click anywhere on a toggle, Design or action row does what its control does, and a click on the control itself does it once.
 - [x] Rows keep their places and the surface its size while a question is open.
 - [x] The scrim, the close button and Escape close it; the GitHub link opens the project page.
@@ -563,7 +562,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want to wipe Sundown back to a clean state, so that I can start over.
 
 **Acceptance Criteria:**
-- [x] "Start over" asks "Reset Sundown?" and names what is removed (library, artwork, settings, logs, Steam sign-in) and that the games stay installed.
+- [x] "Start over" asks "Reset Sundown?" and names what is removed (library, artwork, settings, logs) and that the games stay installed.
 - [x] Cancel closes only the question; Escape closes the question first and Options second; a click outside is not an answer. Nothing is deleted until Reset is pressed.
 - [x] The keyboard lands on Cancel when the question opens and returns to the Reset row when it closes.
 - [x] A search that is running ends before anything is deleted.
@@ -572,7 +571,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - [x] The reset happens in the open window: names and covers leave one after another, the sidebar slides out, and once everything is deleted the greeting of a first start comes in.
 - [x] With Windows animations off nothing moves: the window is empty until the greeting.
 - [x] Sundown does not restart, and the close button does nothing while data is being deleted.
-- [x] Afterwards nothing is left in memory either (games, pictures, design, Steam sign-in), and search and Steam sign-in work at once.
+- [x] Afterwards nothing is left in memory either (games, pictures, design), and search works at once.
 - [x] Uninstalling through Velopack deletes the app data too.
 - [x] Verify in the running app against a copy of the data folder.
 
@@ -738,7 +737,6 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 **Acceptance Criteria:**
 - [x] Icons are Lucide outline at stroke 1.75; brand marks (Steam, GitHub) come from Simple Icons; no Unicode symbols or emoji as icons.
-- [x] A button whose action is a brand carries the brand's mark (Connect Steam).
 
 #### US-121: Motion follows the contract
 **Status:** Verified
@@ -761,7 +759,7 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want every destructive action to ask first, so that one stray click cannot delete anything.
 
 **Acceptance Criteria:**
-- [ ] Hide and ignore, Disconnect Steam and Reset Sundown each require an in-app confirmation, and light dismiss never answers it.
+- [ ] Hide and ignore and Reset Sundown each require an in-app confirmation, and light dismiss never answers it.
 
 #### US-124: The keyboard reaches everything
 **Status:** Built, unverified
@@ -875,11 +873,11 @@ The website lives in `website/` and presents the app under its new name, Sundown
 - FR-5: Sundown must show installed games as a cover grid with favourites first, let a search or one of its choices fill the grid instead, and show the play history in the rail.
 - FR-6: The history must contain only games with a last-played time, newest first, grouped by time.
 - FR-7: Sundown must launch a game through its platform's URI or its executable or the player's launch script, and must request installs from Steam for uninstalled Steam games and uninstalls for installed ones.
-- FR-8: Sundown must record the last-played time on every launch it starts and take Steam's play history during sync.
-- FR-9: Sundown must sign in to Steam only by QR code, keep the token encrypted with DPAPI, and use it to sync owned games and achievements.
+- FR-8: Sundown must record the last-played time on every launch it starts and take Steam's play history from its files.
+- FR-9: Sundown must read the games of the Steam account and its family, and the achievements, from Steam's files on the PC, without a sign-in and without sending the id of the account anywhere.
 - FR-10: Sundown must let the player hide a game from all views and scans and restore it from Options.
 - FR-11: Sundown must report background work through notices with one activity and one progress value.
-- FR-12: Sundown must ask for confirmation in the app before hiding a game, disconnecting Steam or resetting.
+- FR-12: Sundown must ask for confirmation in the app before hiding a game or resetting.
 - FR-13: Sundown must offer two colour-only designs, Classic and Warm, switchable live and saved in settings.
 - FR-14: Sundown must save and restore window placement, rail width, design and the Options toggles.
 - FR-15: Sundown must update itself through Velopack and remove its data on uninstall.
@@ -890,7 +888,7 @@ The website lives in `website/` and presents the app under its new name, Sundown
 
 - No other operating system: Sundown is Windows-only.
 - No store, purchasing or social features; Sundown launches through existing launchers and does not replace them.
-- No password sign-in to Steam; QR only.
+- No sign-in to Steam or any other launcher.
 - No Electron, Tauri or other web UI; any other UI would be a sidecar on the C# core.
 - No Mica or translucent window.
 - No full-screen scan overlay after onboarding; later scans report in notices.

@@ -20,12 +20,14 @@ public static class CodecServer
 /// <summary>All services share their connections, so that no server has to be greeted twice, and take packed answers.</summary>
 internal static class Connections
 {
-    public static readonly SilentServer Shared = new(new SocketsHttpHandler
+    public static readonly StoreBudget Store = new(new SocketsHttpHandler
     {
         AutomaticDecompression = DecompressionMethods.GZip,
         ConnectTimeout = TimeSpan.FromSeconds(4),
         PooledConnectionLifetime = TimeSpan.FromMinutes(15)
     });
+
+    public static readonly SilentServer Shared = new(Store);
 
     /// <param name="handler">Stands in for the network in tests.</param>
     public static HttpClient Open(HttpMessageHandler? handler = null) =>

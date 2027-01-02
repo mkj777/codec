@@ -1,12 +1,20 @@
-import { useEffect, useRef, useState } from "react";
-import { SteamCode } from "./Code";
-import { SteamMark } from "./marks";
-import { tell } from "./native";
-import { Button } from "./parts";
-import { configure, connectSteam, type Game, isConnected, scan, set, useApp } from "./store";
+import { FolderOpen, Plus, UsersRound } from "lucide-preact";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { EpicMark, RiotMark, SteamMark } from "./marks";
+import { tally } from "./shelf";
+import { configure, type Game, scan, set, useApp, useFound } from "./store";
 
-const FLIGHT = 720;
-const IN_THE_AIR = 3;
+const FLIGHT = 1150;
+const EVERY = 125;
+const COVER = "h-[114px] w-[76px] rounded-small object-cover";
+/** Where covers come to stand in the crate, in the order they are filled. */
+const SLOTS = [
+  { x: 0, y: 0, tilt: 0 },
+  { x: -76, y: 7, tilt: -6 },
+  { x: 38, y: 2, tilt: 3 },
+  { x: -38, y: 2, tilt: -3 },
+  { x: 76, y: 7, tilt: 6 },
+];
 
 /** The first start: a greeting, then the scan with every found cover dropping into the crate. */
 export function Welcome() {
@@ -26,9 +34,7 @@ export function Welcome() {
               <br />
               Game Library.
             </h1>
-            <p class="w-[330px] text-[16px] leading-[25px] text-muted">
-              Sundown finds all your games and keeps track of them for you, wherever they live.
-            </p>
+            <p class="w-[330px] text-[16px] leading-[25px] text-muted">Sundown finds all your games and keeps track of them for you, wherever they live.</p>
             <Begin onClick={begin}>Begin</Begin>
           </div>
           <img src="shrimpSleep.png" class="h-[216px] w-72 object-contain" />
@@ -40,19 +46,19 @@ export function Welcome() {
   );
 }
 
-const Begin = (props: { onClick: () => void; children: string }) => (
+const Begin = (props: { onClick: () => void; children: string; small?: boolean }) => (
   <button
     data-window="page"
     onClick={props.onClick}
-    class="h-11 rounded-full bg-primary px-9 text-[14.5px] font-bold text-on-primary transition-[opacity,transform] duration-150 hover:opacity-90 active:scale-[0.985]"
+    class={`rounded-full bg-primary font-bold text-on-primary transition-[opacity,transform] duration-150 hover:opacity-90 active:scale-[0.985] ${props.small ? "h-9 px-6 text-[13px]" : "h-11 px-9 text-[14.5px]"}`}
   >
     {props.children}
   </button>
 );
 
 function Scan() {
-  const { importing, games, steam } = useApp();
-  const connected = useApp(isConnected);
+  const importing = useApp((s) => s.importing);
+  const games = useFound();
   const [started, setStarted] = useState(false);
   useEffect(() => {
     if (importing.active) setStarted(true);
@@ -61,63 +67,139 @@ function Scan() {
   const failed = over && importing.outcome === "Stopped";
   const activity = importing.left ? "Adding games" : importing.scanning || !started ? "Looking for games" : "Finishing up";
   const finish = () => {
-    configure({ OnboardingCompleted: true, ScanOnStartup: true, LaunchSteamSilent: true });
+    configure({
+      OnboardingCompleted: true,
+      ScanOnStartup: true,
+      LaunchSteamSilent: true,
+    });
     set({ welcome: null });
   };
+  const here = games.filter((g) => g.installed).length;
   return (
-    <div class="flex h-full flex-col items-center justify-center gap-4">
-      <h1 class="text-[28px] leading-9 font-bold">{failed ? "The scan failed." : over ? "Your shelf is ready." : "Finding your games"}</h1>
-      <div class={`h-[2px] w-[190px] overflow-hidden rounded-full bg-wash transition-opacity duration-200 ${over ? "opacity-0" : ""}`}>
-        <span class="seek block h-full w-1/3 bg-primary" />
-      </div>
-      <Crate games={games} />
-      <span class="text-[15px]">{games.length === 1 ? "1 game added" : `${games.length} games added`}</span>
-      <span class="h-4 text-[12px] leading-4 text-muted">{over ? "" : activity}</span>
-      <div class="h-11">{over && <Begin onClick={failed ? scan : finish}>{failed ? "Try again" : "Open library"}</Begin>}</div>
-      <div class="absolute right-20 bottom-7 flex w-[220px] flex-col items-center" data-window="page">
-        {steam.waiting ? (
-          <div class="flex flex-col items-center gap-3">
-            <SteamCode side={168} />
-            <span class="text-[12.5px] leading-[18px] text-muted">Scan with the Steam mobile app.</span>
-            <Button onClick={() => tell("core", { do: "steam-cancel" })}>Cancel</Button>
-          </div>
+    <div class="flex h-full flex-col items-center justify-center overflow-hidden">
+      <Crate games={games} flows={!over} />
+      <h1 class="mt-11 text-[24px] leading-8 font-bold">{failed ? "The scan failed." : over ? "Your shelf is ready." : "Finding your games"}</h1>
+      <p class="mt-1.5 h-5 text-[13.5px] leading-5 text-muted">
+        {games.length > 0 && `${here} installed${here < games.length ? `, ${games.length - here} not installed` : ""}`}
+      </p>
+      <Sources games={games} />
+      <div class="mt-12 flex h-11 flex-col items-center justify-center gap-3">
+        {over ? (
+          <Begin small onClick={failed ? scan : finish}>{failed ? "Try again" : "Open library"}</Begin>
         ) : (
-          !connected && (
-            <Button onClick={connectSteam}>
-              <SteamMark size={14} />
-              Connect Steam
-            </Button>
-          )
+          <>
+            <span class="text-[13px] leading-4 text-muted">{activity}</span>
+            <div class="h-[2px] w-[190px] overflow-hidden rounded-full bg-wash">
+              <span class="seek block h-full w-1/3 bg-primary" />
+            </div>
+          </>
         )}
       </div>
     </div>
   );
 }
 
-/** Never more than a few covers in the air; games that find no free one are only counted. */
-function Crate({ games }: { games: Game[] }) {
-  const seen = useRef(new Set<string>());
-  const [flying, setFlying] = useState<{ game: Game; key: number; from: number }[]>([]);
-  useEffect(() => {
-    const fresh = games.filter((g) => g.cover && !seen.current.has(g.id));
-    for (const game of fresh) {
-      seen.current.add(game.id);
-      setFlying((all) => {
-        if (all.length >= IN_THE_AIR) return all;
-        const key = Math.random();
-        setTimeout(() => setFlying((now) => now.filter((f) => f.key !== key)), FLIGHT);
-        return [...all, { game, key, from: (seen.current.size % 3) - 1 }];
-      });
-    }
-  }, [games]);
+const ICONS: Record<string, () => preact.JSX.Element> = {
+  Steam: () => <SteamMark size={16} />,
+  "Steam family": () => <UsersRound size={16} strokeWidth={1.75} />,
+  "Epic Games": () => <EpicMark size={16} />,
+  "Riot Games": () => <RiotMark size={16} />,
+  "Added manually": () => <Plus size={16} strokeWidth={1.75} />,
+  "Folders on this PC": () => <FolderOpen size={16} strokeWidth={1.75} />,
+};
+
+/** One column for each place games came from. Keeps its height while it is empty, so that nothing moves. */
+function Sources({ games }: { games: Game[] }) {
+  const rows = useMemo(() => tally(games), [games]);
   return (
-    <div class="relative h-[196px] w-60">
-      {flying.map(({ game, key, from }) => (
-        <img key={key} src={game.cover!} class="flyer absolute top-0 left-[94px] h-[78px] w-[52px] rounded-[4px] object-cover" style={{ "--from": `${from * 70}px` }} />
+    <div class="mt-12 flex h-[92px] max-w-[940px] justify-center">
+      {rows.map(({ place, here, away }, i) => (
+        <div key={place} class={`source flex w-[172px] flex-col px-6 ${i ? "border-l border-line" : ""}`}>
+          <span class="flex items-center gap-2 text-[13px] leading-5 font-semibold whitespace-nowrap text-ink-quiet">
+            {ICONS[place]()}
+            {place === "Folders on this PC" ? "Other folders" : place}
+          </span>
+          <span class="mt-2 text-[22px] leading-7 font-bold">{here + away}</span>
+          <span class="mt-1 text-[12.5px] leading-[18px] text-muted">{away ? `${here} installed` : "All installed"}</span>
+          {away > 0 && <span class="text-[12.5px] leading-[18px] text-muted">{away} not installed</span>}
+        </div>
       ))}
-      <div class={`absolute bottom-0 left-[37px] h-[70px] w-[166px] rounded-small border border-line-strong bg-raised ${flying.length ? "settle" : ""}`}>
-        <div class="absolute inset-x-[14px] top-[23px] h-px bg-line" />
-        <div class="absolute inset-x-[14px] top-[46px] h-px bg-line" />
+    </div>
+  );
+}
+
+type Flyer = {
+  key: number;
+  cover: string;
+  slot: number;
+  from: number;
+  high: number;
+};
+
+/** Covers are thrown in from both sides without a pause: new ones first, then known ones again. A cover stays in its place until the next one lands there. */
+function Crate({ games, flows }: { games: Game[]; flows: boolean }) {
+  const still = useApp((s) => s.still);
+  const covers = useRef<string[]>([]);
+  covers.current = games.flatMap((g) => g.cover ?? []);
+  const [flyers, setFlyers] = useState<Flyer[]>([]);
+  useEffect(() => {
+    if (!flows || still) return;
+    const shown = new Set<string>();
+    let count = 0;
+    const timer = setInterval(() => {
+      const all = covers.current;
+      if (!all.length) return;
+      let cover = all.find((c) => !shown.has(c));
+      if (!cover) {
+        shown.clear();
+        cover = all[0];
+      }
+      shown.add(cover);
+      const key = count++;
+      const side = key % 2 ? 1 : -1;
+      const flyer = {
+        key,
+        cover,
+        slot: key % SLOTS.length,
+        from: side * (innerWidth / 2 + 60),
+        high: -(24 + Math.random() * 56),
+      };
+      setFlyers((now) => [...now, flyer]);
+      setTimeout(() => setFlyers((now) => now.filter((f) => f.key >= key || f.slot !== flyer.slot)), FLIGHT);
+    }, EVERY);
+    return () => clearInterval(timer);
+  }, [flows, still]);
+  return (
+    <div class="relative mt-6 h-[140px] w-[248px]">
+      {still &&
+        covers.current.slice(0, SLOTS.length).map((cover, i) => {
+          const { x, y, tilt } = SLOTS[i];
+          return <img key={i} src={cover} class={`absolute top-0 left-[86px] ${COVER}`} style={{ transform: `translate(${x}px, ${y}px) rotate(${tilt}deg)` }} />;
+        })}
+      {flyers.map(({ key, cover, slot, from, high }) => {
+        const { x, y, tilt } = SLOTS[slot];
+        return (
+          <div key={key} class="fly-across absolute top-0 left-[86px]" style={{ "--from": `${from}px`, "--to": `${x}px` }}>
+            <img
+              src={cover}
+              class={`fly-up block ${COVER}`}
+              style={{
+                "--high": `${high}px`,
+                "--to": `${y}px`,
+                "--spin": `${from < 0 ? -24 : 24}deg`,
+                "--tilt": `${tilt}deg`,
+              }}
+            />
+          </div>
+        );
+      })}
+      <div class="absolute inset-x-0 bottom-0 flex h-[56px] items-center justify-center gap-1.5 rounded-medium border border-line-strong bg-raised text-[16px] leading-6 font-bold">
+        {games.length > 0 && (
+          <>
+            {games.length}
+            <span class="text-ink-soft">{games.length === 1 ? "game" : "games"}</span>
+          </>
+        )}
       </div>
     </div>
   );

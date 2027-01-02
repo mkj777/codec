@@ -202,18 +202,6 @@ namespace Codec.Tests.Prd
         }
 
         [Fact]
-        [Trait("Story", "US-005")]
-        public void ConnectSteam_CarriesTheSteamMark_AndIsHiddenOnceConnected()
-        {
-            string onboarding = Repo.Read("Codec.Avalonia/Views/OnboardingView.axaml");
-            string settings = Repo.Read("Codec.Avalonia/Views/SettingsView.axaml");
-
-            Assert.Contains("Connect Steam", onboarding);
-            Assert.Matches("(?s)Connect Steam.*?IsSteamConnected|IsSteamConnected.*?Connect Steam", onboarding);
-            Assert.Matches("(?s)<Path[^>]*Data=\"M[^\"]+\"[^>]*/>\\s*<TextBlock[^>]*Text=\"Connect Steam\"", settings + onboarding);
-        }
-
-        [Fact]
         [Trait("Story", "US-006")]
         public async Task UnreadableLibraryWithABackup_LoadsTheBackupAndSaysSo()
         {

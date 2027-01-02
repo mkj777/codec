@@ -118,16 +118,6 @@ public sealed partial class SettingsView : UserControl
         ThemeToggle.IsChecked = false;
     }
 
-    private void ShowDisconnect_Click(object? sender, RoutedEventArgs e) => OpenFlyout(DisconnectFlyout, SteamRow, vm => vm.IsDisconnectConfirmVisible = true);
-    private void HideDisconnect_Click(object? sender, RoutedEventArgs e) => CloseConfirmations();
-
-    private async void ConfirmDisconnect_Click(object? sender, RoutedEventArgs e)
-    {
-        if (ViewModel?.DisconnectSteamCommand.CanExecute(null) == true)
-            await ViewModel.DisconnectSteamCommand.ExecuteAsync(null);
-        CloseConfirmations();
-    }
-
     private void ShowReset_Click(object? sender, RoutedEventArgs e) => OpenFlyout(ResetFlyout, ResetButton, vm => vm.IsResetConfirmVisible = true);
     private void HideReset_Click(object? sender, RoutedEventArgs e) => CloseConfirmations();
 
@@ -162,7 +152,7 @@ public sealed partial class SettingsView : UserControl
         if (ViewModel?.IsSettingsVisible != true)
             return;
 
-        Control origin = ReferenceEquals(sender, ResetFlyout) ? ResetButton : DisconnectButton;
+        Control origin = ResetButton;
         Dispatcher.UIThread.Post(() => { if (origin.IsEffectivelyVisible) origin.Focus(); }, DispatcherPriority.Loaded);
     }
 
@@ -172,7 +162,6 @@ public sealed partial class SettingsView : UserControl
             return;
 
         viewModel.IsResetConfirmVisible = false;
-        viewModel.IsDisconnectConfirmVisible = false;
     }
 
 }

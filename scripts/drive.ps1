@@ -125,6 +125,42 @@ function Save($name) {
   "$Out\$name.png"
 }
 
+# Asks the window again and again whether it answers. What it does in between keeps the player waiting.
+function Measure-Answers($ms) {
+  $waits = [Collections.Generic.List[double]]::new()
+  $all = [Diagnostics.Stopwatch]::StartNew()
+  while ($all.ElapsedMilliseconds -lt $ms) {
+    $one = [Diagnostics.Stopwatch]::StartNew()
+    [void][Sundown.Win]::SendMessageW($window, 0, 0, 0)
+    $waits.Add($one.Elapsed.TotalMilliseconds)
+    Start-Sleep -Milliseconds 5
+  }
+  $long = @($waits | Where-Object { $_ -gt 50 } | Sort-Object -Descending)
+  "no answer: longest {0:N0} ms, {1} times over 50 ms, {2:N0} ms in all; {3}" -f ($waits | Measure-Object -Maximum).Maximum, $long.Count, ($long | Measure-Object -Sum).Sum, (($long | Select-Object -First 8 | ForEach-Object { '{0:N0}' -f $_ }) -join ' ')
+}
+
+# Holds the button and moves down and up again between two heights, as on a scroll bar, for so long. Like a good
+# mouse it tells a new place a thousand times a second, if the window keeps up.
+function Measure-Drag([int]$x, [int]$from, [int]$to, [int]$ms) {
+  $waits = [Collections.Generic.List[double]]::new()
+  Move-Pointer $x $from
+  Send 0x201 1 $x $from
+  $script:held = 1
+  $all = [Diagnostics.Stopwatch]::StartNew()
+  while ($all.ElapsedMilliseconds -lt $ms) {
+    $turn = ($all.ElapsedMilliseconds % 2000) / 1000
+    $y = [int]($from + ($to - $from) * ($turn -gt 1 ? 2 - $turn : $turn))
+    $one = [Diagnostics.Stopwatch]::StartNew()
+    [void][Sundown.Win]::SendMessageW($window, 0x200, 1, (Get-Place $x $y))
+    $waits.Add($one.Elapsed.TotalMilliseconds)
+    while ($one.Elapsed.TotalMilliseconds -lt 1) { [Threading.Thread]::SpinWait(50) }
+  }
+  Send 0x202 0 $x $y
+  $script:held = 0
+  $sorted = @($waits | Sort-Object)
+  "drag: {0} moves, each held the window for {1:N1} ms (median), {2:N1} ms (p95), {3:N1} ms (longest)" -f $sorted.Count, $sorted[[int]($sorted.Count * 0.5)], $sorted[[int](($sorted.Count - 1) * 0.95)], $sorted[-1]
+}
+
 foreach ($step in $Do.Split(';')) {
   $what, [string[]]$rest = $step.Trim().Split(' ')
   switch ($what) {
@@ -142,6 +178,8 @@ foreach ($step in $Do.Split(';')) {
     'size' { [void][Sundown.Win]::SetWindowPos($window, 0, 0, 0, [int]$rest[0] + 16, [int]$rest[1] + 8, 0x0016) }
     'open' { [void][Sundown.Win]::PostMessage($window, 0x8052, 0, 0) }
     'shot' { Save $rest[0] }
+    'pulse' { Measure-Answers $rest[0] }
+    'drag' { Measure-Drag $rest[0] $rest[1] $rest[2] $rest[3] }
     default { throw "There is no step '$what'" }
   }
 }

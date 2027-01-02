@@ -172,6 +172,12 @@ namespace Codec.Services.Storage
             _warmupChannel.Writer.TryWrite(new WarmupRequest(partition, url, maxAge));
         }
 
+        public void Forget(string partition, string url)
+        {
+            _memory.Remove(BuildCacheKey(partition, url));
+            try { File.Delete(GetDiskPath(partition, url)); } catch { }
+        }
+
         public void ClearPartition(string partition)
         {
             _memory.RemoveWithPrefix(partition + "|");
@@ -342,6 +348,11 @@ namespace Codec.Services.Storage
                     while (_chars > _budgetChars && _order.Last is { } oldest)
                         RemoveNode(oldest.Value.Key);
                 }
+            }
+
+            public void Remove(string key)
+            {
+                lock (_lock) RemoveNode(key);
             }
 
             public void RemoveWithPrefix(string prefix)

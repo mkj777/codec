@@ -421,6 +421,10 @@ namespace Codec.Services.Importing
             }
         }
 
+        /// <summary>Gets a game its cover and nothing else, for one that a launcher vouches for.</summary>
+        public Task<bool> EnsureCoverAsync(Game game, CancellationToken cancellationToken = default) =>
+            _displayedAssets.EnsureCoverAsync(game, cancellationToken);
+
         /// <summary>
         /// Loads everything there is to know about a game that was identified, and all of its art.
         /// What it found is on the game even when the result says that something is still missing.
@@ -447,7 +451,8 @@ namespace Codec.Services.Importing
                         batch.Log($"COMPLETE IGDB lookup failed: {ex.Message}");
                     }
                 }
-                else if (game is { SteamID: null, IgdbId: null, LacksDetails: true })
+                else if (game is { SteamID: null, IgdbId: null, LacksDetails: true } ||
+                    game is { IsSteamLaunchTarget: true, UsesAlternateMetadataLookupName: true, SteamMetadataAppId: null })
                 {
                     await IdentifyLaterAsync(game, cancellationToken).ConfigureAwait(false);
                 }
@@ -505,15 +510,21 @@ namespace Codec.Services.Importing
 
         private bool WasServerSilentSince(long moment) => _wasServerSilentSince?.Invoke(moment) == true;
 
-        /// <summary>Finds out which game it is that a launcher or only RAWG vouched for while IGDB could not be asked.</summary>
+        /// <summary>
+        /// Finds out which game it is that a launcher or only RAWG vouched for while IGDB could not be asked, and which one
+        /// stands behind a friend's pass on Steam.
+        /// </summary>
         private async Task IdentifyLaterAsync(Game game, CancellationToken cancellationToken)
         {
             var request = new GameImportRequest(
                 game.Executable, game.FolderLocation, game.Name, game.ImportedFrom,
-                LaunchScriptPath: game.LaunchScript, EpicAppId: game.EpicAppId, MetadataLookupName: game.MetadataLookupName);
+                game.SteamID, LaunchScriptPath: game.LaunchScript, EpicAppId: game.EpicAppId, MetadataLookupName: game.MetadataLookupName);
             GameImportResult found = await IdentifyAsync(request, [], withCover: false, cancellationToken).ConfigureAwait(false);
             if (found.Game is { } known && (known.SteamID ?? known.IgdbId ?? known.RawgID) is not null)
-                (game.SteamID, game.IgdbId, game.RawgID) = (known.SteamID, known.IgdbId, known.RawgID);
+            {
+                (game.SteamID, game.SteamMetadataAppId, game.IgdbId, game.RawgID) = (known.SteamID, known.SteamMetadataAppId, known.IgdbId, known.RawgID);
+                game.MetadataLookupName = known.MetadataLookupName ?? game.MetadataLookupName;
+            }
         }
 
         private static GameImportResult MissingArtwork(Game game) =>

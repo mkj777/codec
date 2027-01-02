@@ -80,5 +80,8 @@ namespace Codec.ViewModels
 
             await _services.LibraryStorage.SaveAsync(library).ConfigureAwait(false);
         }
+
+        private List<Game> CreateDetachedLibrarySnapshot()
+            => Games.Select(game => game.CreateHydrationSnapshot()).ToList();
     }
 }

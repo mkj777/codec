@@ -1,6 +1,6 @@
 # Architecture
 
-Sundown is a Windows app made of two programs. `sundown.exe` is written in Rust: it owns the window, draws the interface on the graphics card and keeps the library. `sundown-core.exe` is written in C# and compiled to native code: it finds games, fetches metadata and artwork and talks to Steam, and it only runs while there is such work. The interface is TypeScript, HTML and CSS. Why it is built this way is in `decisions/` and, up to 2027-01-01, in `decisions.md`.
+Sundown is a Windows app made of two programs. `sundown.exe` is written in Rust: it owns the window, draws the interface on the graphics card and keeps the library. `sundown-core.exe` is written in C# and compiled to native code: it finds games, fetches metadata and artwork and reads what Steam and Epic know, and it only runs while there is such work. The interface is TypeScript, HTML and CSS. Why it is built this way is in `decisions/` and, up to 2027-01-01, in `decisions.md`.
 
 ## Layout
 
@@ -24,7 +24,7 @@ Sundown is a Windows app made of two programs. `sundown.exe` is written in Rust:
 - Closing to the tray removes the interface and hands its memory back; opening builds it again from the kept state.
 - When the graphics driver is updated or crashes, the renderer opens a new device and the pictures are loaded again.
 - A control shows its `data-tip` when the pointer rests on it.
-- Long lists only contain the rows near the viewport (`useWindowed`).
+- Long lists only contain the rows near the viewport (`useWindowed`). They look at the scroll position once per frame, a row that comes into view takes over the elements of one that left, and what a cover only shows under the pointer is added once scrolling rests.
 - `shell/src/glide.rs` is how the mouse wheel feels. It follows the scroller and not the element under the pointer, which leaves a long list while it scrolls.
 - The window's thread never waits for the disk, and holds no lock that somebody else keeps while they wait for it. Whatever still keeps the window from answering for 0.4 seconds is noted in `crash.log` with the piece of work that took so long (`shell/src/watch.rs`).
 
@@ -54,6 +54,10 @@ A scan is a chain in which no game waits for another:
 3. `GameImportPipeline.IdentifyAsync` finds out which game it is and gets its cover. That is all it takes to stand on the shelf.
 4. `CompleteAsync` loads everything else, for all new games together. `details` tells the interface for which games it is still running. A game whose details did not arrive, because the app was closed or offline, gets them at the next start.
 
+When the search is over, the launchers' own lists add the games that are not installed. New ones get their covers first, all at once, and their details afterwards (`BringInAsync`). A search the player waits for only ends when those covers are there (`ScanEnd`).
+
+A search brings thousands of messages about games. The interface collects them for a tenth of a second and works them off together (`collect` in `store.ts`), in a library of thousands for longer, and any other message at once. The library behind the greeting of a first start rests until it is opened.
+
 `ScanCache` remembers every check that came to an end: a game with what it was recognised by, and for a day also a folder no database knows. The next scan asks the network only about folders that changed since. A check whose lookup failed is not remembered.
 
 While the greeting of a first start is on screen, the interface sends `prepare`: the core opens its connections, so Begin starts with the search itself. `SteamServers` finds the nearest Steam server by knocking at one server of every data centre.
@@ -64,7 +68,16 @@ While the greeting of a first start is on screen, the interface sends `prepare`:
 
 Steam comes to the front to ask where to install a game. It writes the manifest once that is answered, which is the sign for `focus.rs` to bring Sundown back and close Steam's window, but only for a game Sundown asked for and only while Steam still is in front. After an uninstall the sign is the core's word that the game is gone. Epic's window is minimized instead of closed, since nothing says that the launcher keeps running without it.
 
-The variable `CODEC_STEAM` names another folder as Steam's, which is how `scripts/steam.mjs` stands in for it.
+Which games the account may play stands in Steam's own files as well (`SteamLocalLibrary`), so there is no sign-in:
+
+- The registry (`ActiveUser`, else `AutoLoginUser`) and `config/loginusers.vdf` name the account.
+- `userdata/<account>/config/licensecache` lists its licences. One that is borrowed names the owner in the family. The file is hidden behind a stream of numbers that begins with the account id, and a checksum tells whether it was read right.
+- `appcache/packageinfo.vdf` says which apps are in a package, and `appcache/appinfo/` or the older `appcache/appinfo.vdf` which of them are games.
+- `appcache/stats/` and `userdata/<account>/config/localconfig.vdf` tell achievements and last sessions.
+
+`SteamLibrary` notes on every entry whether the game is owned or from the family. It only takes such a note back when Steam knows every package and that app; some apps stay unknown for ever, so one of them must not hold up the rest. An entry is never deleted, the interface leaves out what nobody here can play, so an account that comes back finds its favourites. The watcher looks at the same folders and sends `installs` when a licence or the account changes, and again when Steam has looked up what a new licence contains. Steam's `config.vdf` and `local.vdf`, where it keeps its tokens, are never opened, and the access tokens inside the licences are skipped.
+
+The variable `CODEC_STEAM` names another folder as Steam's, with a `registry.vdf` in place of the registry, which is how `scripts/steam.mjs` stands in for it.
 
 ## Following Epic
 
@@ -79,7 +92,7 @@ Every launcher has a watcher of its own, which reports `installing` and `install
 
 None of this is documented by Epic. When a format changes, games keep their last state. The `auth` folder, tokens and the sealed parts of these files are not read. The old launcher's manifests in `ProgramData` still count; its games can be found and started, but not installed or uninstalled from Sundown.
 
-After every change `installs` runs `EpicLibrary`: entries get their ids and folder from Epic, what the folder search had found becomes Epic's, and the rest is added. An Epic game that is only owned never counts as a copy of another game, neither for a scan nor for the Steam sync.
+After every change `installs` runs `EpicLibrary`: entries get their ids and folder from Epic, what the folder search had found becomes Epic's, and the rest is added. An Epic game that is only owned never counts as a copy of another game, neither for a scan nor for Steam's games.
 
 The variable `CODEC_EPIC` names another folder as the launcher's, also for the old manifests, which then lie in its `Manifests`. `scripts/epic.mjs` builds one.
 
@@ -102,6 +115,10 @@ IGDB, RAWG and SteamGridDB want a key, and an app that everybody can open cannot
 It is a single server, so Sundown has to get along without it. When nobody answers there, its questions fail at once for the next ten seconds (`SilentServer`), or a search would wait at every step. A player who starts a search ends that pause. Steam's games never ask it before they are on the shelf, for the others Steam's own search takes over. A game whose details were loaded while the server was silent, or while it or a database behind it was too busy, is marked (`Game.LacksDetails`), and the next search or the next start loads them again. If IGDB could not say which game it is, that question is asked again first.
 
 The player does not have to do any of that. The core then adds to its `rest` what it wants to be told `later`, and the app sends it `catch-up` after 30 seconds, after another two minutes and after another five, for as long as something is still open. In between no core is running. A running game is left in peace, and any other command starts the three pauses over.
+
+Steam is asked about many games at once: name, cover, description, screenshots, ratings, price and reviews 50 at a time (`SteamStoreService`), the addresses of hero, logo and icon up to 100 at a time over the anonymous connection (`CollectedLookup` in `SteamKitService`), because Steam leaves many single questions at the same time unanswered. So 5000 games take about 150 questions. Only for an installed game, and for one the store does not describe there, Sundown asks for the store page of that game alone. The store shuts out a PC that does so more than about 200 times in five minutes; `StoreBudget` keeps Sundown below that and leaves the store alone for a while after a refusal. Pictures do not depend on the description. A game that is left with gaps is marked with `LacksDetails` and comes back with the next `catch-up`.
+
+Covers and details are loaded in the order of the rail: installed games first, then what was played last (`Session.RankOf`, `Turns`).
 
 It also has the official art that no database has right: Riot's games and Fortnite's logo. `OfficialArtService` reads the list of it once a day and downloads the pictures of the games that are here; their addresses change with the pictures. Only games without a Steam id look there.
 

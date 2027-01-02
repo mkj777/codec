@@ -7,7 +7,6 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using Codec.Services.Scanning;
 using Codec.Services.Steam;
 
 namespace Codec.Services.Fetching
@@ -24,14 +23,14 @@ namespace Codec.Services.Fetching
         // Icons live beside the artwork, under a root of their own.
         private const string IconCdnBase = "https://shared.akamai.steamstatic.com/community_assets/images/apps";
 
-        // How many apps one PICS request asks for when a whole library is looked up at once.
+        // How many apps one PICS request asks for at most.
         private const int ProductInfoBatchSize = 100;
 
         private readonly SteamClient _client;
         private readonly CallbackManager _manager;
         private readonly SteamUser _steamUser;
         private readonly SteamApps _steamApps;
-        private readonly ScanResourceLimiter? _resourceLimiter;
+        private readonly CollectedLookup<SteamLibraryAssets> _lookup;
 
         private readonly ConcurrentDictionary<uint, SteamLibraryAssets> _assetCache = new();
         private readonly SemaphoreSlim _connectGate = new(1, 1);
@@ -45,9 +44,9 @@ namespace Codec.Services.Fetching
         private volatile bool _isLoggedOn;
         private volatile bool _disposed;
 
-        public SteamKitService(ScanResourceLimiter? resourceLimiter = null)
+        public SteamKitService()
         {
-            _resourceLimiter = resourceLimiter;
+            _lookup = new CollectedLookup<SteamLibraryAssets>(FetchAsync, ProductInfoBatchSize, TimeSpan.FromMilliseconds(30));
             Log("ctor: initializing SteamClient");
             _client = new SteamClient();
             _manager = new CallbackManager(_client);
@@ -143,148 +142,43 @@ namespace Codec.Services.Fetching
         {
             if (appId == 0)
             {
-                Log("GetLibraryAssets: appId == 0, skipping");
                 return (null, false);
             }
-            if (_assetCache.TryGetValue(appId, out var cached))
-            {
-                Log($"appId={appId} cache HIT (capsule={!string.IsNullOrEmpty(cached.CapsuleUrl)}, hero={!string.IsNullOrEmpty(cached.HeroUrl)}, logo={!string.IsNullOrEmpty(cached.LogoUrl)})");
-                return (cached, false);
-            }
 
-            Log($"appId={appId} cache MISS, ensuring connection");
-            if (!await EnsureConnectedAsync(ct).ConfigureAwait(false))
-            {
-                Log($"appId={appId}: connection failed, aborting PICS lookup");
-                return (null, true);
-            }
-
-            var sw = Stopwatch.StartNew();
-            try
-            {
-                Log($"appId={appId} issuing PICSGetProductInfo");
-                var result = _resourceLimiter == null
-                    ? await FetchProductInfoAsync(appId, ct).ConfigureAwait(false)
-                    : await _resourceLimiter.RunNetworkAsync(innerCt => FetchProductInfoAsync(appId, innerCt), ct).ConfigureAwait(false);
-
-                int callbackCount = result.Results?.Count ?? 0;
-                Log($"appId={appId} PICS returned {callbackCount} callback(s) in {sw.ElapsedMilliseconds}ms (Complete={result.Complete}, Failed={result.Failed})");
-
-                if (result.Failed)
-                {
-                    Log($"appId={appId} PICS reports Failed=true");
-                }
-
-                foreach (var callback in result.Results ?? Enumerable.Empty<SteamApps.PICSProductInfoCallback>())
-                {
-                    Log($"appId={appId} callback Apps.Count={callback.Apps.Count}, UnknownApps.Count={callback.UnknownApps.Count}");
-                    if (callback.UnknownApps.Contains(appId))
-                    {
-                        Log($"appId={appId} reported as UNKNOWN by Steam");
-                        continue;
-                    }
-                    if (!callback.Apps.TryGetValue(appId, out var app))
-                    {
-                        Log($"appId={appId} not in Apps dict for this callback");
-                        continue;
-                    }
-
-                    Log($"appId={appId} PICS app present, ChangeNumber={app.ChangeNumber}, KeyValues children={app.KeyValues.Children.Count}");
-
-                    var assets = ExtractAssets(appId, app.KeyValues);
-                    if (assets != null)
-                    {
-                        Log($"appId={appId} extracted: capsule={assets.CapsuleHash ?? "<null>"} hero={assets.HeroHash ?? "<null>"} logo={assets.LogoHash ?? "<null>"}");
-                        Log($"appId={appId} URLs: cap={assets.CapsuleUrl ?? "<null>"}");
-                        Log($"appId={appId} URLs: hero={assets.HeroUrl ?? "<null>"}");
-                        Log($"appId={appId} URLs: logo={assets.LogoUrl ?? "<null>"}");
-                        _assetCache[appId] = assets;
-                        return (assets, false);
-                    }
-
-                    Log($"appId={appId} EXTRACT RETURNED NULL — dumping common KV tree:");
-                    DumpKv(app.KeyValues["common"], maxDepth: 4);
-                    return (null, false);
-                }
-
-                Log($"appId={appId} no usable callback contained the app");
-                return (null, result.Failed);
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (TimeoutException)
-            {
-                Log($"appId={appId} PICS TIMEOUT after {sw.ElapsedMilliseconds}ms");
-            }
-            catch (Exception ex)
-            {
-                Log($"appId={appId} PICS exception: {ex.GetType().Name}: {ex.Message}");
-            }
-
-            return (null, true);
+            return _assetCache.TryGetValue(appId, out var cached)
+                ? (cached, false)
+                : await _lookup.AskAsync(appId).WaitAsync(ct).ConfigureAwait(false);
         }
 
         /// <summary>
-        /// Looks up many apps over the one connection, a batch per request, and keeps what it
-        /// finds in the session cache, so the single lookups that follow are cache hits.
-        /// A failed batch is only logged: the single lookup asks again and reports it.
+        /// Looks up many apps and keeps what it finds in the session cache, so the single lookups that follow are cache
+        /// hits. What failed is asked for again by the single lookup, which reports it.
         /// </summary>
-        public async Task PrefetchLibraryAssetsAsync(IEnumerable<uint> appIds, CancellationToken ct = default)
+        public Task PrefetchLibraryAssetsAsync(IEnumerable<uint> appIds, CancellationToken ct = default) =>
+            Task.WhenAll(appIds.Distinct().Select(id => LookupLibraryAssetsAsync(id, ct)));
+
+        /// <summary>Steam leaves many requests at the same time unanswered, so one asks for many apps.</summary>
+        private async Task<IReadOnlyDictionary<uint, SteamLibraryAssets>?> FetchAsync(IReadOnlyList<uint> appIds)
         {
-            uint[] missing = appIds.Where(id => id != 0 && !_assetCache.ContainsKey(id)).Distinct().ToArray();
-            if (missing.Length == 0 || !await EnsureConnectedAsync(ct).ConfigureAwait(false))
+            if (!await EnsureConnectedAsync().ConfigureAwait(false))
             {
-                return;
+                return null;
             }
 
-            foreach (uint[] batch in missing.Chunk(ProductInfoBatchSize))
-            {
-                ct.ThrowIfCancellationRequested();
-                try
-                {
-                    var result = _resourceLimiter == null
-                        ? await FetchProductInfoAsync(batch, ct).ConfigureAwait(false)
-                        : await _resourceLimiter.RunNetworkAsync(innerCt => FetchProductInfoAsync(batch, innerCt), ct).ConfigureAwait(false);
-
-                    foreach (var callback in result.Results ?? Enumerable.Empty<SteamApps.PICSProductInfoCallback>())
-                    {
-                        foreach (var (appId, app) in callback.Apps)
-                        {
-                            var assets = ExtractAssets(appId, app.KeyValues);
-                            if (assets != null)
-                            {
-                                _assetCache[appId] = assets;
-                            }
-                        }
-                    }
-
-                    Log($"prefetch: {batch.Length} app(s) asked, Failed={result.Failed}");
-                }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    Log($"prefetch of {batch.Length} app(s) failed: {ex.GetType().Name}: {ex.Message}");
-                }
-            }
-        }
-
-        private async Task<AsyncJobMultiple<SteamApps.PICSProductInfoCallback>.ResultSet> FetchProductInfoAsync(uint appId, CancellationToken cancellationToken)
-        {
-            var request = new SteamApps.PICSRequest(appId);
-            var job = _steamApps.PICSGetProductInfo(request, package: null);
-            return await job.ToTask().WaitAsync(TimeSpan.FromSeconds(15), cancellationToken).ConfigureAwait(false);
-        }
-
-        private async Task<AsyncJobMultiple<SteamApps.PICSProductInfoCallback>.ResultSet> FetchProductInfoAsync(IReadOnlyCollection<uint> appIds, CancellationToken cancellationToken)
-        {
             var requests = appIds.Select(id => new SteamApps.PICSRequest(id)).ToList();
             var job = _steamApps.PICSGetProductInfo(requests, Enumerable.Empty<SteamApps.PICSRequest>());
-            return await job.ToTask().WaitAsync(TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false);
+            var result = await job.ToTask().WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+            Log($"{appIds.Count} app(s) asked, Failed={result.Failed}");
+
+            foreach (var (appId, app) in (result.Results ?? []).SelectMany(callback => callback.Apps))
+            {
+                if (ExtractAssets(appId, app.KeyValues) is { } assets)
+                {
+                    _assetCache[appId] = assets;
+                }
+            }
+
+            return result.Failed ? null : _assetCache;
         }
 
         /// <summary>The address of an app icon, by the hash PICS lists for it.</summary>
@@ -432,32 +326,6 @@ namespace Codec.Services.Fetching
 
             return $"{AssetCdnBase}/{appId}/{path}";
         }
-
-        private static void DumpKv(KeyValue node, int depth = 0, int maxDepth = 3)
-        {
-            if (node == KeyValue.Invalid)
-            {
-                Log("  <Invalid>");
-                return;
-            }
-            if (depth > maxDepth)
-            {
-                Log($"{new string(' ', depth * 2)}... (depth cutoff)");
-                return;
-            }
-
-            string indent = new(' ', depth * 2);
-            string val = string.IsNullOrEmpty(node.Value) ? "" : $" = \"{Trunc(node.Value!, 80)}\"";
-            Log($"{indent}{node.Name ?? "<noname>"}{val}");
-
-            foreach (var child in node.Children)
-            {
-                DumpKv(child, depth + 1, maxDepth);
-            }
-
-        }
-
-        private static string Trunc(string s, int max) => s.Length <= max ? s : s[..max] + "...";
 
         private void RunCallbackLoop(CancellationToken ct)
         {

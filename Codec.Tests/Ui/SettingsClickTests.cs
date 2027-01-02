@@ -133,93 +133,6 @@ namespace Codec.Tests.Ui
         }
 
         [Fact]
-        [Trait("Story", "US-060")]
-        public void WithoutAnAccount_SteamOffersConnect_AndNothingElse()
-        {
-            Screen.Run(screen =>
-            {
-                screen.OpenSettings();
-                screen.SelectSection("Steam");
-
-                Button connect = screen.ButtonLabelled("Connect");
-                Assert.Same(screen.ViewModel.ConnectSteamCommand, connect.Command);
-                Assert.True(connect.IsEnabled);
-                Assert.Equal("Not connected", screen.Text("Not connected").Text);
-                Assert.Empty(screen.All<Button>(button => button.Content as string is "Disconnect"));
-                Assert.Empty(screen.All<Button>(button => button.GetVisualDescendants().OfType<TextBlock>().Any(block => block.Text == "Sync now")));
-            });
-        }
-
-        [Fact]
-        [Trait("Story", "US-060")]
-        public void TheQrPanel_ShowsCancelWhileSigningIn_AndTheButtonRunsTheCancelCommand()
-        {
-            Screen.Run(screen =>
-            {
-                screen.OpenSettings();
-                screen.SelectSection("Steam");
-                Assert.Empty(screen.All<Button>(button => button.Content as string == "Cancel" && screen.IsInsideSettings(button)));
-
-                screen.ViewModel.IsSteamQrPending = true;
-                screen.Settle();
-
-                Button cancel = screen.All<Button>(button => button.Content as string == "Cancel" && screen.IsInsideSettings(button)).First();
-                Assert.Same(screen.ViewModel.CancelSteamSignInCommand, cancel.Command);
-                screen.Click(cancel);
-
-                screen.ViewModel.IsSteamQrPending = false;
-                Assert.True(screen.PumpUntil(() => !screen.All<Button>(button => button.Content as string == "Cancel" && screen.IsInsideSettings(button)).Any()));
-            });
-        }
-
-        [Fact]
-        [Trait("Story", "US-061")]
-        public void WhenConnected_SettingsShowTheAccount_SyncNow_AndDisconnect()
-        {
-            Screen.Run(screen =>
-            {
-                screen.OpenSettings();
-                screen.SelectSection("Steam");
-
-                Assert.True(screen.ViewModel.IsSteamConnected);
-                Assert.Equal("Tester", screen.Text("Tester").Text);
-                Button sync = screen.All<Button>(button => button.GetVisualDescendants().OfType<TextBlock>().Any(block => block.Text == "Sync now")).First();
-                Assert.Same(screen.ViewModel.SyncSteamLibraryCommand, sync.Command);
-                Assert.Empty(screen.All<Button>(button => button.GetVisualDescendants().OfType<TextBlock>().Any(block => block.Text == "Connect")));
-                Assert.NotNull(screen.ButtonLabelled("Disconnect"));
-            }, steamConnected: true);
-        }
-
-        [Fact]
-        [Trait("Story", "US-063")]
-        public void Disconnect_AsksBesideTheSurface_CancelKeepsTheAccount_ConfirmRemovesIt()
-        {
-            Screen.Run(screen =>
-            {
-                screen.OpenSettings();
-                screen.SelectSection("Steam");
-                Rect surface = screen.BoundsOf(screen.Surface);
-                Rect quietRow = screen.BoundsOf(screen.Text("Launch Steam quietly"));
-
-                screen.Click(screen.ButtonLabelled("Disconnect"));
-                Border card = Assert.IsType<Border>(screen.Flyout());
-                Assert.True(screen.BoundsOf(card).Left >= surface.Right);
-                Assert.Equal(quietRow, screen.BoundsOf(screen.Text("Launch Steam quietly")));
-
-                screen.Click(screen.All<Button>(button => button.Content as string == "Cancel" && card.IsVisualAncestorOf(button)).First());
-                Assert.Null(screen.Flyout());
-                Assert.True(screen.ViewModel.IsSteamConnected);
-
-                screen.Click(screen.ButtonLabelled("Disconnect"));
-                screen.Click(screen.All<Button>(button => button.Content as string == "Disconnect" && screen.Flyout()!.IsVisualAncestorOf(button)).First());
-
-                Assert.True(screen.PumpUntil(() => !screen.ViewModel.IsSteamConnected));
-                Assert.False(screen.Host.SteamLibrary.HasStoredToken);
-                Assert.Null(screen.Flyout());
-            }, steamConnected: true);
-        }
-
-        [Fact]
         [Trait("Story", "US-073")]
         public void Reset_AsksBesideTheSurface_WithoutMovingAnyRow()
         {
@@ -243,19 +156,17 @@ namespace Codec.Tests.Ui
             });
         }
 
-        [Theory]
+        [Fact]
         [Trait("Story", "US-073")]
-        [InlineData("App", "Reset Codec")]
-        [InlineData("Steam", "Disconnect")]
-        public void TheQuestionCard_OpensRightOfTheSurface_AndInsideTheWindow_AtTheMinimumSize(string section, string trigger)
+        public void TheQuestionCard_OpensRightOfTheSurface_AndInsideTheWindow_AtTheMinimumSize()
         {
             Screen.Run(screen =>
             {
                 screen.OpenSettings();
-                screen.SelectSection(section);
+                screen.SelectSection("App");
                 Rect surface = screen.BoundsOf(screen.Surface);
 
-                screen.Click(trigger == "Disconnect" ? screen.ButtonLabelled("Disconnect") : screen.Text(trigger));
+                screen.Click(screen.Text("Reset Codec"));
 
                 Border card = Assert.IsType<Border>(screen.Flyout());
                 Rect flyout = screen.BoundsOf(card);
@@ -263,7 +174,7 @@ namespace Codec.Tests.Ui
                 Assert.True(flyout.Right <= 980, $"flyout {flyout} leaves the 980 px window");
                 Assert.True(flyout.Top >= 0 && flyout.Bottom <= 620);
                 Assert.Equal(surface, screen.BoundsOf(screen.Surface));
-            }, steamConnected: true, width: 980, height: 620, games: 60);
+            }, width: 980, height: 620, games: 60);
         }
 
         [Fact]
@@ -458,7 +369,7 @@ namespace Codec.Tests.Ui
         private static readonly Dictionary<string, string[]> SectionRows = new()
         {
             ["Library"] = ["Add games", "Scan for games"],
-            ["Steam"] = ["Steam", "Launch Steam quietly"],
+            ["Steam"] = ["Launch Steam quietly"],
             ["App"] = ["Scan on startup", "Close to tray", "Design", "Check for updates", "Reset Codec"]
         };
 
@@ -632,7 +543,7 @@ namespace Codec.Tests.Ui
                 element.Attribute("Click") != null ||
                 element.Attribute("Tapped") != null);
 
-            Assert.Equal(31, controls);
+            Assert.Equal(25, controls);
         }
     }
 }

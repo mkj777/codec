@@ -26,8 +26,6 @@ namespace Codec.Services
 
         // Fetching
         public SteamKitService SteamKit { get; }
-        public SteamAuthService SteamAuth { get; }
-        public SteamLibraryService SteamLibrary { get; }
         public SteamDetailsService SteamDetails { get; }
         public RawgDetailsService RawgDetails { get; }
         public IgdbService Igdb { get; }
@@ -58,9 +56,7 @@ namespace Codec.Services
             SteamStore = new SteamStoreService(ScanResources);
             GameName = new GameNameService(GameDetails, maxConcurrentApiRequests: 32, store: SteamStore);
 
-            SteamKit = new SteamKitService(ScanResources);
-            SteamAuth = new SteamAuthService(ScanResources, ScanConcurrency);
-            SteamLibrary = new SteamLibraryService(SteamAuth, ScanConcurrency);
+            SteamKit = new SteamKitService();
             SteamDetails = new SteamDetailsService(Cache, SteamKit, ScanResources, SteamStore);
             RawgDetails = new RawgDetailsService(Cache);
             Igdb = new IgdbService(Connections.Open(), ScanResources, SteamStore.PickGameAsync);

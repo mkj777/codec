@@ -6,7 +6,7 @@ registerHooks({
   resolve: (name, context, next) =>
     next(name === "react" ? "preact/compat" : name.startsWith("./") && context.parentURL.includes("/src/") ? `${name}.ts` : name, context),
 });
-const { receive, scan, useApp } = await import("../src/store.ts");
+const { collect, receive, scan, useApp } = await import("../src/store.ts");
 const { useNotices } = await import("../src/notice.ts");
 
 const report = (more) =>
@@ -42,13 +42,15 @@ test("a search in the background that finds nothing says nothing and leaves no o
   assert.deepEqual(cards(), []);
 });
 
-test("a game that leaves the disk says so, and its page closes only without Steam's library", (t) => {
+test("a game that leaves the disk says so, and its page closes when the game leaves the library with it", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const record = { Id: "a", Name: "Portal", ImportedFrom: "Steam", SteamID: 400, IsInstalled: true, IsSteamOwned: true };
+  const record = { Id: "a", Name: "Portal", ImportedFrom: "Steam", SteamID: 400, IsInstalled: true, IsSteamOwned: true, IsSteamFamily: false, LibCapsuleCache: "c" };
   const left = { on: "game", id: "a", set: { IsInstalled: false } };
-  for (const [token, page] of [[false, null], [true, "a"]]) {
-    receive({ on: "game", id: "a", set: record });
-    useApp.setState({ game: "a", settings: { SteamAccountName: "player" }, steam: { ...useApp.getState().steam, token } });
+  const account = { SteamAccountName: "player", KnowsSteamLibrary: true, ShowOwnedSteamGames: true };
+  const cases = [[{}, {}, "a"], [{ ShowOwnedSteamGames: false }, {}, null], [{}, { IsSteamOwned: false }, null], [{}, { IsSteamOwned: false, IsSteamFamily: true }, "a"]];
+  for (const [settings, rights, page] of cases) {
+    receive({ on: "game", id: "a", set: { ...record, ...rights } });
+    useApp.setState({ game: "a", settings: { ...account, ...settings } });
     receive(left);
     assert.equal(useApp.getState().game, page);
     assert.deepEqual(cards(), ["done: Uninstalled"]);
@@ -100,4 +102,35 @@ test("what one launcher reports leaves the games of another alone", (t) => {
   receive({ on: "installing", launcher: "other", games: [] });
   t.mock.timers.tick(5000);
   assert.deepEqual(installing(), []);
+});
+
+test("US-061: a family game never counts as owned, and its mark goes as soon as the player buys it", () => {
+  const rights = () => useApp.getState().games.filter((g) => g.id === "shared").map((g) => [g.family, g.owned]);
+  receive({ on: "game", id: "shared", set: { Id: "shared", Name: "Shared", ImportedFrom: "Steam", IsInstalled: true, IsSteamFamily: true } });
+  assert.deepEqual(rights(), [[true, false]]);
+  receive({ on: "game", id: "shared", set: { IsSteamFamily: false, IsSteamOwned: true } });
+  assert.deepEqual(rights(), [[false, true]]);
+});
+
+test("US-004: messages about hundreds of games are worked off in one go, and any other message keeps its turn", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const crowd = () => useApp.getState().games.filter((g) => g.id.startsWith("crowd"));
+  let changes = 0;
+  const stop = useApp.subscribe((s, before) => s.games !== before.games && changes++);
+  for (let i = 0; i < 300; i++) {
+    collect({ on: "game", id: `crowd${i}`, set: { Id: `crowd${i}`, Name: `Crowd ${i}`, IsInstalled: false } });
+    collect({ on: "details", id: `crowd${i}`, loading: true });
+    collect({ on: "game", id: `crowd${i}`, set: { LibCapsuleCache: "cover.jpg" } });
+    if (i) collect({ on: "details", id: `crowd${i}`, loading: false });
+  }
+  assert.equal(crowd().length, 0);
+  t.mock.timers.tick(1000);
+  assert.equal(crowd().filter((g) => g.cover && g.name).length, 300);
+  assert.equal(changes, 1);
+  assert.deepEqual(useApp.getState().loading, ["crowd0"]);
+
+  collect({ on: "game", id: "crowd0", set: { Name: "Renamed" } });
+  collect({ on: "gone", id: "crowd1" });
+  assert.deepEqual([crowd().length, crowd()[0].name], [299, "Renamed"]);
+  stop();
 });

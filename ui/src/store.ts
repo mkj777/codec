@@ -19,6 +19,8 @@ export type Game = {
   epic: string;
   installed: boolean;
   owned: boolean;
+  /** Not the player's own on Steam, but of someone in the Steam family. */
+  family: boolean;
   favourite: boolean;
   hidden: boolean;
   cover: string | null;
@@ -38,12 +40,17 @@ export type Settings = {
   ScanOnStartup: boolean;
   StartWithWindows: boolean;
   LaunchSteamSilent: boolean;
+  /** Games that the player or the family owns on Steam and that are not installed stand in the library too. */
+  ShowOwnedSteamGames: boolean;
   /** Games owned on Epic that are not installed stand in the library too. */
   ShowOwnedEpicGames: boolean;
   CloseToTray: boolean | null;
   SidebarWidth: number;
   Theme: "Codec" | "Classic" | null;
+  /** The account whose games are shown, by the name it has on Steam. */
   SteamAccountName: string | null;
+  /** Steam's files have named every game of an account. */
+  KnowsSteamLibrary: boolean;
 };
 
 export type Panel = "search" | "options" | null;
@@ -83,7 +90,6 @@ type State = {
   overlay: Overlay;
   menu: { game: string; x: number; y: number } | null;
   question: Question | null;
-  steam: { token: boolean; busy: boolean; waiting: boolean; share: number | null; code: string[] | null };
   importing: { active: boolean; scanning: boolean; added: number; left: number; outcome: string };
   /** Games on the shelf whose details and art are still on their way. */
   loading: string[];
@@ -102,7 +108,7 @@ type State = {
 };
 
 const fresh: Omit<Game, "id" | "name" | "key" | "words"> = {
-  source: "", steam: 0, epic: "", installed: false, owned: false, favourite: false, hidden: false,
+  source: "", steam: 0, epic: "", installed: false, owned: false, family: false, favourite: false, hidden: false,
   cover: null, icon: null, played: null, fetched: null, added: "", size: 0, length: 0, program: "",
 };
 
@@ -124,7 +130,6 @@ export const useApp = create<State>()(() => ({
   overlay: null,
   menu: null,
   question: null,
-  steam: { token: false, busy: false, waiting: false, share: null, code: null },
   importing: { active: false, scanning: false, added: 0, left: 0, outcome: "None" },
   loading: [],
   launches: {},
@@ -150,7 +155,7 @@ export function begin(start: Start) {
   if (welcome && !start.quiet) tell("core", { do: "prepare" });
   set({
     games,
-    settings: { ShowOwnedEpicGames: true, ...start.settings },
+    settings: { ShowOwnedSteamGames: true, ShowOwnedEpicGames: true, ...start.settings },
     unreadable,
     quiet: start.quiet,
     still: start.still,
@@ -159,7 +164,6 @@ export function begin(start: Start) {
     welcome: welcome ? "hello" : null,
     arrived: !!start.afterReset,
     installing: start.installing ?? [],
-    steam: { token: start.steam, busy: false, waiting: false, share: null, code: null },
   });
   // Games on the shelf mean the first start is over, even when it was cut off before its last click.
   if (games.length && !start.settings.OnboardingCompleted && !unreadable) configure({ LaunchSteamSilent: start.settings.LaunchSteamSilent ?? true, OnboardingCompleted: true, ScanOnStartup: true });
@@ -168,7 +172,7 @@ export function begin(start: Start) {
   if (unreadable)
     notify({ id: "library", kind: "error", text: "Library could not be read", detail: "Nothing was deleted. Restart Sundown to try again.", closes: true });
   if (start.outcome === "recovered") notify({ id: "library", kind: "info", text: "Library restored from backup", closes: true });
-  setInterval(() => !now().hidden && isConnected(now()) && tell("core", { do: "achievements" }), HALF_AN_HOUR);
+  setInterval(() => !now().hidden && !now().quiet && tell("core", { do: "achievements" }), HALF_AN_HOUR);
 }
 
 const HALF_AN_HOUR = 30 * 60_000;
@@ -192,17 +196,32 @@ export function patch(id: string, change: GameRecord) {
   merge(id, change);
 }
 
-function merge(id: string, change: GameRecord) {
-  const update = toGame(change);
+const merge = (id: string, change: GameRecord) => mergeAll([{ id, set: change }]);
+
+/** Where each game stands in the list that `of` names. A change leaves every game at its place. */
+let index: { of: Game[]; places: Map<string, number> } = { of: [], places: new Map() };
+
+function mergeAll(changes: { id: string; set: GameRecord }[]) {
   set((s) => {
-    const revision = s.revision + 1;
-    if (!s.games.some((g) => g.id === id)) {
+    if (index.of !== s.games) index = { of: s.games, places: new Map(s.games.map((g, i) => [g.id, i])) };
+    const { places } = index;
+    const games = [...s.games];
+    let [known, differs] = [false, false];
+    for (const { id, set: change } of changes) {
+      const at = places.get(id);
       // Only a whole record brings a game; this one is gone.
-      if (!("Id" in change)) return {};
-      return { revision, games: [...s.games, { name: "", key: "", words: "", ...fresh, ...update, id }] };
+      if (at === undefined && !("Id" in change)) continue;
+      known = true;
+      const update = toGame(change);
+      if (at === undefined) {
+        places.set(id, games.length);
+        games.push({ name: "", key: "", words: "", ...fresh, ...update, id });
+      } else if (Object.keys(update).length) games[at] = { ...games[at], ...update };
+      else continue;
+      differs = true;
     }
-    if (!Object.keys(update).length) return { revision };
-    return { revision, games: s.games.map((g) => (g.id === id ? { ...g, ...update } : g)) };
+    if (differs) index.of = games;
+    return known ? { revision: s.revision + 1, ...(differs && { games }) } : {};
   });
 }
 
@@ -228,15 +247,6 @@ export const scan = () => {
   set((s) => ({ importing: { ...s.importing, active: true, scanning: true, added: 0, left: 0 } }));
   tell("core", { do: "scan" });
 };
-export const syncSteam = () => {
-  set((s) => ({ steam: { ...s.steam, busy: true } }));
-  tell("core", { do: "steam" });
-};
-export const connectSteam = () => {
-  set((s) => ({ steam: { ...s.steam, waiting: true, code: null } }));
-  tell("core", { do: "steam", code: true });
-};
-
 function add(path: string) {
   const { games } = now();
   const same = games.filter((g) => g.program === path.toLowerCase());
@@ -255,14 +265,57 @@ const SETTLES = 4000;
 /** The games the player asked to uninstall. */
 const leaving = new Set<string>();
 
+/** How long messages about games are collected. A search brings thousands, and each look at the whole library takes a while. */
+const COLLECTS = 100;
+/** In a large library they are collected for longer, so that looking at it only takes this share of the time. */
+const SHARE = 0.03;
+let collects = COLLECTS;
+type Bulk = Extract<Message, { on: "game" | "details" | "import" }>;
+let collected: Bulk[] = [];
+
+/** Takes a message from the native side. Those that come in crowds are worked off together, any other at once and in its turn. */
+export function collect(message: Message) {
+  if (message.on === "game" || message.on === "details" || message.on === "import") {
+    if (!collected.length) setTimeout(workOff, collects);
+    collected.push(message);
+  } else {
+    workOff();
+    receive(message);
+  }
+}
+
+function workOff() {
+  const messages = collected;
+  if (!messages.length) return;
+  collected = [];
+  const begun = performance.now();
+  // Runs after the library has been drawn anew.
+  setTimeout(() => (collects = Math.min(2000, Math.max(COLLECTS, (performance.now() - begun) / SHARE))), 0);
+  const of = <K extends Bulk["on"]>(on: K) => messages.filter((m): m is Extract<Bulk, { on: K }> => m.on === on);
+  takeGames(of("game"));
+  const details = of("details");
+  if (details.length) {
+    const last = new Map(details.map((m) => [m.id, m.loading]));
+    set((s) => ({ loading: [...s.loading.filter((id) => !last.has(id)), ...[...last].filter(([, loading]) => loading).map(([id]) => id)] }));
+  }
+  // How far a search is only counts in its newest message, but its begin and its end always do.
+  const imports = of("import");
+  imports.filter((m, i) => m.active !== imports[i + 1]?.active).forEach(showImport);
+}
+
+function takeGames(changes: { id: string; set: GameRecord }[]) {
+  if (!changes.length) return;
+  const gone = new Set(changes.filter((c) => c.set.IsInstalled === false).map((c) => c.id));
+  const before = gone.size ? now().games.filter((g) => g.installed && gone.has(g.id)) : [];
+  mergeAll(changes);
+  before.forEach(showUninstalled);
+}
+
 export function receive(message: Message) {
   switch (message.on) {
-    case "game": {
-      const before = now().games.find((g) => g.id === message.id);
-      merge(message.id, message.set);
-      if (before?.installed && message.set.IsInstalled === false) showUninstalled(before);
+    case "game":
+      takeGames([message]);
       break;
-    }
     case "installing": {
       const { installing } = now();
       // Each launcher only speaks for its own games.
@@ -297,12 +350,6 @@ export function receive(message: Message) {
         const share = (message.done / message.total) * 100;
         notify({ id: "covers", kind: "working", text: percent("Updating covers", share), percent: share });
       } else dismiss("covers");
-      break;
-    case "steam":
-      showSteam(message);
-      break;
-    case "steam-code":
-      set((s) => (s.steam.waiting ? { steam: { ...s.steam, code: message.rows } } : {}));
       break;
     case "played":
       showPlayed(message);
@@ -367,7 +414,7 @@ function closeWith(tray: boolean) {
 
 /** The core program has ended. After a crash its last messages are missing, so nothing may stay busy. */
 function settle() {
-  const { importing, steam } = now();
+  const { importing } = now();
   set({ loading: [] });
   if (importing.active) {
     showImport({
@@ -375,7 +422,6 @@ function settle() {
       added: importing.added, skipped: 0, failed: 0, queued: 0, processing: 0, issues: [],
     });
   }
-  if (steam.busy || steam.waiting) showSteam({ on: "steam", state: "stopped", background: false, message: "Try again in a moment.", done: 0, total: 0 });
   dismissWork();
 }
 
@@ -431,29 +477,6 @@ function showUpdate({ status, percent: done, asked }: Extract<Message, { on: "up
   else notify({ id, kind: "error", text: "Update failed", detail: "Check your connection, then check again in Options.", closes: true });
 }
 
-function showSteam(state: Extract<Message, { on: "steam" }>) {
-  const busy = state.state === "syncing" || state.state === "achievements" || state.state === "code";
-  set((s) => ({
-    steam: {
-      token: state.state === "off" || state.state === "sign-in-needed" ? false : s.steam.token || state.state === "syncing" || state.state === "done",
-      busy,
-      waiting: state.state === "code",
-      share: state.state === "syncing" && state.total ? (state.done / state.total) * 100 : null,
-      code: state.state === "code" ? s.steam.code : null,
-    },
-  }));
-  if (state.state === "sign-in-needed") notify({ id: "steam", kind: "warning", text: "Steam needs a new sign-in", closes: true });
-  if (state.background) return;
-  if (state.state === "syncing") {
-    const { share } = now().steam;
-    notify({ id: "steam", kind: "working", text: share === null ? "Syncing Steam library" : percent("Syncing Steam library", share), percent: share });
-  } else if (state.state === "stopped") {
-    notify({ id: "steam", kind: "error", text: "Steam sync stopped", detail: state.message, closes: true });
-  } else if (state.state !== "code" && state.state !== "sign-in-needed") {
-    dismiss("steam");
-  }
-}
-
 function chooseLaunch(what: string, path: string, folder: string | null) {
   const { game } = now();
   if (!game) return;
@@ -497,12 +520,12 @@ export function uninstall(id: string) {
 }
 
 /** Says that a game is gone when the player waits for it. A page whose game leaves the library with it closes. */
-function showUninstalled({ id, name, source }: Game) {
+function showUninstalled({ id, name }: Game) {
   const isOpen = now().game === id;
   if (!leaving.delete(id) && !isOpen) return;
   notify({ id: "action", kind: "done", text: "Uninstalled", detail: name, ownDetail: true, hides: true });
-  const leaves = /^steam/i.test(source) ? !isConnected(now()) : /^epic/i.test(source) && !now().settings.ShowOwnedEpicGames;
-  if (isOpen && leaves) set({ game: null, overlay: null });
+  const left = now().games.filter((g) => g.id === id);
+  if (isOpen && !shown(left, new Set(), filter(now())).length) set({ game: null, overlay: null });
 }
 
 function showPlayed({ id, state, title, detail }: Extract<Message, { on: "played" }>) {
@@ -527,20 +550,30 @@ export function back() {
   else if (query || choice) set({ query: "", choice: null });
 }
 
-export const isConnected = (s: Pick<State, "steam" | "settings">) => s.steam.token && !!s.settings.SteamAccountName;
-
 /** The games on their way, by their `entry`. It stays the same while they only get further. */
 export function useInstalling() {
   const entries = useApp((s) => s.installing.map(entryOf).join("\n"));
   return useMemo(() => new Set(entries ? entries.split("\n") : []), [entries]);
 }
 
+/** What the settings let `shown` show. Without an account nobody can say whose Steam games those are. */
+const filter = ({ settings: { ShowOwnedSteamGames, SteamAccountName, KnowsSteamLibrary, ShowOwnedEpicGames } }: Pick<State, "settings">) =>
+  ({ steam: !!ShowOwnedSteamGames && !!SteamAccountName, knows: KnowsSteamLibrary, epic: ShowOwnedEpicGames });
+
+const none: Game[] = [];
+
+/** What the library shows. Behind the greeting of a first start it rests, which leaves the time to the animation. */
 export function useReady(): Game[] {
-  const games = useApp((s) => s.games);
+  const resting = useApp((s) => s.welcome !== null);
+  const found = useFound(!resting);
+  return resting ? none : found;
+}
+
+export function useFound(wanted = true): Game[] {
+  const games = useApp((s) => (wanted ? s.games : none));
   const installing = useInstalling();
-  const connected = useApp(isConnected);
-  const epic = useApp((s) => s.settings.ShowOwnedEpicGames);
-  return useMemo(() => shown(games, installing, { connected, epic }), [games, connected, epic, installing]);
+  const settings = useApp((s) => s.settings);
+  return useMemo(() => shown(games, installing, filter({ settings })), [games, settings, installing]);
 }
 
 /** What was asked for by typing or by a choice in the search; nothing while neither was used. */

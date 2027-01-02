@@ -92,6 +92,12 @@ namespace Codec.Models
         [NotifyPropertyChangedFor(nameof(IsAlsoOwnedOnSteam))]
         private bool isSteamOwned;
 
+        /// <summary>Not the player's own on Steam, but playable because someone in the Steam family owns it.</summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(IsOwnedOnly))]
+        [NotifyPropertyChangedFor(nameof(CanInstall))]
+        private bool isSteamFamily;
+
         [ObservableProperty] private string? steamAppType;
 
         // Display-only property that shows just the platform name without the path
@@ -795,7 +801,7 @@ namespace Codec.Models
         public bool IsAlsoOwnedOnSteam => IsSteamOwned && SteamID.HasValue && !IsSteamLaunchTarget;
 
         [JsonIgnore]
-        public bool IsOwnedOnly => IsSteamOwned && !IsInstalled;
+        public bool IsOwnedOnly => (IsSteamOwned || IsSteamFamily) && !IsInstalled;
 
         [JsonIgnore]
         public bool IsNotInstalled => !IsInstalled;
@@ -1040,6 +1046,7 @@ namespace Codec.Models
                 ImportedFrom = ImportedFrom,
                 IsInstalled = IsInstalled,
                 IsSteamOwned = IsSteamOwned,
+                IsSteamFamily = IsSteamFamily,
                 SteamAppType = SteamAppType,
                 SteamID = SteamID,
                 SteamMetadataAppId = SteamMetadataAppId,
@@ -1123,6 +1130,7 @@ namespace Codec.Models
             ImportedFrom = source.ImportedFrom;
             IsInstalled = source.IsInstalled;
             IsSteamOwned = source.IsSteamOwned;
+            IsSteamFamily = source.IsSteamFamily;
             SteamAppType = source.SteamAppType;
             SteamID = source.SteamID;
             SteamMetadataAppId = source.SteamMetadataAppId;

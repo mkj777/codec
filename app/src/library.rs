@@ -14,8 +14,8 @@ use crate::file::{Outcome, SafeFile, Stamp, found, stamp, stamp_of, text};
 pub type Fields = Map<String, Value>;
 
 /// What the shelf and the rail need of every game. Everything else is read when a game's page opens.
-const LISTED: [&str; 18] = [
-    "Id", "Name", "ImportedFrom", "IsInstalled", "IsSteamOwned", "IsFavorite", "IsHidden", "IsFullyImported",
+const LISTED: [&str; 19] = [
+    "Id", "Name", "ImportedFrom", "IsInstalled", "IsSteamOwned", "IsSteamFamily", "IsFavorite", "IsHidden", "IsFullyImported",
     "LibCapsuleCache", "LibIconCache", "LastPlayedUtc", "DateAdded", "FolderSize", "Executable",
     "TimeToCompleteMainStory", "SteamID", "EpicAppId", "InstalledUtc",
 ];

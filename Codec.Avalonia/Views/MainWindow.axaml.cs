@@ -294,10 +294,9 @@ public sealed partial class MainWindow : Window
         // The first-close prompt is the most modal thing on screen, so it answers first.
         if (viewModel.IsCloseChoiceVisible)
             viewModel.IsCloseChoiceVisible = false;
-        else if (viewModel.IsResetConfirmVisible || viewModel.IsDisconnectConfirmVisible)
+        else if (viewModel.IsResetConfirmVisible)
         {
             viewModel.IsResetConfirmVisible = false;
-            viewModel.IsDisconnectConfirmVisible = false;
         }
         else if (viewModel.IsSettingsVisible)
             viewModel.IsSettingsVisible = false;

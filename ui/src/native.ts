@@ -17,7 +17,6 @@ export type Start = {
   settings: Partial<Settings>;
   outcome: "loaded" | "missing" | "recovered" | "unreadable";
   administrator: boolean;
-  steam: boolean;
   /** Missing in a development build. */
   version: string | null;
   /** Set for measurements and tests: no background work starts by itself. */
@@ -51,8 +50,6 @@ export type Message =
     }
   | { on: "add"; status: string }
   | { on: "covers"; done: number; total: number }
-  | { on: "steam"; state: string; background: boolean; message?: string; done: number; total: number }
-  | { on: "steam-code"; rows: string[] }
   | { on: "played"; id: string; state: "play" | "install" | "failed"; title?: string; detail?: string }
   | { on: "uninstall"; failed?: boolean; title: string; detail: string }
   | { on: "installing"; launcher: string; games: Install[] }
@@ -88,7 +85,7 @@ export function listen(receive: (message: Message) => void) {
 export async function start(): Promise<Start> {
   if (globalThis.native) return ask("start")!;
   const games: GameRecord[] = (stored = await (await fetch("/library.json")).json());
-  return { games, settings: { OnboardingCompleted: true, Theme: "Classic" }, outcome: "loaded", administrator: false, steam: true, version: null, quiet: true, still: false };
+  return { games, settings: { OnboardingCompleted: true, Theme: "Classic", SteamAccountName: "Sample Player" }, outcome: "loaded", administrator: false, version: null, quiet: true, still: false };
 }
 
 export const windowAction = (action: "minimize" | "maximize" | "close") => void globalThis.native?.invoke("window", action);
@@ -114,6 +111,7 @@ export function toGame(record: GameRecord): Partial<Game> {
   if ("EpicAppId" in record) game.epic = String(record.EpicAppId ?? "");
   if ("IsInstalled" in record) game.installed = !!record.IsInstalled;
   if ("IsSteamOwned" in record) game.owned = !!record.IsSteamOwned;
+  if ("IsSteamFamily" in record) game.family = !!record.IsSteamFamily;
   if ("IsFavorite" in record) game.favourite = !!record.IsFavorite;
   if ("IsHidden" in record) game.hidden = !!record.IsHidden;
   if ("LibCapsuleCache" in record) game.cover = (record.LibCapsuleCache as string) || null;

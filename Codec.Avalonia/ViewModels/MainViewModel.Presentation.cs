@@ -184,11 +184,9 @@ public partial class MainViewModel
 
     [ObservableProperty] private bool _isLibraryRestoredVisible;
     [ObservableProperty] private bool _isLibraryUnreadableVisible;
-    [ObservableProperty] private bool _isSteamSignInNeededVisible;
 
     private const string LibraryRestoredText = "Library restored from backup";
     private const string LibraryUnreadableText = "Library could not be read";
-    private const string SteamSignInNeededText = "Steam needs a new sign-in";
 
     // -----------------------------------------------------------------------------
     // One-off results
@@ -223,12 +221,10 @@ public partial class MainViewModel
     private static class NoticeIds
     {
         public const string Update = "update";
-        public const string SteamSync = "steam-sync";
         public const string Import = "import";
         public const string ScanProgress = "scan-progress";
         public const string ResetError = "reset-error";
         public const string LibraryUnreadable = "library-unreadable";
-        public const string SteamSignIn = "steam-sign-in";
         public const string LibraryRestored = "library-restored";
         public const string ActionResult = "action-result";
         public const string GameMissing = "game-missing";
@@ -269,21 +265,6 @@ public partial class MainViewModel
         else if (IsUpdateCheckingVisible)
             notices.Add(NoticeSpec.Working(NoticeIds.Update, "Checking for updates"));
 
-        if (IsSteamSyncProgressVisible && SteamSyncEnd == SteamSyncEnd.Stopped)
-            notices.Add(NoticeSpec.Standing(NoticeIds.SteamSync, NoticeKind.Error, SteamSyncProgressTitle, SteamSyncProgressMessage));
-        else if (IsSteamSyncProgressVisible && SteamSyncEnd == SteamSyncEnd.Cancelled)
-            notices.Add(NoticeSpec.Result(NoticeIds.SteamSync, NoticeKind.Info, SteamSyncProgressTitle, SteamSyncProgressMessage));
-        else if (IsSteamSyncProgressVisible)
-        {
-            double? progress = IsSteamSyncProgressIndeterminate || SteamSyncProgressMaximum <= 0
-                ? null
-                : (double)SteamSyncProgressValue / SteamSyncProgressMaximum * 100d;
-            string text = IsSteamSyncProgressIndeterminate
-                ? SteamSyncProgressTitle
-                : WithPercent(SteamSyncProgressTitle, progress ?? 0d);
-            notices.Add(NoticeSpec.Working(NoticeIds.SteamSync, text, progress));
-        }
-
         if (IsImportStatusVisible)
             notices.Add(NoticeSpec.Working(
                 NoticeIds.Import, ImportStatusMessage, _importProgress,
@@ -303,8 +284,6 @@ public partial class MainViewModel
             notices.Add(NoticeSpec.Standing(NoticeIds.ResetError, NoticeKind.Error, ResetErrorMessage));
         if (IsLibraryUnreadableVisible)
             notices.Add(NoticeSpec.Standing(NoticeIds.LibraryUnreadable, NoticeKind.Error, LibraryUnreadableText, "The file was set aside, not deleted. Restart Codec to try again."));
-        if (IsSteamSignInNeededVisible)
-            notices.Add(NoticeSpec.Standing(NoticeIds.SteamSignIn, NoticeKind.Warning, SteamSignInNeededText));
         if (IsLibraryRestoredVisible)
             notices.Add(NoticeSpec.Standing(NoticeIds.LibraryRestored, NoticeKind.Info, LibraryRestoredText));
 
@@ -365,8 +344,6 @@ public partial class MainViewModel
                 break;
             case NoticeIds.ResetError: IsResetErrorVisible = false; break;
             case NoticeIds.LibraryUnreadable: IsLibraryUnreadableVisible = false; break;
-            case NoticeIds.SteamSync: IsSteamSyncProgressVisible = false; break;
-            case NoticeIds.SteamSignIn: IsSteamSignInNeededVisible = false; break;
             case NoticeIds.LibraryRestored: IsLibraryRestoredVisible = false; break;
             case NoticeIds.ActionResult: IsActionResultVisible = false; break;
             case NoticeIds.GameMissing: IsGameMissingToastVisible = false; break;
@@ -403,13 +380,6 @@ public partial class MainViewModel
         nameof(IsUpdateNoUpdateVisible),
         nameof(IsUpdateDevModeVisible),
         nameof(IsGameMissingToastVisible),
-        nameof(IsSteamSyncProgressVisible),
-        nameof(IsSteamSyncProgressIndeterminate),
-        nameof(SteamSyncEnd),
-        nameof(SteamSyncProgressMessage),
-        nameof(SteamSyncProgressTitle),
-        nameof(SteamSyncProgressValue),
-        nameof(SteamSyncProgressMaximum),
         nameof(IsImportStatusVisible),
         nameof(ImportStatusMessage),
         nameof(AddedCount),
@@ -423,7 +393,6 @@ public partial class MainViewModel
         nameof(IsResetErrorVisible),
         nameof(ResetErrorMessage),
         nameof(IsLibraryUnreadableVisible),
-        nameof(IsSteamSignInNeededVisible),
         nameof(IsLibraryRestoredVisible),
         nameof(IsActionResultVisible),
         nameof(ActionResultTitle),

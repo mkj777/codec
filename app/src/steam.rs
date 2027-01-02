@@ -1,11 +1,12 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW};
+use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegGetValueW};
 use windows::core::w;
 
 use crate::bells::{ABSENCE, Bells};
+use crate::contents::Contents;
 use crate::download::{Amount, Downloads};
 use crate::install::{Install, Launcher, News, Tell};
 use crate::launch::is_steam_running;
@@ -14,6 +15,8 @@ use crate::launch::is_steam_running;
 const SETTLE: Duration = Duration::from_secs(1);
 /// How often to look how far a download is, for as long as it moves.
 const PROGRESS: Duration = Duration::from_secs(2);
+/// Steam looks up what a new licence contains some seconds later. After this time it only brings what it knows up to date.
+const LOOKUP: Duration = Duration::from_secs(5 * 60);
 /// Set in StateFlags once every file is there; it stays set while an update waits or loads.
 const FULLY_INSTALLED: u32 = 4;
 /// Uninstalled, paused and uninstalling: no game is on its way.
@@ -51,6 +54,77 @@ fn words(line: &str) -> Option<(&str, &str)> {
     let mut parts = line.trim().strip_prefix('"')?.strip_suffix('"')?.splitn(2, '"');
     let (name, rest) = (parts.next()?, parts.next()?);
     Some((name, rest.trim_start().strip_prefix('"')?))
+}
+
+/// The account that is signed in, by its number. Made-up accounts stand in registry.vdf.
+fn account(root: &Path) -> Option<u32> {
+    let id = if cfg!(test) || std::env::var_os("CODEC_STEAM").is_some() {
+        let content = std::fs::read(root.join("registry.vdf")).ok()?;
+        String::from_utf8_lossy(&content).lines().filter_map(words).find(|(name, _)| *name == "ActiveUser")?.1.parse().ok()?
+    } else {
+        let (mut id, mut size) = (0u32, size_of::<u32>() as u32);
+        let (key, name) = (w!("Software\\Valve\\Steam\\ActiveProcess"), w!("ActiveUser"));
+        let read = unsafe { RegGetValueW(HKEY_CURRENT_USER, key, name, RRF_RT_REG_DWORD, None, Some(&mut id as *mut u32 as _), Some(&mut size)) };
+        read.ok().ok()?;
+        id
+    };
+    (id != 0).then_some(id)
+}
+
+/// Where Steam keeps what its accounts may play: a folder for each account, and two for what it knows about packages and apps.
+struct Shelves {
+    accounts: Vec<PathBuf>,
+    cache: PathBuf,
+    apps: PathBuf,
+}
+
+impl Shelves {
+    fn of(root: &Path) -> Self {
+        let users = std::fs::read_dir(root.join("userdata")).into_iter().flatten().flatten();
+        let cache = root.join("appcache");
+        Self { accounts: users.map(|user| user.path()).filter(|user| user.is_dir()).collect(), apps: cache.join("appinfo"), cache }
+    }
+
+    /// The folders in which one of its files can change. One that is missing is no reason to look again and again.
+    fn folders(&self, root: &Path) -> Vec<PathBuf> {
+        let accounts = self.accounts.iter().map(|user| Some(user.join("config")).filter(|config| config.is_dir()).unwrap_or_else(|| user.clone()));
+        let others = [root.join("userdata"), root.join("config"), self.cache.clone(), self.apps.clone()];
+        others.into_iter().chain(accounts).filter(|folder| folder.is_dir()).collect()
+    }
+
+    fn licenses(&self) -> Vec<PathBuf> {
+        let accounts = self.accounts.iter().map(|user| user.join("config").join("licensecache"));
+        accounts.chain([self.cache.join("packageinfo.vdf")]).filter(|file| file.is_file()).collect()
+    }
+
+    fn apps(&self) -> Vec<PathBuf> {
+        let spread = std::fs::read_dir(&self.apps).into_iter().flatten().flatten().map(|file| file.path());
+        spread.chain([self.cache.join("appinfo.vdf")]).filter(|file| file.is_file()).collect()
+    }
+}
+
+/// What was last seen of the games the accounts may play.
+#[derive(Default)]
+struct Rights {
+    licenses: Contents,
+    apps: Contents,
+    account: Option<u32>,
+    changed: Option<Instant>,
+}
+
+impl Rights {
+    /// Returns whether there may be other games than before, and whether every file could be read.
+    fn look(&mut self, root: &Path, shelves: &Shelves) -> (bool, bool) {
+        let account = account(root).or(self.account);
+        let (is_new, is_whole) = self.licenses.look(&shelves.licenses());
+        let is_new = is_new || account != self.account;
+        self.account = account;
+        if is_new {
+            self.changed = Some(Instant::now());
+        }
+        let (has_looked_up, knows_apps) = self.apps.look(&shelves.apps());
+        (is_new || (has_looked_up && self.changed.is_some_and(|at| at.elapsed() < LOOKUP)), is_whole && knows_apps)
+    }
 }
 
 /// The `steamapps` folder of every library.
@@ -144,14 +218,15 @@ impl Seen {
     }
 }
 
-/// Tells whenever Steam begins or finishes installing a game or has removed one. Sleeps until Windows reports that
-/// something in a library folder was written.
+/// Tells whenever Steam begins or finishes installing a game, has removed one or knows of a new one. Sleeps until Windows
+/// reports that something in its folders was written.
 pub fn watch(tell: Tell) {
     std::thread::spawn(move || follow(root, tell));
 }
 
 fn follow(root: impl Fn() -> Option<PathBuf>, tell: impl Fn(News)) {
     let mut seen = Seen::default();
+    let mut rights = Rights::default();
     let mut told = Vec::new();
     let mut downloads = Downloads::default();
     let mut pause = PROGRESS;
@@ -160,9 +235,14 @@ fn follow(root: impl Fn() -> Option<PathBuf>, tell: impl Fn(News)) {
         let steam = root();
         let folders = steam.as_deref().map(libraries).unwrap_or_default();
         // Before looking, so that nothing slips through in between.
-        let bells = Bells::hang(&folders);
+        let shelves = steam.as_deref().map(Shelves::of);
+        let others = steam.as_deref().zip(shelves.as_ref()).map(|(root, shelves)| shelves.folders(root)).unwrap_or_default();
+        let bells = Bells::hang(&[folders.as_slice(), &others].concat());
         let (is_new, whole) = seen.look(&folders);
-        if is_new && !is_first {
+        let (has_rights, knows_rights) = steam.as_deref().zip(shelves.as_ref()).map_or((false, true), |(root, shelves)| rights.look(root, shelves));
+        if is_first {
+            rights.changed = None;
+        } else if is_new || has_rights {
             tell(News::Changed);
         }
         is_first = false;
@@ -185,7 +265,7 @@ fn follow(root: impl Fn() -> Option<PathBuf>, tell: impl Fn(News)) {
             told = installing.clone();
             tell(News::Installing(installing));
         }
-        let is_partial = !whole || bells.count() < folders.len() || folders.is_empty();
+        let is_partial = !whole || !knows_rights || bells.count() < folders.len() + others.len() || folders.is_empty();
         bells.wait(if is_left { Some(pause) } else { is_partial.then_some(ABSENCE) });
         std::thread::sleep(SETTLE);
     }
@@ -270,5 +350,39 @@ mod tests {
         write(&folders[1], 400, 4);
         assert_eq!((next(), next()), (News::Changed, News::Installing(vec![])));
         assert!(told.recv_timeout(Duration::from_millis(1500)).is_err());
+    }
+
+    #[test]
+    fn us_061_a_new_licence_and_another_account_are_told_within_seconds_and_only_once() {
+        let (root, _) = steam("steam-rights");
+        let (config, cache) = (root.join("userdata").join("1001").join("config"), root.join("appcache"));
+        for folder in [&config, &cache.join("appinfo"), &root.join("userdata").join("1002")] {
+            std::fs::create_dir_all(folder).unwrap();
+        }
+        let apps = cache.join("appinfo").join("appinfo_00.vdf");
+        let sign_in = |id: u32| std::fs::write(root.join("registry.vdf"), format!("\"Steam\"\n{{\n\t\"ActiveUser\"\t\t\"{id}\"\n}}\n")).unwrap();
+        sign_in(1001);
+        std::fs::write(config.join("licensecache"), "one").unwrap();
+        std::fs::write(&apps, "one").unwrap();
+        let (tell, told) = mpsc::channel();
+        let place = root.clone();
+        std::thread::spawn(move || follow(move || Some(place.clone()), move |news| drop(tell.send(news))));
+        let is_quiet = |time| told.recv_timeout(Duration::from_millis(time)).is_err();
+        let is_told = || told.recv_timeout(Duration::from_secs(5)) == Ok(News::Changed);
+        assert!(is_quiet(300));
+
+        std::fs::write(&apps, "brought up to date").unwrap();
+        std::fs::write(config.join("localconfig.vdf"), "other").unwrap();
+        assert!(is_quiet(1300));
+
+        std::fs::write(config.join("licensecache"), "one, two").unwrap();
+        assert!(is_told());
+        std::fs::write(&apps, "one, two").unwrap();
+        assert!(is_told());
+
+        sign_in(0);
+        sign_in(1002);
+        std::fs::create_dir_all(root.join("userdata").join("1002").join("config")).unwrap();
+        assert!(is_told() && is_quiet(1300));
     }
 }

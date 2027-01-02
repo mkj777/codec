@@ -3,6 +3,7 @@
 mod autostart;
 mod bells;
 mod calm;
+mod contents;
 mod core;
 mod download;
 mod focus;
@@ -38,10 +39,12 @@ use crate::settings::Settings;
 const DATA_FOLDER: &str = "Sundown Library";
 /// Where versions before 0.10.0 kept it. The library names its pictures by full path, so an existing folder stays in use.
 const FORMER_DATA_FOLDER: &str = "Codec Game Library";
+/// What earlier versions kept of a sign-in to Steam.
+const FORMER_TOKEN: &str = "steam-token.dat";
 /// Everything Sundown keeps in its data folder. A reset deletes exactly this, in this order.
 const DATA_FOLDERS: [&str; 4] = ["Assets", "Cache", "Logs", "Pictures"];
 const LOG: &str = "crash.log";
-const DATA_FILES: [&str; 5] = [LOG, "scan-cache.json", "steam-token.dat", "settings.json", "library.json"];
+const DATA_FILES: [&str; 5] = [LOG, "scan-cache.json", FORMER_TOKEN, "settings.json", "library.json"];
 
 /// The launchers Sundown follows while it runs, each with the variable that names a made-up one.
 const FOLLOWED: [(Launcher, &str, fn(Tell)); 2] =
@@ -278,7 +281,6 @@ fn greeting(data: &Data, autostart: &Autostart, games: Value, outcome: Outcome) 
         "settings": known,
         "outcome": outcome.name(),
         "administrator": unsafe { IsUserAnAdmin().as_bool() },
-        "steam": data.folder.join("steam-token.dat").exists(),
         "version": option_env!("CODEC_VERSION"),
         "quiet": std::env::var_os("CODEC_QUIET").is_some(),
         "still": !shell::are_animations_on(),
@@ -352,6 +354,12 @@ fn wait_in_background(folder: &Path, instance: u32) -> bool {
     open
 }
 
+/// Steam's own files tell which games there are, so the key of a former sign-in to Steam has no use any more.
+fn forget_sign_in(folder: &Path) -> JoinHandle<()> {
+    let token = folder.join(FORMER_TOKEN);
+    std::thread::spawn(move || drop(std::fs::remove_file(token)))
+}
+
 fn main() {
     let arguments = Arguments::read();
     shell::report_to(arguments.data.join(LOG));
@@ -373,6 +381,7 @@ fn main() {
     if !shell::claim(instance, !arguments.background) {
         return;
     }
+    forget_sign_in(&arguments.data);
     if arguments.background && !wait_in_background(&arguments.data, instance) {
         return;
     }
@@ -492,6 +501,18 @@ mod tests {
         erase().unwrap();
         let left: Vec<_> = std::fs::read_dir(&folder).unwrap().map(|file| file.unwrap().file_name()).collect();
         assert_eq!(left, ["notes.txt"]);
+    }
+
+    #[test]
+    fn us_060_the_key_of_a_former_sign_in_goes_and_nothing_else() {
+        let folder = file::test_folder("former-token");
+        for name in [FORMER_TOKEN, "settings.json", "library.json"] {
+            std::fs::write(folder.join(name), "1").unwrap();
+        }
+        forget_sign_in(&folder).join().unwrap();
+        forget_sign_in(&folder).join().unwrap();
+        let left: Vec<_> = std::fs::read_dir(&folder).unwrap().map(|file| file.unwrap().file_name()).collect();
+        assert_eq!(left, ["library.json", "settings.json"]);
     }
 
     #[test]

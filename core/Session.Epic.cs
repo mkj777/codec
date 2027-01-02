@@ -32,7 +32,7 @@ internal sealed partial class Session
         if (!_games.Contains(game))
         {
             _games.Add(game);
-            Complete(game.Id, isAwaited: false);
+            _arriving.Add(game.Id);
         }
         return game;
     }

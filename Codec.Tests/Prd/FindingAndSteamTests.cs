@@ -189,90 +189,6 @@ namespace Codec.Tests.Prd
         }
 
         [Fact]
-        [Trait("Story", "US-060")]
-        public void SteamConnect_ShowsASkeletonThenTheQrCode_AndCanBeCancelled()
-        {
-            string xaml = Repo.Read("Codec.Avalonia/Views/SettingsView.axaml");
-
-            Assert.Contains("SteamQrCodePng", xaml);
-            Assert.Contains("skeleton", xaml);
-            Assert.Contains("CancelSteamSignInCommand", xaml);
-        }
-
-        [Fact]
-        [Trait("Story", "US-060")]
-        public void TheSignInToken_IsStoredWithDpapiForTheCurrentUser()
-        {
-            string source = Repo.Read("Codec.Core/Services/Steam/SteamAuthService.cs");
-
-            Assert.Contains("ProtectedData.Protect", source);
-            Assert.Contains("DataProtectionScope.CurrentUser", source);
-        }
-
-        [Fact]
-        [Trait("Story", "US-060")]
-        public void AnExpiredToken_AsksForANewSignIn()
-        {
-            MainViewModel viewModel = Shelf.CreateViewModel();
-
-            viewModel.IsSteamSignInNeededVisible = true;
-
-            Assert.True(HasNotice(viewModel, "Steam needs a new sign-in"));
-        }
-
-        [Fact]
-        [Trait("Story", "US-060")]
-        public void WithoutAToken_SteamReadsAsNotConnected()
-        {
-            MainViewModel viewModel = Shelf.CreateViewModel();
-
-            Assert.False(viewModel.IsSteamConnected);
-            Assert.Equal("Not connected", viewModel.SteamAccountDisplay);
-        }
-
-        [Fact]
-        [Trait("Story", "US-061")]
-        public void SyncNow_ReadsSyncingWhileItRuns_AndShowsAHairlineUnderTheSteamRow()
-        {
-            string xaml = Repo.Read("Codec.Avalonia/Views/SettingsView.axaml");
-
-            Assert.Contains("Sync now", xaml);
-            Assert.Contains("Syncing...", xaml);
-            Assert.Contains("IsSteamSyncProgressVisible", xaml);
-        }
-
-        [Fact]
-        [Trait("Story", "US-061")]
-        public void OwnedOnlyGames_AreHiddenWhileSteamIsNotConnected()
-        {
-            MainViewModel viewModel = Shelf.CreateViewModel();
-            viewModel.IsInitialLoading = false;
-            Game owned = Shelf.Game("Owned", installed: false, source: "Steam");
-            owned.IsSteamOwned = true;
-            owned.SteamID = 10;
-            owned.IsFullyImported = true;
-
-            viewModel.Games.Add(owned);
-            viewModel.LibraryTab = 0;
-
-            Assert.True(owned.IsOwnedOnly);
-            Assert.False(viewModel.IsSteamConnected);
-            Assert.Empty(viewModel.DisplayedGames);
-            Assert.Equal(0, viewModel.LibraryGameCount);
-        }
-
-        [Fact]
-        [Trait("Story", "US-062")]
-        public void Achievements_RefreshEveryThirtyMinutes_RecentlyPlayedFirst()
-        {
-            string maintenance = Repo.Read("Codec.Avalonia/ViewModels/MainViewModel.cs");
-            string library = Repo.Read("Codec.Core/Services/Steam/SteamLibraryService.cs");
-
-            Assert.Contains("Task.Delay(TimeSpan.FromMinutes(30))", maintenance);
-            Assert.Contains("OrderByDescending(game => GetEffectiveLastPlayed(game, localLastPlayed)", library);
-        }
-
-        [Fact]
         [Trait("Story", "US-062")]
         public void Details_ShowsTheAchievementCountWithAProgressHairline()
         {
@@ -281,39 +197,6 @@ namespace Codec.Tests.Prd
             Assert.True(game.HasSteamAchievementProgress);
             Assert.Contains("10", game.SteamAchievementProgressDisplay);
             Assert.Contains("HasSteamAchievementProgress", Repo.Read("Codec.Avalonia/Views/GameDetailView.axaml"));
-        }
-
-        [Fact]
-        [Trait("Story", "US-063")]
-        public void Disconnect_AsksInPlaceWithTheDocumentedWarning()
-        {
-            string xaml = Repo.Read("Codec.Avalonia/Views/SettingsView.axaml");
-
-            Assert.Contains("Click=\"ShowDisconnect_Click\"", xaml);
-            Assert.Contains("Steam-owned games will be hidden until you connect again.", xaml);
-            Assert.Contains("Click=\"ConfirmDisconnect_Click\"", xaml);
-        }
-
-        [Fact]
-        [Trait("Story", "US-063")]
-        public async Task Disconnect_ClearsTheAccount_AndOwnedOnlyGamesStayOutOfTheViews()
-        {
-            MainViewModel viewModel = Shelf.CreateViewModel(out var host);
-            viewModel.IsInitialLoading = false;
-            viewModel.SteamAccountName = "someone";
-            Game owned = Shelf.Game("Owned", installed: false, source: "Steam");
-            owned.IsSteamOwned = true;
-            owned.SteamID = 10;
-            owned.IsFullyImported = true;
-            viewModel.Games.Add(owned);
-
-            await viewModel.DisconnectSteamCommand.ExecuteAsync(null);
-
-            Assert.Null(viewModel.SteamAccountName);
-            Assert.False(host.SteamLibrary.HasStoredToken);
-            Assert.False(viewModel.IsSteamConnected);
-            viewModel.LibraryTab = 0;
-            Assert.Empty(viewModel.DisplayedGames);
         }
     }
 }

@@ -19,14 +19,14 @@ namespace Codec.Services.Storage
 
         // The design's name ("Classic" or "Codec"); null or anything unknown means the default.
         public string? Theme { get; set; }
-        public string? SteamAccountName { get; set; }
-        public DateTime? LastSteamSyncUtc { get; set; }
-        public ulong? SteamId64 { get; set; }
-        public DateTime? SteamAchievementsRetryAfterUtc { get; set; }
 
-        // Persisted so a sign-in that keeps failing across restarts still adds up; three in a
-        // row sign Steam out. Any successful sync sets it back to zero.
-        public int SteamBackgroundSyncFailures { get; set; }
+        // The Steam account whose games the library shows: the name it has on Steam, and its number.
+        public string? SteamAccountName { get; set; }
+        public ulong? SteamId64 { get; set; }
+
+        // Steam's files have once named every game of its account, so an uninstalled Steam game that is
+        // neither owned nor lent does not belong to the library any more.
+        public bool KnowsSteamLibrary { get; set; }
 
         // Window placement. Position is in physical pixels because that is what the platform
         // reports; size stays in device-independent units so moving between monitors of

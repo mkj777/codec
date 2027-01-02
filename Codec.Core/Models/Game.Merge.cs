@@ -25,6 +25,7 @@ namespace Codec.Models
             // What the sync saw on disk and in the account, not fetched metadata: it always lands.
             IsInstalled = source.IsInstalled;
             IsSteamOwned = source.IsSteamOwned;
+            IsSteamFamily = source.IsSteamFamily;
             SteamAppType = MergeText(source.SteamAppType, SteamAppType);
             ImportedFrom = MergeText(source.ImportedFrom, ImportedFrom)!;
             FolderLocation = MergeText(source.FolderLocation, FolderLocation)!;
