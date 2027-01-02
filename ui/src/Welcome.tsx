@@ -122,7 +122,7 @@ function Sources({ games }: { games: Game[] }) {
           </span>
           <span class="mt-2 text-[22px] leading-7 font-bold">{here + away}</span>
           <span class="mt-1 text-[12.5px] leading-[18px] text-muted">{away ? `${here} installed` : "All installed"}</span>
-          {away > 0 && <span class="text-[12.5px] leading-[18px] text-muted">{away} not installed</span>}
+          {away > 0 && <span class="text-[12.5px] leading-[18px] whitespace-nowrap text-muted">{away} not installed</span>}
         </div>
       ))}
     </div>
