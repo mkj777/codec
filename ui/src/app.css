@@ -521,33 +521,37 @@ aside > div > button:focus-visible {
   }
 }
 
-.flyer {
-  animation: drop 0.72s cubic-bezier(0.4, 0, 0.7, 1) both;
+/* A throw: up against gravity and down with it. It is above its place before it falls, so nothing slips past the crate. */
+.fly-across {
+  animation: fly-across 1.15s cubic-bezier(0.3, 0.3, 0.6, 1) both;
 }
-@keyframes drop {
+@keyframes fly-across {
   from {
-    opacity: 0;
-    transform: translate(var(--from), -10px) rotate(-8deg);
+    transform: translateX(var(--from));
   }
-  25% {
-    opacity: 1;
+  82%,
+  to {
+    transform: translateX(var(--to));
   }
-  80% {
-    opacity: 1;
-    transform: translate(0, 96px) scale(0.75);
+}
+.fly-up {
+  animation: fly-up 1.15s both;
+}
+@keyframes fly-up {
+  from {
+    transform: translateY(60px) rotate(var(--spin));
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.5, 1);
+  }
+  55% {
+    transform: translateY(var(--high)) rotate(calc(var(--spin) * 0.3));
+    animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.5);
   }
   to {
-    opacity: 0;
-    transform: translate(0, 122px) scale(0.6);
+    transform: translateY(var(--to)) rotate(var(--tilt));
   }
 }
-.settle {
-  animation: settle-crate 0.35s var(--ease-codec) 0.55s;
-}
-@keyframes settle-crate {
-  25% {
-    transform: translateY(3px);
-  }
+.source {
+  animation: rise 0.5s var(--ease-codec) backwards;
 }
 
 .pulse-0 {

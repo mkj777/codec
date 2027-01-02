@@ -130,6 +130,7 @@ Display tracking is -0.015 em, written in pixels for each size (18 → -0.27, 56
 - Overlays use one dimmed backdrop and one clear surface. Prefer hairline-separated rows over cards; avoid nested cards anywhere.
 - An overlay's title, its filter chips and its close button share one top row on one centre line, with no caption under the title. An overlay hugs its content's height and keeps a 32 px margin from the window and 20 px of padding.
 - A set of exclusive choices (the franchise filter) is a row of chips; exactly one is always selected.
+- The first start is one column: the crate with the total on it, the title, where the games came from, the next step. The numbers stand in columns with a hairline between them, never in a table: sign and name (14, 600), the number (36, 700), then installed and, muted, not installed (14). Covers are thrown in from both sides in one steady stream, above all text, so that nothing is ever covered.
 - Use 8 px as the small spacing rhythm, 14-22 px between related groups, and 32-48 px for major insets.
 
 ## Pop-ups

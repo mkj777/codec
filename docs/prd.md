@@ -74,10 +74,10 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 
 **Acceptance Criteria:**
 - [x] Begin starts a full scan without a pause before it; the title and a sweeping hairline show it is working.
-- [ ] Each game that lands drops a cover into the crate; past the capped queue, games are counted, not shown.
+- [x] From the first found game until the end of the scan covers fly into the crate without a pause, new ones first, then known ones again. They come from both sides of the window and stay in the crate until the next one takes their place.
 - [x] Games the player owns or has from the Steam family but has not installed arrive in the same animation. It goes on until they have their covers.
-- [x] The hairline goes solid and the title reads "Your shelf is ready." when all of them are there. The number below is what the library then shows.
-- [x] A table below the number tells how many games came from where (Steam, Steam family, Epic Games, Riot Games, added manually, folders on this PC) and how many of them are installed. It grows with the search.
+- [x] When all of them are there the hairline gives way to "Open library" and the title reads "Your shelf is ready." The number on the crate is what the library then shows.
+- [x] Below the title stands one column for each place games came from (Steam, Steam family, Epic Games, Riot Games, added manually, other folders): its sign, a large number, and how many of them are installed and not installed. It grows with the search.
 - [x] The window answers all the while, also with hundreds of games.
 - [x] Onboarding is not dismissed by games arriving; only the player leaves it, through "Open library".
 - [ ] Verify in the running app.
