@@ -1,4 +1,4 @@
-import { Download, LoaderCircle, Play, Plus } from "lucide-preact";
+import { Download, LoaderCircle, Play, Plus, UsersRound } from "lucide-preact";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { menuOn } from "./input";
 import type { PictureTones } from "./native";
@@ -128,13 +128,14 @@ const Cover = memo(({ game, says }: { game: Game; says?: string }) => {
   const at = game.installed ? "" : entry(game);
   const installing = useApp((s) => at !== "" && s.installing.some((g) => entryOf(g) === at));
   const progress = useProgress(at);
-  const hint = installing ? (progress ? `Installing ${share(progress)}` : "Installing") : says || (!game.installed ? game.source : game.played ? ago(game.played) : story(game));
+  const hint = installing ? (progress ? `Installing ${share(progress)}` : "Installing") : says || (!game.installed ? (game.family ? "Steam family" : game.source) : game.played ? ago(game.played) : story(game));
   return (
     <div class={`cover ${game.installed ? "" : "away"}`} style={art ? { "--art": art } : undefined} {...menuOn(game.id)}>
       <button aria-label={game.name} class="face" onClick={() => set({ game: game.id, overlay: null })}>
         <img src={game.cover!} onLoad={(e) => setArt((e as PictureTones).accent)} />
       </button>
       {hint && <span class={`says ${says || installing ? "always" : ""}`}>{hint}</span>}
+      {game.family && <span class="family"><UsersRound size={14} strokeWidth={2} /></span>}
       {!installing && <Go game={game} />}
     </div>
   );

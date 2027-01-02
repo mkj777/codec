@@ -312,6 +312,20 @@ aside > div > button:focus-visible {
       opacity: 1;
     }
   }
+  & .family {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 999px;
+    background: #101012cc;
+    color: #ffffff;
+    pointer-events: none;
+  }
   & .go {
     position: absolute;
     right: 10px;
