@@ -1,7 +1,19 @@
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
+
+/// The bytes of a game that are there, without those in folders of this name. Every file is asked by itself, because what
+/// its folder says about one that is still being written is out of date.
+pub fn measure(folder: &Path, without: &str) -> u64 {
+    let Ok(entries) = std::fs::read_dir(folder) else { return 0 };
+    let sizes = entries.flatten().map(|entry| match entry.file_type() {
+        Ok(kind) if kind.is_dir() => if entry.file_name() == without { 0 } else { measure(&entry.path(), without) },
+        Ok(kind) if kind.is_file() => std::fs::metadata(entry.path()).map_or(0, |file| file.len()),
+        _ => 0,
+    });
+    sizes.sum()
+}
 
 /// What was last seen of every file. Launchers write some of them again and again without a change.
 #[derive(Default)]

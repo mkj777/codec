@@ -105,7 +105,7 @@ namespace Codec.Services.Scanning
             _igdb = igdb;
             _resourceLimiter = resourceLimiter;
             _concurrency = resourceLimiter?.Options ?? ScanConcurrencyOptions.CreateAdaptive();
-            _launchers = [_steamScanner, _epicScanner, new RiotGamesScanner()];
+            _launchers = [_steamScanner, _epicScanner, new BattleNetScanner(), new RiotGamesScanner()];
             _folders = new HeuristicScanner(_concurrency);
         }
 

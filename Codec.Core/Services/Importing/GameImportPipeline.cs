@@ -81,6 +81,7 @@ namespace Codec.Services.Importing
             long begun = Environment.TickCount64;
             string normalizedImportSource = PlatformSourceNames.NormalizeImportSource(request.ImportSource);
             bool isEpicGame = !string.IsNullOrWhiteSpace(request.EpicAppId);
+            bool isNamedByLauncher = isEpicGame || normalizedImportSource == PlatformSourceNames.BattleNet;
             if (isEpicGame && EpicGameDuplicateHelper.IsDuplicateGame(request.EpicAppId!, request.FolderLocation, librarySnapshot))
             {
                 request.LogBatch?.Flush("⤼ DUPLICATE", $"epic id {request.EpicAppId} or its folder already in library");
@@ -196,7 +197,7 @@ namespace Codec.Services.Importing
                 int? steamMetadataAppId = null;
                 int? rawgId = request.RawgId;
                 int? igdbId = request.IgdbId;
-                bool needsCopyrightValidation = !steamId.HasValue && !igdbId.HasValue && !rawgId.HasValue && !isRiotSource && !isEpicGame;
+                bool needsCopyrightValidation = !steamId.HasValue && !igdbId.HasValue && !rawgId.HasValue && !isRiotSource && !isNamedByLauncher;
                 var executableCopyright = needsCopyrightValidation && !string.IsNullOrEmpty(normalizedExePath)
                     ? _gameName.TryGetExeCopyrightInfo(normalizedExePath)
                     : GameNameService.ExeCopyrightInfo.Empty;
@@ -334,7 +335,7 @@ namespace Codec.Services.Importing
                 {
                     var resolvedIds = await _gameName.FindGameIdsAsync(normalizedExePath, nameHint: metadataValidationName, cancellationToken: cancellationToken).ConfigureAwait(false);
                     steamId ??= resolvedIds.steamId;
-                    if (!string.IsNullOrWhiteSpace(resolvedIds.steamName) && !isEpicGame)
+                    if (!string.IsNullOrWhiteSpace(resolvedIds.steamName) && !isNamedByLauncher)
                         detectedName = resolvedIds.steamName;
                 }
 
@@ -615,6 +616,7 @@ namespace Codec.Services.Importing
             request.SteamAppId.HasValue ||
             !string.IsNullOrWhiteSpace(request.EpicAppId) ||
             hasLaunchScript ||
+            request.ImportSource == PlatformSourceNames.BattleNet ||
             string.Equals(PlatformSourceNames.NormalizeImportSource(request.ImportSource), PlatformSourceNames.RiotGames, StringComparison.OrdinalIgnoreCase);
 
         private static void LogExecutableCopyright(ScanLogBatch batch, string executablePath, GameNameService.ExeCopyrightInfo copyright)

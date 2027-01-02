@@ -1,6 +1,6 @@
 import { FolderOpen, Plus, UsersRound } from "lucide-preact";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { EpicMark, RiotMark, SteamMark } from "./marks";
+import { BattleNetMark, EpicMark, RiotMark, SteamMark } from "./marks";
 import { tally } from "./shelf";
 import { configure, type Game, scan, set, useApp, useFound } from "./store";
 
@@ -103,6 +103,7 @@ const ICONS: Record<string, () => preact.JSX.Element> = {
   Steam: () => <SteamMark size={16} />,
   "Steam family": () => <UsersRound size={16} strokeWidth={1.75} />,
   "Epic Games": () => <EpicMark size={16} />,
+  "Battle.net": () => <BattleNetMark size={16} />,
   "Riot Games": () => <RiotMark size={16} />,
   "Added manually": () => <Plus size={16} strokeWidth={1.75} />,
   "Folders on this PC": () => <FolderOpen size={16} strokeWidth={1.75} />,

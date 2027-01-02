@@ -85,7 +85,7 @@ function PlayButton({ game }: { game: Detail }) {
       {installing && progress && (
         <span class="ml-[3px] flex gap-3 text-[13px] text-muted">
           <span>{share(progress)}</span>
-          <span>{sizeOf(progress.done, progress.total)}</span>
+          {progress.total > 0 && <span>{sizeOf(progress.done, progress.total)}</span>}
           {progress.speed > 0 && <span>{speed(progress.speed)}</span>}
         </span>
       )}

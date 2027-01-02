@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 
 mod autostart;
+mod battlenet;
 mod bells;
 mod calm;
 mod contents;
@@ -12,6 +13,7 @@ mod file;
 mod install;
 mod launch;
 mod library;
+mod programs;
 mod settings;
 mod steam;
 
@@ -47,8 +49,11 @@ const LOG: &str = "crash.log";
 const DATA_FILES: [&str; 5] = [LOG, "scan-cache.json", FORMER_TOKEN, "settings.json", "library.json"];
 
 /// The launchers Sundown follows while it runs, each with the variable that names a made-up one.
-const FOLLOWED: [(Launcher, &str, fn(Tell)); 2] =
-    [(Launcher::Steam, "CODEC_STEAM", steam::watch), (Launcher::Epic, "CODEC_EPIC", epic::watch)];
+const FOLLOWED: [(Launcher, &str, fn(Tell)); 3] = [
+    (Launcher::Steam, "CODEC_STEAM", steam::watch),
+    (Launcher::Epic, "CODEC_EPIC", epic::watch),
+    (Launcher::BattleNet, "CODEC_BATTLENET", battlenet::watch),
+];
 
 struct Arguments {
     data: PathBuf,

@@ -58,6 +58,8 @@ namespace Codec.Models
             EpicAppId = MergeText(source.EpicAppId, EpicAppId);
             EpicNamespace = MergeText(source.EpicNamespace, EpicNamespace);
             EpicItemId = MergeText(source.EpicItemId, EpicItemId);
+            BattleNetUid = MergeText(source.BattleNetUid, BattleNetUid);
+            BattleNetStartName = MergeText(source.BattleNetStartName, BattleNetStartName);
             RawgID = source.RawgID ?? RawgID;
             RawgSlug = MergeText(source.RawgSlug, RawgSlug);
             IgdbId = source.IgdbId ?? IgdbId;

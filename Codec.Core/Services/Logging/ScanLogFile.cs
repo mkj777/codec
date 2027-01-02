@@ -17,6 +17,7 @@ namespace Codec.Services.Logging
         {
             "Steam",
             "Epic Games",
+            "Battle.net",
             "Riot Games",
             "Heuristic Scan"
         };

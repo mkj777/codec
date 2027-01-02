@@ -3,16 +3,13 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
-use windows::Win32::Foundation::CloseHandle;
-use windows::Win32::System::Diagnostics::ToolHelp::{
-    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
-};
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW};
 use windows::core::w;
 
 use crate::bells::{ABSENCE, Bells};
-use crate::contents::Contents;
+use crate::contents::{Contents, measure};
 use crate::install::{Install, Launcher, News, Pace, Tell};
+use crate::programs;
 
 /// Epic writes several files in a row.
 const SETTLE: Duration = Duration::from_secs(1);
@@ -20,6 +17,8 @@ const SETTLE: Duration = Duration::from_secs(1);
 const PROGRESS: Duration = Duration::from_secs(2);
 /// Measuring a game with many files takes its time, so it rests this many times as long in between.
 const REST: u32 = 10;
+/// Epic's own files beside those of the game.
+const OWN_FOLDER: &str = ".egstore";
 
 /// Where the new launcher says it is. The variable CODEC_EPIC names another folder, a made-up one for example.
 fn root() -> Option<PathBuf> {
@@ -36,21 +35,7 @@ fn root() -> Option<PathBuf> {
 
 /// A made-up Epic always runs.
 fn is_running() -> bool {
-    if cfg!(test) || std::env::var_os("CODEC_EPIC").is_some() {
-        return true;
-    }
-    let Ok(all) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else { return false };
-    let mut process = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
-    let mut more = unsafe { Process32FirstW(all, &mut process) };
-    let mut found = false;
-    while more.is_ok() && !found {
-        let end = process.szExeFile.iter().position(|&unit| unit == 0).unwrap_or(process.szExeFile.len());
-        let name = String::from_utf16_lossy(&process.szExeFile[..end]);
-        found = Launcher::Epic.programs().iter().any(|program| name.eq_ignore_ascii_case(program));
-        more = unsafe { Process32NextW(all, &mut process) };
-    }
-    let _ = unsafe { CloseHandle(all) };
-    found
+    cfg!(test) || std::env::var_os("CODEC_EPIC").is_some() || programs::is_running(Launcher::Epic.programs())
 }
 
 /// The files that say which games there are: the log of installations, the catalog and every account's list of owned games.
@@ -98,18 +83,6 @@ fn downloads(queue: &Value) -> Vec<Download> {
     }
 }
 
-/// The bytes of a game that are there. Every file is asked by itself, because what its folder says about one that is
-/// still being written is out of date.
-fn measure(folder: &Path) -> u64 {
-    let Ok(entries) = std::fs::read_dir(folder) else { return 0 };
-    let sizes = entries.flatten().map(|entry| match entry.file_type() {
-        Ok(kind) if kind.is_dir() => if entry.file_name() == ".egstore" { 0 } else { measure(&entry.path()) },
-        Ok(kind) if kind.is_file() => std::fs::metadata(entry.path()).map_or(0, |file| file.len()),
-        _ => 0,
-    });
-    sizes.sum()
-}
-
 /// Tells whenever the new launcher begins or finishes installing a game, has removed one or knows of a new one. Sleeps
 /// until Windows reports that something in its folders was written.
 pub fn watch(tell: Tell) {
@@ -151,7 +124,7 @@ fn follow(root: impl Fn() -> Option<PathBuf>, tell: impl Fn(News)) {
         let is_due = !is_moving || on_their_way != measured || begin >= due;
         let mut installing = if is_due { Vec::new() } else { told.clone() };
         for Download { id, folder, total, is_active } in on_their_way.iter().filter(|_| is_due && is_moving) {
-            let done = measure(folder).min(*total);
+            let done = measure(folder, OWN_FOLDER).min(*total);
             let speed = if *is_active { paces.entry(id.clone()).or_default().speed(Instant::now(), done) } else { 0 };
             let share = done as f64 / (*total).max(1) as f64;
             installing.push(Install { launcher: Launcher::Epic, id: id.clone(), done, total: *total, share, speed });
@@ -204,8 +177,8 @@ mod tests {
             std::fs::create_dir_all(folder.join(name).parent().unwrap()).unwrap();
             std::fs::write(folder.join(name), vec![0; size]).unwrap();
         }
-        assert_eq!(measure(&folder), 400);
-        assert_eq!(measure(&folder.join("missing")), 0);
+        assert_eq!(measure(&folder, OWN_FOLDER), 400);
+        assert_eq!(measure(&folder.join("missing"), OWN_FOLDER), 0);
     }
 
     #[test]

@@ -3,17 +3,17 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
-use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, WPARAM};
-use windows::Win32::System::Threading::{
-    AttachThreadInput, GetCurrentThreadId, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
-};
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GW_OWNER, GetForegroundWindow, GetWindow, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, MSG,
-    PM_NOREMOVE, PeekMessageW, PostMessageW, SW_MINIMIZE, SetForegroundWindow, ShowWindowAsync, WM_CLOSE,
+    EnumWindows, GW_OWNER, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowTextW, GetWindowThreadProcessId, IsIconic,
+    IsWindowVisible, MSG, PM_NOREMOVE, PeekMessageW, PostMessageW, SHOW_WINDOW_CMD, SW_MINIMIZE, SW_SHOWMINNOACTIVE, SetForegroundWindow,
+    ShowWindowAsync, WM_CLOSE,
 };
-use windows::core::{BOOL, PWSTR};
+use windows::core::BOOL;
 
 use crate::install::{Install, Launcher};
+use crate::programs;
 
 /// How long the player may take in the launcher's dialog.
 const PATIENCE: Duration = Duration::from_secs(10 * 60);
@@ -87,12 +87,30 @@ fn come_back(asked: &Asked) {
             take_front(front, sundown);
         }
         // The launcher goes on without its window. If Sundown did not get the front, it does now.
-        match main_window(asked.launcher) {
-            Some(window) if asked.launcher.rests_when_closed() => drop(PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0))),
-            Some(window) => drop(ShowWindowAsync(window, SW_MINIMIZE)),
-            None => {}
+        leave(asked.launcher, SW_MINIMIZE);
+    }
+}
+
+/// Closes the launcher's window, or minimizes it where the launcher might end with it. False while it has none.
+fn leave(launcher: Launcher, minimize: SHOW_WINDOW_CMD) -> bool {
+    let Some(window) = main_window(launcher) else { return false };
+    unsafe {
+        if launcher.rests_when_closed() {
+            let _ = PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0));
+        } else {
+            let _ = ShowWindowAsync(window, minimize);
         }
     }
+    true
+}
+
+/// Puts the launcher's window away while something else, such as a game, has the front and keeps it. False while it has none.
+pub fn put_away(launcher: Launcher) -> bool {
+    leave(launcher, SW_SHOWMINNOACTIVE)
+}
+
+pub fn is_shown(launcher: Launcher) -> bool {
+    main_window(launcher).is_some()
 }
 
 /// Windows lets only the thread that has the front give it away, so this one joins it for a moment.
@@ -114,16 +132,9 @@ fn is_open(window: HWND) -> bool {
 }
 
 fn belongs_to(window: HWND, launcher: Launcher) -> bool {
-    let mut path = [0; 1024];
-    let mut length = path.len() as u32;
-    unsafe {
-        let mut process = 0;
-        GetWindowThreadProcessId(window, Some(&mut process));
-        let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process) else { return false };
-        let read = QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, PWSTR(path.as_mut_ptr()), &mut length);
-        let _ = CloseHandle(handle);
-        read.is_ok() && is_program_of(launcher, Path::new(&String::from_utf16_lossy(&path[..length as usize])))
-    }
+    let mut process = 0;
+    unsafe { GetWindowThreadProcessId(window, Some(&mut process)) };
+    programs::path_of(process).is_some_and(|path| is_program_of(launcher, &path))
 }
 
 fn is_program_of(launcher: Launcher, path: &Path) -> bool {
@@ -140,11 +151,16 @@ fn main_window(launcher: Launcher) -> Option<HWND> {
     unsafe extern "system" fn look(window: HWND, search: LPARAM) -> BOOL {
         let search = unsafe { &mut *(search.0 as *mut Search) };
         let mut title = [0; 64];
+        let mut class = [0; 64];
         let is_it = unsafe {
             let length = GetWindowTextW(window, &mut title) as usize;
             String::from_utf16_lossy(&title[..length]) == search.title
                 && IsWindowVisible(window).as_bool()
                 && GetWindow(window, GW_OWNER).is_err()
+                && search.launcher.class().is_none_or(|wanted| {
+                    let length = GetClassNameW(window, &mut class) as usize;
+                    String::from_utf16_lossy(&class[..length]) == wanted
+                })
                 && belongs_to(window, search.launcher)
         };
         if is_it {
