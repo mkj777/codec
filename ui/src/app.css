@@ -539,7 +539,7 @@ aside > div > button:focus-visible {
 }
 @keyframes fly-up {
   from {
-    transform: translateY(60px) rotate(var(--spin));
+    transform: translateY(40px) rotate(var(--spin));
     animation-timing-function: cubic-bezier(0.2, 0.6, 0.5, 1);
   }
   55% {

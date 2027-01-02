@@ -8,11 +8,11 @@ const FLIGHT = 1150;
 const EVERY = 125;
 /** Where covers come to stand in the crate, in the order they are filled. */
 const SLOTS = [
-  { x: 0, y: 0, tilt: 1 },
-  { x: -112, y: 14, tilt: -11 },
-  { x: 57, y: 4, tilt: 6 },
-  { x: -56, y: 3, tilt: -5 },
-  { x: 113, y: 15, tilt: 12 },
+  { x: 0, y: 0, tilt: 0 },
+  { x: -76, y: 7, tilt: -6 },
+  { x: 38, y: 2, tilt: 3 },
+  { x: -38, y: 2, tilt: -3 },
+  { x: 76, y: 7, tilt: 6 },
 ];
 
 /** The first start: a greeting, then the scan with every found cover dropping into the crate. */
@@ -45,11 +45,11 @@ export function Welcome() {
   );
 }
 
-const Begin = (props: { onClick: () => void; children: string }) => (
+const Begin = (props: { onClick: () => void; children: string; small?: boolean }) => (
   <button
     data-window="page"
     onClick={props.onClick}
-    class="h-11 rounded-full bg-primary px-9 text-[14.5px] font-bold text-on-primary transition-[opacity,transform] duration-150 hover:opacity-90 active:scale-[0.985]"
+    class={`rounded-full bg-primary font-bold text-on-primary transition-[opacity,transform] duration-150 hover:opacity-90 active:scale-[0.985] ${props.small ? "h-9 px-6 text-[13px]" : "h-11 px-9 text-[14.5px]"}`}
   >
     {props.children}
   </button>
@@ -77,14 +77,14 @@ function Scan() {
   return (
     <div class="flex h-full flex-col items-center justify-center overflow-hidden">
       <Crate games={games} flows={!over} />
-      <h1 class="mt-8 text-[28px] leading-9 font-bold">{failed ? "The scan failed." : over ? "Your shelf is ready." : "Finding your games"}</h1>
-      <p class="mt-1 h-6 text-[15px] leading-6 text-muted">
+      <h1 class="mt-11 text-[24px] leading-8 font-bold">{failed ? "The scan failed." : over ? "Your shelf is ready." : "Finding your games"}</h1>
+      <p class="mt-1.5 h-5 text-[13.5px] leading-5 text-muted">
         {games.length > 0 && `${here} installed${here < games.length ? `, ${games.length - here} not installed` : ""}`}
       </p>
       <Sources games={games} />
-      <div class="mt-7 flex h-11 flex-col items-center justify-center gap-3">
+      <div class="mt-12 flex h-11 flex-col items-center justify-center gap-3">
         {over ? (
-          <Begin onClick={failed ? scan : finish}>{failed ? "Try again" : "Open library"}</Begin>
+          <Begin small onClick={failed ? scan : finish}>{failed ? "Try again" : "Open library"}</Begin>
         ) : (
           <>
             <span class="text-[13px] leading-4 text-muted">{activity}</span>
@@ -99,28 +99,28 @@ function Scan() {
 }
 
 const ICONS: Record<string, () => preact.JSX.Element> = {
-  Steam: () => <SteamMark size={18} />,
-  "Steam family": () => <UsersRound size={18} strokeWidth={1.75} />,
-  "Epic Games": () => <EpicMark size={18} />,
-  "Riot Games": () => <RiotMark size={18} />,
-  "Added manually": () => <Plus size={18} strokeWidth={1.75} />,
-  "Folders on this PC": () => <FolderOpen size={18} strokeWidth={1.75} />,
+  Steam: () => <SteamMark size={16} />,
+  "Steam family": () => <UsersRound size={16} strokeWidth={1.75} />,
+  "Epic Games": () => <EpicMark size={16} />,
+  "Riot Games": () => <RiotMark size={16} />,
+  "Added manually": () => <Plus size={16} strokeWidth={1.75} />,
+  "Folders on this PC": () => <FolderOpen size={16} strokeWidth={1.75} />,
 };
 
 /** One column for each place games came from. Keeps its height while it is empty, so that nothing moves. */
 function Sources({ games }: { games: Game[] }) {
   const rows = useMemo(() => tally(games), [games]);
   return (
-    <div class="mt-7 flex h-[122px] justify-center">
+    <div class="mt-12 flex h-[92px] max-w-[940px] justify-center">
       {rows.map(({ place, here, away }, i) => (
-        <div key={place} class={`source flex w-[152px] flex-col px-5 ${i ? "border-l border-line" : ""}`}>
-          <span class="flex items-center gap-2 text-[14px] leading-5 font-semibold whitespace-nowrap">
+        <div key={place} class={`source flex w-[172px] flex-col px-6 ${i ? "border-l border-line" : ""}`}>
+          <span class="flex items-center gap-2 text-[13px] leading-5 font-semibold whitespace-nowrap text-ink-quiet">
             {ICONS[place]()}
             {place === "Folders on this PC" ? "Other folders" : place}
           </span>
-          <span class="mt-2 text-[36px] leading-[42px] font-bold tracking-[-0.5px]">{here + away}</span>
-          <span class="mt-1 text-[14px] leading-[22px] text-ink-soft">{here} installed</span>
-          {away > 0 && <span class="text-[14px] leading-[22px] text-muted">{away} not installed</span>}
+          <span class="mt-2 text-[22px] leading-7 font-bold">{here + away}</span>
+          <span class="mt-1 text-[12.5px] leading-[18px] text-muted">{away ? `${here} installed` : "All installed"}</span>
+          {away > 0 && <span class="text-[12.5px] leading-[18px] text-muted">{away} not installed</span>}
         </div>
       ))}
     </div>
@@ -159,8 +159,8 @@ function Crate({ games, flows }: { games: Game[]; flows: boolean }) {
         key,
         cover,
         slot: key % SLOTS.length,
-        from: side * (innerWidth / 2 + 80),
-        high: -(20 + Math.random() * 90),
+        from: side * (innerWidth / 2 + 60),
+        high: -(24 + Math.random() * 56),
       };
       setFlyers((now) => [...now, flyer]);
       setTimeout(() => setFlyers((now) => now.filter((f) => f.key >= key || f.slot !== flyer.slot)), FLIGHT);
@@ -168,25 +168,25 @@ function Crate({ games, flows }: { games: Game[]; flows: boolean }) {
     return () => clearInterval(timer);
   }, [flows]);
   return (
-    <div class="relative mt-10 h-[200px] w-[364px]">
+    <div class="relative mt-6 h-[140px] w-[248px]">
       {flyers.map(({ key, cover, slot, from, high }) => {
         const { x, y, tilt } = SLOTS[slot];
         return (
-          <div key={key} class="fly-across absolute top-0 left-[130px]" style={{ "--from": `${from}px`, "--to": `${x}px` }}>
+          <div key={key} class="fly-across absolute top-0 left-[86px]" style={{ "--from": `${from}px`, "--to": `${x}px` }}>
             <img
               src={cover}
-              class="fly-up block h-[156px] w-[104px] rounded-small object-cover"
+              class="fly-up block h-[114px] w-[76px] rounded-small object-cover"
               style={{
                 "--high": `${high}px`,
                 "--to": `${y}px`,
-                "--spin": `${from < 0 ? -50 : 50}deg`,
+                "--spin": `${from < 0 ? -24 : 24}deg`,
                 "--tilt": `${tilt}deg`,
               }}
             />
           </div>
         );
       })}
-      <div class="absolute inset-x-0 bottom-0 flex h-[84px] items-center justify-center gap-2 rounded-medium border border-line-strong bg-raised text-[28px] leading-9 font-bold">
+      <div class="absolute inset-x-0 bottom-0 flex h-[56px] items-center justify-center gap-1.5 rounded-medium border border-line-strong bg-raised text-[16px] leading-6 font-bold">
         {games.length > 0 && (
           <>
             {games.length}
