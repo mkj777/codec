@@ -513,6 +513,7 @@ namespace Codec.Models
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(LibraryHero))]
         [NotifyPropertyChangedFor(nameof(DisplayedAssetsReady))]
+        [NotifyPropertyChangedFor(nameof(HeroNamesGame))]
         [property: JsonPropertyName("LibHeroCache")]
         private string? libraryHeroCache;
         [JsonIgnore]
@@ -528,6 +529,7 @@ namespace Codec.Models
         [NotifyPropertyChangedFor(nameof(LibraryLogo))]
         [NotifyPropertyChangedFor(nameof(HasLogo))]
         [NotifyPropertyChangedFor(nameof(DisplayedAssetsReady))]
+        [NotifyPropertyChangedFor(nameof(HeroNamesGame))]
         [property: JsonPropertyName("LibLogoCache")]
         private string? libraryLogoCache;
         [JsonIgnore]
@@ -535,6 +537,9 @@ namespace Codec.Models
         [JsonIgnore]
         public bool HasLogo => !string.IsNullOrWhiteSpace(LibraryLogoUrl) || !string.IsNullOrWhiteSpace(LibraryLogoCache);
         public bool DisplayedAssetsReady => HasRequiredDisplayedAssetsCached();
+        /// <summary>Epic's wide art has the title in it, unless a logo comes with it.</summary>
+        public bool HeroNamesGame =>
+            string.IsNullOrEmpty(LibraryLogoCache) && Path.GetFileName(LibraryHeroCache)?.StartsWith("epic_", StringComparison.Ordinal) == true;
 
         // library_icon
         //

@@ -63,7 +63,7 @@ namespace Codec.Services
             Hltb = new HltbService(Cache);
             GameAssets = new GameAssetService(SteamKit, ScanResources);
             GridDb = new GridDbService(GameAssets, ScanResources);
-            OfficialArt = new OfficialArtService(Cache, GameAssets, new BattleNetArtService(GameAssets));
+            OfficialArt = new OfficialArtService(Cache, GameAssets, new BattleNetArtService(GameAssets), new EpicArtService(GameAssets));
             DisplayedAssets = new DisplayedAssetService(GameAssets, GridDb, RawgDetails, SteamStore, SteamScanner.FindSteamRoot, OfficialArt);
             GameIcons = new GameIconService(GameAssets, SteamKit, Igdb, GridDb, SteamScanner.FindSteamRoot, OfficialArt);
             GameImportPipeline = new GameImportPipeline(GameName, GameDetails, SteamDetails, RawgDetails, Igdb, Hltb, DisplayedAssets, ScanResources, GameIcons, Connections.Shared.LeftOpenSince);

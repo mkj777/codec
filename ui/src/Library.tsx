@@ -161,7 +161,7 @@ const Cover = memo(({ game, says, installing }: { game: Game; says?: string; ins
   return (
     <div ref={box} class={`cover ${game.installed ? "" : "away"}`} {...menuOn(game.id)}>
       <button aria-label={game.family ? `${game.name}, Steam family` : game.name} class="face" onClick={() => set({ game: game.id, overlay: null })}>
-        <img key={game.id} src={game.cover!} onLoad={tint} />
+        <img key={game.id} src={game.cover!} data-fill onLoad={tint} />
       </button>
       {installing ? <Installing at={entry(game)} /> : hint && (says || isFinished) && <span class={`says ${says ? "always" : ""}`}>{hint}</span>}
       {game.family && <span class="family"><UsersRound size={14} strokeWidth={2} /></span>}

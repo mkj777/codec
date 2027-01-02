@@ -198,7 +198,20 @@ internal sealed partial class Session
         DateTime oldest = DateTime.UtcNow - ArtworkLifetime;
         List<Guid> stale = Read(() => _games.Where(game => !game.IsHidden && NeedsArtwork(game, oldest)).Select(game => game.Id).ToList());
         await RefreshArtworkAsync(stale, force: true);
+        await TakeOfficialArtAsync();
     }
+
+    /// <summary>A game whose launcher or Sundown's server has a cover now still shows the one a database had for it.</summary>
+    private Task TakeOfficialArtAsync() =>
+        ForEachAsync(Read(() => _games.Where(game => !game.IsHidden && game.SteamID == null).Select(game => game.Id).ToList()), async (id, _) =>
+        {
+            if (Read(() => _games.Find(item => item.Id == id)?.CreateHydrationSnapshot()) is { } copy &&
+                await _services.OfficialArt.FindCoverAsync(copy) is { } cover &&
+                !string.Equals(cover, copy.LibraryCapsuleCache, StringComparison.OrdinalIgnoreCase))
+            {
+                await RefreshArtworkAsync([id], force: false);
+            }
+        });
 
     /// <param name="force">Asks for pictures that are already here as well.</param>
     private Task RefreshArtworkAsync(IEnumerable<Guid> games, bool force) =>
@@ -239,15 +252,9 @@ internal sealed partial class Session
 
     private static bool NeedsArtwork(Game game, DateTime oldest) =>
         HasLostArtwork(game) ||
-        LacksBattleNetArt(game) ||
         IsMissingOrOld(game.LibraryCapsuleCache, oldest) ||
         ((game.HasHeroAssetSource || !string.IsNullOrWhiteSpace(game.LibraryHeroUrl)) && IsMissingOrOld(game.LibraryHeroCache, oldest)) ||
         ((game.HasLogoAssetSource || !string.IsNullOrWhiteSpace(game.LibraryLogoUrl)) && IsMissingOrOld(game.LibraryLogoCache, oldest));
-
-    /// <summary>A game that Battle.net took over still has the cover a database had for it.</summary>
-    private static bool LacksBattleNetArt(Game game) =>
-        game is { IsBattleNetLaunchTarget: true, SteamID: null } &&
-        !Path.GetFileName(game.LibraryCapsuleCache ?? string.Empty).StartsWith("battlenet_", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsMissingOrOld(string? path, DateTime oldest)
     {

@@ -689,8 +689,7 @@ namespace Codec.Services.Fetching
             PruneSuperseded(assetType, keepPath, name => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
 
         /// <summary>Takes a file from this PC into the asset cache, once per name.</summary>
-        /// <param name="write">Writes the copy from the source, when it is not to be the same.</param>
-        public string CacheFile(string assetType, string name, string source, Action<string, string>? write = null)
+        public string CacheFile(string assetType, string name, string source)
         {
             string directory = assetType switch
             {
@@ -708,10 +707,7 @@ namespace Codec.Services.Fetching
             string temp = path + $".{Guid.NewGuid():N}.tmp";
             try
             {
-                if (write == null)
-                    File.Copy(source, temp);
-                else
-                    write(source, temp);
+                File.Copy(source, temp);
                 File.Move(temp, path, overwrite: true);
             }
             finally

@@ -1,7 +1,4 @@
 using System.Diagnostics;
-using System.Drawing;
-using System.Drawing.Imaging;
-using System.Runtime.InteropServices;
 using Codec.Models;
 using Codec.Services.Scanning.Scanners;
 
@@ -33,9 +30,9 @@ public sealed class BattleNetArtService(GameAssetService assets, Func<string>? c
         try
         {
             string name = $"battlenet_{game.BattleNetUid}_{kind}_{Path.GetFileName(file.Path)[..12]}{file.Extension}";
-            return await Task.Run(() => assets.CacheFile(folder, name, file.Path, kind switch { "cover" => Narrow, "logo" => Trim, _ => null }), cancellationToken).ConfigureAwait(false);
+            return await Task.Run(() => assets.CacheFile(folder, name, file.Path), cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or ExternalException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Debug.WriteLine($"[Art] Battle.net's picture could not be copied: {ex.Message}");
             return null;
@@ -64,44 +61,5 @@ public sealed class BattleNetArtService(GameAssetService assets, Func<string>? c
         {
             _turn.Release();
         }
-    }
-
-    /// <summary>Battle.net's covers are 3:4, those of the library 2:3 like Steam's, so the sides go.</summary>
-    private static void Narrow(string source, string destination)
-    {
-        using var cover = new Bitmap(source);
-        int width = Math.Min(cover.Width, cover.Height * 2 / 3);
-        using Bitmap cut = cover.Clone(new Rectangle((cover.Width - width) / 2, 0, width, cover.Height), PixelFormat.Format24bppRgb);
-        // The format of the source stays, which is what the name of the copy says.
-        cut.Save(destination, cover.RawFormat);
-    }
-
-    /// <summary>Battle.net's logos stand in the middle of a large empty picture.</summary>
-    private static void Trim(string source, string destination)
-    {
-        using var logo = new Bitmap(source);
-        var whole = new Rectangle(0, 0, logo.Width, logo.Height);
-        var pixels = new int[logo.Width * logo.Height];
-        BitmapData data = logo.LockBits(whole, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-        try
-        {
-            Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
-        }
-        finally
-        {
-            logo.UnlockBits(data);
-        }
-
-        int left = logo.Width, top = logo.Height, right = -1, bottom = -1;
-        for (int i = 0; i < pixels.Length; i++)
-        {
-            if ((uint)pixels[i] >> 24 <= 8)
-                continue;
-            (int x, int y) = (i % logo.Width, i / logo.Width);
-            (left, top, right, bottom) = (Math.Min(left, x), Math.Min(top, y), Math.Max(right, x), Math.Max(bottom, y));
-        }
-
-        using Bitmap cut = logo.Clone(right < 0 ? whole : Rectangle.FromLTRB(left, top, right + 1, bottom + 1), PixelFormat.Format32bppArgb);
-        cut.Save(destination, ImageFormat.Png);
     }
 }

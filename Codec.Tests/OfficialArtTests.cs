@@ -151,6 +151,28 @@ public sealed class OfficialArtTests : IDisposable
         Assert.DoesNotContain(changed.Keys, key => key.Item1 == whole.Id || key.Item2 == "IsFavorite");
     }
 
+    [Theory]
+    [InlineData("catalog-cache.json")]
+    [InlineData("catcache.bin")]
+    public async Task AGameOfEpic_GetsEpicsPictures_InTheSizeThatIsShown(string catalog)
+    {
+        const string item = """
+            {"id":"otter-item","releaseInfo":[{"appId":"Otter"}],"keyImages":[
+              {"type":"DieselGameBox","url":"https://epic.example/wide.jpg"},{"type":"DieselGameBoxTall","url":"https://epic.example/tall.jpg"}]}
+            """;
+        string file = Path.Combine(_root, catalog);
+        File.WriteAllText(file, catalog.EndsWith(".bin") ? Convert.ToBase64String(Encoding.UTF8.GetBytes($"[{item}]")) : "{\"items\":{\"otter-item\":{\"item\":" + item + "}}}");
+        var epic = new EpicArtService(Assets(), () => [file]);
+        var game = new Game { Name = "Otter", ImportedFrom = "Epic Games", EpicAppId = "Otter" };
+
+        var cover = await epic.FindAsync(game, "cover", Ct);
+        var hero = await epic.FindAsync(game, "hero", Ct);
+
+        Assert.Equal("https://epic.example/tall.jpg?resize=1&h=900", File.ReadAllText(cover!.Path!));
+        Assert.Equal("https://epic.example/wide.jpg?resize=1&w=1920", File.ReadAllText(hero!.Path!));
+        Assert.Null(await epic.FindAsync(game, "logo", Ct));
+    }
+
     private OfficialArtService Official() => new(new MetadataCache(null, Path.Combine(_root, "Cache"), Web()), Assets());
 
     private DisplayedAssetService Displayed() => new(

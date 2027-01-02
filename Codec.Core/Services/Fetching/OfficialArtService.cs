@@ -7,10 +7,11 @@ using static Codec.Services.Fetching.GameAssetService;
 namespace Codec.Services.Fetching;
 
 /// <summary>
-/// Official art for games that no database covers well. A Battle.net game has its own on this PC; for the others
-/// Sundown's server knows which games these are, so another one needs no new version of the app.
+/// The art a game gets before the databases are asked. A Battle.net game has its own on this PC. Sundown's server
+/// knows which games no database covers well, so another one needs no new version of the app. The other games of
+/// Epic's launcher have Epic's art.
 /// </summary>
-public sealed class OfficialArtService(MetadataCache cache, GameAssetService assets, BattleNetArtService? battleNet = null)
+public sealed class OfficialArtService(MetadataCache cache, GameAssetService assets, BattleNetArtService? battleNet = null, EpicArtService? epic = null)
 {
     private static readonly TimeSpan ListLifetime = TimeSpan.FromDays(1);
     private Task<Dictionary<string, JsonElement>>? _games;
@@ -42,7 +43,7 @@ public sealed class OfficialArtService(MetadataCache cache, GameAssetService ass
             !(await ListAsync().ConfigureAwait(false)).TryGetValue(game.Name.Trim(), out JsonElement art) ||
             !art.TryGetProperty(kind, out JsonElement address))
         {
-            return null;
+            return epic == null ? null : await epic.FindAsync(game, kind, cancellationToken).ConfigureAwait(false);
         }
 
         string url = CodecServer.Url(address.GetString()!);
