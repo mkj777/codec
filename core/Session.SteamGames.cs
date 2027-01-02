@@ -8,7 +8,7 @@ namespace Codec.Host;
 internal sealed partial class Session
 {
     /// <summary>
-    /// Takes over what Steam's own files say about the games of its account. Without <paramref name="adds"/> only for games the
+    /// Takes over what Steam's own files say about the games of its account and how far the player is with them. Without <paramref name="adds"/> only for games the
     /// library has already. Files that cannot be read change nothing.
     /// </summary>
     private async Task SyncSteamAsync(bool adds)
@@ -18,7 +18,12 @@ internal sealed partial class Session
         {
             if (SteamLocalLibrary.Read() is not { } found)
                 return;
-            IReadOnlyList<SteamLibraryInstalls>? installs = adds ? await new SteamScanner().ReadLibraryInstallsAsync() : null;
+            var scanner = new SteamScanner();
+            IReadOnlyList<SteamLibraryInstalls>? installs = adds ? await scanner.ReadLibraryInstallsAsync() : null;
+            IReadOnlyDictionary<int, DateTime> lastPlayed = await scanner.ReadLastPlayedAsync(found.Account.SteamId64);
+            IEnumerable<int> appIds = Read(() => _games.Select(game => game.SteamID).OfType<int>().ToList()).Concat(found.Games.Select(game => game.AppId));
+            IReadOnlyDictionary<int, SteamAchievements> achievements = SteamLocalLibrary.ReadAchievements(found.Account, appIds);
+            bool isOtherAccount = _settings.SteamId64 is { } before && before != found.Account.SteamId64;
             Change(() =>
             {
                 IReadOnlyList<Game> added = SteamLibrary.Take(found, _games, installs);
@@ -28,6 +33,7 @@ internal sealed partial class Session
                     foreach (Game game in added)
                         Complete(game.Id, isAwaited: false);
                 }
+                SteamLibrary.TakeProgress(_games, lastPlayed, achievements, isOtherAccount);
                 return _games;
             });
             if (!string.IsNullOrEmpty(found.Account.Name))

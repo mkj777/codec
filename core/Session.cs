@@ -203,7 +203,7 @@ internal sealed partial class Session
                 Start("Steam", DisconnectSteamAsync);
                 break;
             case "achievements":
-                Start("achievements", RefreshAchievementsAsync);
+                Start("achievements", () => SyncSteamAsync(_settings.OnboardingCompleted));
                 break;
             case "update":
                 bool asked = Flag("asked");

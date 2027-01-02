@@ -38,6 +38,20 @@ public static class SteamLocalLibrary
     public static SteamAccountGames? Read() =>
         SteamScanner.FindSteamRoot() is { } root && FindAccount(root) is { } account ? Read(root, account) : null;
 
+    /// <summary>How far the account is with the achievements of these games, as far as Steam has looked that up on this PC.</summary>
+    public static IReadOnlyDictionary<int, SteamAchievements> ReadAchievements(SteamAccount account, IEnumerable<int> appIds)
+    {
+        var found = new Dictionary<int, SteamAchievements>();
+        if (SteamScanner.FindSteamRoot() is not { } root)
+            return found;
+        foreach (int appId in appIds.Distinct())
+        {
+            if (SteamAchievements.Read(root, account.Id, appId) is { } reached)
+                found.Add(appId, reached);
+        }
+        return found;
+    }
+
     internal static SteamAccountGames? Read(string root, SteamAccount account)
     {
         IReadOnlyList<SteamLicense> licenses;

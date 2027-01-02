@@ -175,7 +175,7 @@ export function begin(start: Start) {
   if (unreadable)
     notify({ id: "library", kind: "error", text: "Library could not be read", detail: "Nothing was deleted. Restart Sundown to try again.", closes: true });
   if (start.outcome === "recovered") notify({ id: "library", kind: "info", text: "Library restored from backup", closes: true });
-  setInterval(() => !now().hidden && isConnected(now()) && tell("core", { do: "achievements" }), HALF_AN_HOUR);
+  setInterval(() => !now().hidden && !now().quiet && tell("core", { do: "achievements" }), HALF_AN_HOUR);
 }
 
 const HALF_AN_HOUR = 30 * 60_000;

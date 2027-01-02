@@ -2,6 +2,7 @@ using System.IO.Pipelines;
 using Codec.Host;
 using Codec.Models;
 using Codec.Services;
+using Codec.Services.Steam;
 using Codec.Services.Storage;
 using Xunit;
 
@@ -46,19 +47,23 @@ public sealed class WorkProcessTests
 
     [Fact(Timeout = 20_000)]
     [Trait("Story", "US-061")]
+    [Trait("Story", "US-062")]
     public async Task TheLibraryFollowsTheAccount_AndStaysWhileItsFilesCannotBeRead()
     {
         using MadeUpSteam steam = new MadeUpSteam().License(10).Lent(20).Game(10, "Mine").Game(20, "Lent");
         steam.SignIn(MadeUpSteam.Account);
+        steam.Achievements(10, (8, 0b101));
         steam.Write();
         static Game Entry(int id, bool isOwned) => new() { Name = "Game", SteamID = id, ImportedFrom = "Steam", IsSteamOwned = isOwned, IsInstalled = false, IsFullyImported = true };
         List<Game> games = [Entry(10, isOwned: false), Entry(20, isOwned: true), Entry(30, isOwned: true)];
-        var settings = new AppSettings();
+        (games[2].SteamAchievementsUnlocked, games[2].SteamAchievementsTotal) = (1, 5);
+        var settings = new AppSettings { SteamId64 = new SteamAccount(1002, "").SteamId64 };
 
         await SyncAsync(games, settings);
 
         Assert.Equal([(true, false), (false, true), (false, false)], games.Select(game => (game.IsSteamOwned, game.IsSteamFamily)));
         Assert.Equal(("Player Ü", true), (settings.SteamAccountName, settings.KnowsSteamLibrary));
+        Assert.Equal([(2, 8), (null, null), (null, null)], games.Select(game => (game.SteamAchievementsUnlocked, game.SteamAchievementsTotal)));
 
         File.WriteAllText(steam.LicenseFile, "damaged");
         await SyncAsync(games, settings);
