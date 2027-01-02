@@ -14,6 +14,13 @@ internal sealed partial class Session
     private volatile CancellationTokenSource? _steamCancellation;
     private volatile bool _steamProgressEnded;
 
+    /// <summary>
+    /// Whether the sync may take a game for the one with its number on Steam. An Epic game only stands in for it while it is
+    /// installed and Steam has no entry of its own.
+    /// </summary>
+    private bool CountsForSteam(Game game) =>
+        !game.IsEpicLaunchTarget || (game.IsInstalled && !_games.Any(other => other.IsSteamLaunchTarget && other.SteamID == game.SteamID));
+
     private bool IsSteamConnected => !string.IsNullOrWhiteSpace(_settings.SteamAccountName) && _services.SteamLibrary.HasStoredToken;
 
     private void ReportSteam(string state, bool background, string? message = null, int done = 0, int total = 0) =>
@@ -61,7 +68,7 @@ internal sealed partial class Session
             SteamSyncResult result = await _services.SteamLibrary.SyncAsync(
                 () =>
                 {
-                    library = Copies();
+                    library = Copies(CountsForSteam);
                     scanActive = IsImporting;
                     return Task.FromResult<IReadOnlyList<Game>>(library);
                 },
@@ -167,7 +174,7 @@ internal sealed partial class Session
         try
         {
             SteamAchievementRefreshResult result = await _services.SteamLibrary.RefreshAchievementsAsync(
-                Copies(), account, _settings.SteamAchievementsRetryAfterUtc, ApplyAchievementsAsync,
+                Copies(CountsForSteam), account, _settings.SteamAchievementsRetryAfterUtc, ApplyAchievementsAsync,
                 cancellationToken: cancellation.Token);
             if (_settings.SteamId64 != account)
                 return;
@@ -188,7 +195,7 @@ internal sealed partial class Session
     {
         Change(() => updates.Select(update =>
         {
-            Game? game = _games.Find(item => item.SteamID == update.AppId);
+            Game? game = _games.Find(item => item.SteamID == update.AppId && CountsForSteam(item));
             if (game != null)
                 update.ApplyTo(game);
             return game;
@@ -213,7 +220,7 @@ internal sealed partial class Session
                 Merge(existing);
                 return existing;
             }
-            if (fresh.SteamID is int appId && _games.Find(game => game.SteamID == appId) is { } scanned)
+            if (fresh.SteamID is int appId && _games.Find(game => game.SteamID == appId && CountsForSteam(game)) is { } scanned)
             {
                 if (fresh.IsFullyImported)
                 {

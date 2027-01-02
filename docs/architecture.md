@@ -62,9 +62,26 @@ While the greeting of a first start is on screen, the interface sends `prepare`:
 
 `app/src/steam.rs` lets Windows report writes in the `steamapps` folder of every Steam library and sleeps until then, so it costs nothing while Steam rests. It waits a second for Steam to finish writing and compares which games have a manifest whose `StateFlags` say that every file is there. Only when that differs does it send `installs`, and the core checks the Steam games as it does after every start. Which games are on their way goes straight to the interface as `installing` and is never stored. Steam's own count of the bytes stays at 0 until the end, so `download.rs` adds up the chunks that Steam lists beside the download (`downloading/state_<app>_<depot>.patch`) with the sizes from its depot manifests (`depotcache`). The gigabytes count what is loaded, the share what lies unpacked in the files, as in Steam. Both formats are undocumented: when one changes, only the numbers are missing. It looks every few seconds while a download moves, and less and less often while it waits. A library that is missing keeps what was last seen of it and is looked for once a minute.
 
-Steam comes to the front to ask where to install a game. It writes the manifest once that is answered, which is the sign for `focus.rs` to bring Sundown back and close Steam's window, but only for a game Sundown asked for and only while Steam still is in front.
+Steam comes to the front to ask where to install a game. It writes the manifest once that is answered, which is the sign for `focus.rs` to bring Sundown back and close Steam's window, but only for a game Sundown asked for and only while Steam still is in front. After an uninstall the sign is the core's word that the game is gone. Epic's window is minimized instead of closed, since nothing says that the launcher keeps running without it.
 
 The variable `CODEC_STEAM` names another folder as Steam's, which is how `scripts/steam.mjs` stands in for it.
+
+## Following Epic
+
+Every launcher has a watcher of its own, which reports `installing` and `installs` under its own name and never touches what another one said. A game is named by its launcher and the id it has there. A new launcher adds itself to `Launcher` (`install.rs`), `FOLLOWED` (`main.rs`), the launchers in `Session.cs` and those in `shelf.ts`.
+
+`epic.rs` follows the new Epic Games Launcher, whose folder stands in the registry (`HKCU\Software\Epic Games\EpicGamesLauncher`, `AppDataPath`). `EpicLauncherFiles` reads the same files in the core:
+
+- `installations.jsonl` logs what is installed. The last line of an installation counts, and the file is always read whole because the launcher also writes it anew. With a line or a file that cannot be read, no game counts as removed.
+- `cache/prod/catalog-cache.json` tells games from add-ons, engines and mod kits.
+- `cache/prod/account/<account>/library-cache.json` lists the owned games. The account written last counts.
+- `download/queue.json` names the running installs and their folders, but not how far they are. So the watcher adds up the files in that folder, every two seconds and less often for a game with many files, and only while a first install is active.
+
+None of this is documented by Epic. When a format changes, games keep their last state. The `auth` folder, tokens and the sealed parts of these files are not read. The old launcher's manifests in `ProgramData` still count; its games can be found and started, but not installed or uninstalled from Sundown.
+
+After every change `installs` runs `EpicLibrary`: entries get their ids and folder from Epic, what the folder search had found becomes Epic's, and the rest is added. An Epic game that is only owned never counts as a copy of another game, neither for a scan nor for the Steam sync.
+
+The variable `CODEC_EPIC` names another folder as the launcher's, also for the old manifests, which then lie in its `Manifests`. `scripts/epic.mjs` builds one.
 
 ## Starting with Windows
 

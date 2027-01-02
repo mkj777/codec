@@ -1,8 +1,10 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Instant;
+
+use crate::install::Pace;
 
 /// The name a chunk has at Steam: the SHA-1 of its content.
 type Name = [u8; 20];
@@ -13,8 +15,6 @@ const HEAD: u64 = 24;
 const RECORD: usize = 24;
 const PATCH: &[u8] = b"MO42";
 const MANIFEST: u32 = 0x71f6_17d0;
-/// The speed is that of the last seconds, because the chunks arrive in bursts.
-const SPAN: Duration = Duration::from_secs(10);
 
 /// An amount of data in bytes: as it is loaded, and as it lies in the files of the game afterwards. Steam's share of an
 /// installation counts the second.
@@ -38,23 +38,6 @@ struct Part {
     missing: HashMap<Name, Amount>,
     read: u64,
     done: Amount,
-}
-
-/// How many bytes were loaded at which time.
-#[derive(Default)]
-struct Pace(VecDeque<(Instant, u64)>);
-
-impl Pace {
-    /// The bytes per second up to now.
-    fn speed(&mut self, now: Instant, loaded: u64) -> u64 {
-        self.0.push_back((now, loaded));
-        while self.0.get(1).is_some_and(|(time, _)| now - *time >= SPAN) {
-            self.0.pop_front();
-        }
-        let (time, before) = self.0[0];
-        let seconds = (now - time).as_secs_f64();
-        if seconds < 1.0 { 0 } else { (loaded.saturating_sub(before) as f64 / seconds) as u64 }
-    }
 }
 
 /// How much Steam has loaded of the games on their way. Its own count in the app manifest stays at 0 until the end, but
@@ -228,15 +211,5 @@ mod tests {
         downloads.keep(|id| id != 620);
         assert_eq!(downloads.done(&steam, &library, 620).0, amount(300, 600));
         assert!(chunks(&manifest[..40]).is_none());
-    }
-
-    #[test]
-    fn us_041_the_speed_follows_the_last_seconds() {
-        let (mut pace, begin) = (Pace::default(), Instant::now());
-        let mut at = |seconds, loaded| pace.speed(begin + Duration::from_secs(seconds), loaded);
-        assert_eq!(at(0, 5000), 0);
-        assert_eq!(at(3, 5300), 100);
-        assert_eq!(at(10, 7000), 200);
-        assert_eq!(at(20, 7000), 0);
     }
 }

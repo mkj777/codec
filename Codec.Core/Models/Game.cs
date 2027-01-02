@@ -127,6 +127,13 @@ namespace Codec.Models
         [NotifyPropertyChangedFor(nameof(LaunchOptionsDisplay))]
         [NotifyPropertyChangedFor(nameof(CanLaunch))]
         private string? epicAppId;
+
+        /// <summary>With the item id and the app id, how the new Epic Games Launcher names a game it can install.</summary>
+        [ObservableProperty]
+        private string? epicNamespace;
+
+        [ObservableProperty]
+        private string? epicItemId;
         [ObservableProperty] private int? rawgID;
         [ObservableProperty] private string? rawgSlug;
         [property: JsonPropertyName("IgdbId")]
@@ -1037,6 +1044,8 @@ namespace Codec.Models
                 SteamID = SteamID,
                 SteamMetadataAppId = SteamMetadataAppId,
                 EpicAppId = EpicAppId,
+                EpicNamespace = EpicNamespace,
+                EpicItemId = EpicItemId,
                 RawgID = RawgID,
                 RawgSlug = RawgSlug,
                 IgdbId = IgdbId,
@@ -1118,6 +1127,8 @@ namespace Codec.Models
             SteamID = source.SteamID;
             SteamMetadataAppId = source.SteamMetadataAppId;
             EpicAppId = source.EpicAppId;
+            EpicNamespace = source.EpicNamespace;
+            EpicItemId = source.EpicItemId;
             RawgID = source.RawgID;
             RawgSlug = source.RawgSlug;
             IgdbId = source.IgdbId;

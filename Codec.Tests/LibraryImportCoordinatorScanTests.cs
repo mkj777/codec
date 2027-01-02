@@ -244,6 +244,31 @@ namespace Codec.Tests
             }
         }
 
+        [Theory]
+        [Trait("Story", "US-050")]
+        [InlineData("Epic Games", "Steam", true, 1)]
+        [InlineData("Steam", "Epic Games", true, 1)]
+        [InlineData("Heuristic Scan", "Epic Games", false, 1)]
+        [InlineData("Heuristic Scan", "Epic Games", true, 0)]
+        public async Task AGameWithTheSameNumberOnSteam_IsOnlyDeniedWhenItIsTheSameCopy(string source, string known, bool isInstalled, int imported)
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "codec-scan-tests");
+            var game = new Game { Name = "Otter", FolderLocation = Path.Combine(folder, "one"), SteamID = 7, ImportedFrom = known, IsInstalled = isInstalled };
+            game.EpicAppId = known == "Epic Games" ? "Otter" : null;
+            var candidate = new ValidatedScanCandidate(
+                SteamAppId: 7, GameName: "Otter", RawgId: null, ImportSource: source, ExecutablePath: Path.Combine(folder, "two", "otter.exe"),
+                FolderLocation: Path.Combine(folder, "two"), EpicAppId: source == "Epic Games" ? "Otter" : null);
+
+            var pipeline = new FakePipeline(AddGame);
+            var (coordinator, _) = Create(pipeline, new FakeScanSource((_, ct) => FakeScanSource.Yield([candidate], ct)), [game]);
+            using (coordinator)
+            {
+                await RunScanAsync(coordinator);
+
+                Assert.Equal(imported, pipeline.CallCount);
+            }
+        }
+
         [Fact]
         public async Task ExecutableBesideHeuristicGameWithMetadataSteamId_IsStillImported()
         {

@@ -356,7 +356,9 @@ namespace Codec.Services.Importing
 
             var batch = candidate.LogBatch;
             batch?.Log($"ENQUEUE source={candidate.ImportSource} exe={candidate.ExecutablePath} lnk={candidate.LaunchScriptPath} epic={candidate.EpicAppId} metadata='{candidate.MetadataLookupName ?? "-"}'");
-            var librarySnapshot = await _librarySnapshotProvider().ConfigureAwait(false);
+            bool isEpicGame = !string.IsNullOrWhiteSpace(candidate.EpicAppId);
+            var wholeLibrary = await _librarySnapshotProvider().ConfigureAwait(false);
+            var librarySnapshot = Comparable(isEpicGame, candidate.ImportSource == PlatformSourceNames.Steam, wholeLibrary);
 
             bool hasExe = !string.IsNullOrWhiteSpace(candidate.ExecutablePath);
             string reservationKey = GetReservationKey(candidate);
@@ -382,10 +384,9 @@ namespace Codec.Services.Importing
                 return;
             }
 
-            if (!string.IsNullOrWhiteSpace(candidate.EpicAppId) &&
-                librarySnapshot.Any(g => string.Equals(g.EpicAppId, candidate.EpicAppId, StringComparison.OrdinalIgnoreCase)))
+            if (isEpicGame && EpicGameDuplicateHelper.IsDuplicateGame(candidate.EpicAppId!, candidate.FolderLocation, wholeLibrary))
             {
-                batch?.Flush("✗ DENIED", $"epic id {candidate.EpicAppId} already in library");
+                batch?.Flush("✗ DENIED", $"epic id {candidate.EpicAppId} or its folder already in library");
                 IncrementSkipped();
                 return;
             }
@@ -625,15 +626,23 @@ namespace Codec.Services.Importing
             }
         }
 
+        /// <summary>
+        /// The games one from a launcher is compared with by more than its own id. An Epic game and a Steam game are never
+        /// the same entry, and a game that is only owned on Epic is no copy at all.
+        /// </summary>
+        internal static IReadOnlyCollection<Game> Comparable(bool isEpicGame, bool isSteamGame, IEnumerable<Game> library) =>
+            isEpicGame ? [] : library.Where(game => !EpicGameDuplicateHelper.IsOnlyOwned(game) && !(isSteamGame && game.IsEpicLaunchTarget)).ToList();
+
         internal static bool IsAnyTheSameGame(Game candidate, IEnumerable<Game> library)
         {
+            if (candidate.IsEpicLaunchTarget)
+                return EpicGameDuplicateHelper.IsDuplicateGame(candidate.EpicAppId!, candidate.FolderLocation, library);
+            library = Comparable(false, candidate.IsSteamLaunchTarget, library);
             bool allowSharedMetadataIdentity = candidate.IsSteamLaunchTarget && candidate.UsesAlternateMetadataLookupName;
             return library.Any(existing =>
                 (!string.IsNullOrWhiteSpace(candidate.Executable) &&
                  string.Equals(existing.Executable, candidate.Executable, StringComparison.OrdinalIgnoreCase)) ||
                 (candidate.SteamID.HasValue && existing.SteamID == candidate.SteamID) ||
-                (!string.IsNullOrWhiteSpace(candidate.EpicAppId) &&
-                 string.Equals(existing.EpicAppId, candidate.EpicAppId, StringComparison.OrdinalIgnoreCase)) ||
                 RiotGameDuplicateHelper.IsDuplicateGame(candidate.ImportedFrom, candidate.FolderLocation, candidate.LaunchScript, new[] { existing }) ||
                 (!allowSharedMetadataIdentity && !existing.IsMovedInstallOf(candidate) &&
                  candidate.IgdbId.HasValue && existing.IgdbId == candidate.IgdbId) ||

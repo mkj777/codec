@@ -1,28 +1,19 @@
 use std::collections::{BTreeMap, HashMap};
-use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use serde::Serialize;
-use windows::Win32::Foundation::HANDLE;
-use windows::Win32::Storage::FileSystem::{
-    FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE, FindCloseChangeNotification, FindFirstChangeNotificationW,
-};
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW};
-use windows::Win32::System::Threading::{INFINITE, WaitForMultipleObjects};
-use windows::core::{PCWSTR, w};
+use windows::core::w;
 
+use crate::bells::{ABSENCE, Bells};
 use crate::download::{Amount, Downloads};
+use crate::install::{Install, Launcher, News, Tell};
 use crate::launch::is_steam_running;
 
 /// Steam writes several files in a row, and it writes again and again while it downloads.
 const SETTLE: Duration = Duration::from_secs(1);
-/// How often to look whether a library is back, on a drive that was unplugged for example.
-const ABSENCE: Duration = Duration::from_secs(60);
 /// How often to look how far a download is, for as long as it moves.
 const PROGRESS: Duration = Duration::from_secs(2);
-/// Windows waits for no more at once.
-const MOST: usize = 64;
 /// Set in StateFlags once every file is there; it stays set while an update waits or loads.
 const FULLY_INSTALLED: u32 = 4;
 /// Uninstalled, paused and uninstalling: no game is on its way.
@@ -35,32 +26,11 @@ enum State {
     Away,
 }
 
-/// A game on its way, by its Steam id: how many bytes of it are loaded, and which share of it is installed, from 0 to 1.
-/// `total` is 0 until Steam knows it.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct Install {
-    pub id: u32,
-    pub done: u64,
-    pub total: u64,
-    pub share: f64,
-    /// Bytes per second.
-    pub speed: u64,
-}
-
 /// The manifests in one library by file name, and how far their games are. None: it cannot be read right now.
 type Manifests = BTreeMap<String, Option<State>>;
 
 fn installed(manifests: &Manifests) -> impl Iterator<Item = &String> {
     manifests.iter().filter(|(_, state)| **state == Some(State::Installed)).map(|(name, _)| name)
-}
-
-/// What the watch has to say.
-#[derive(Debug, PartialEq)]
-pub enum News {
-    /// A game was installed or removed.
-    Changed,
-    /// All games that Steam is installing now.
-    Installing(Vec<Install>),
 }
 
 /// Where Steam says it is. The variable CODEC_STEAM names another folder, a made-up one for example.
@@ -174,38 +144,9 @@ impl Seen {
     }
 }
 
-/// Tells when something in one of the folders changes.
-struct Bells(Vec<HANDLE>);
-
-impl Bells {
-    fn hang(folders: &[PathBuf]) -> Self {
-        let bells = folders.iter().take(MOST).filter_map(|folder| {
-            let path: Vec<u16> = folder.as_os_str().encode_wide().chain([0]).collect();
-            let what = FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE;
-            unsafe { FindFirstChangeNotificationW(PCWSTR(path.as_ptr()), false, what) }.ok()
-        });
-        Self(bells.collect())
-    }
-
-    fn wait(&self, longest: Option<Duration>) {
-        if self.0.is_empty() {
-            return std::thread::sleep(longest.unwrap_or(ABSENCE));
-        }
-        unsafe { WaitForMultipleObjects(&self.0, false, longest.map_or(INFINITE, |time| time.as_millis() as u32)) };
-    }
-}
-
-impl Drop for Bells {
-    fn drop(&mut self) {
-        for bell in &self.0 {
-            let _ = unsafe { FindCloseChangeNotification(*bell) };
-        }
-    }
-}
-
 /// Tells whenever Steam begins or finishes installing a game or has removed one. Sleeps until Windows reports that
 /// something in a library folder was written.
-pub fn watch(tell: impl Fn(News) + Send + 'static) {
+pub fn watch(tell: Tell) {
     std::thread::spawn(move || follow(root, tell));
 }
 
@@ -234,7 +175,8 @@ fn follow(root: impl Fn() -> Option<PathBuf>, tell: impl Fn(News)) {
             for (library, id, total) in on_their_way {
                 let (done, speed) = downloads.done(steam.as_deref().unwrap_or(library), library, id);
                 let share = (done.placed as f64 / total.placed.max(1) as f64).min(1.0);
-                installing.push(Install { id, done: done.loaded.min(total.loaded), total: total.loaded, share, speed });
+                let (done, total) = (done.loaded.min(total.loaded), total.loaded);
+                installing.push(Install { launcher: Launcher::Steam, id: id.to_string(), done, total, share, speed });
             }
         }
         // One that waits in Steam's queue is looked at less and less often.
@@ -243,7 +185,7 @@ fn follow(root: impl Fn() -> Option<PathBuf>, tell: impl Fn(News)) {
             told = installing.clone();
             tell(News::Installing(installing));
         }
-        let is_partial = !whole || bells.0.len() < folders.len() || folders.is_empty();
+        let is_partial = !whole || bells.count() < folders.len() || folders.is_empty();
         bells.wait(if is_left { Some(pause) } else { is_partial.then_some(ABSENCE) });
         std::thread::sleep(SETTLE);
     }
@@ -324,7 +266,7 @@ mod tests {
         write(&folders[0], 620, 4);
         assert_eq!(next(), News::Changed);
         write(&folders[1], 400, 1026);
-        assert_eq!(next(), News::Installing(vec![Install { id: 400, done: 0, total: 0, share: 0.0, speed: 0 }]));
+        assert_eq!(next(), News::Installing(vec![Install { launcher: Launcher::Steam, id: "400".into(), done: 0, total: 0, share: 0.0, speed: 0 }]));
         write(&folders[1], 400, 4);
         assert_eq!((next(), next()), (News::Changed, News::Installing(vec![])));
         assert!(told.recv_timeout(Duration::from_millis(1500)).is_err());

@@ -4,8 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import { Franchise, timeline } from "./Franchise";
 import { GameSettings } from "./GameSettings";
 import { Media } from "./Media";
-import { ask, type PictureTones } from "./native";
+import { ask, type PictureTones, toGame } from "./native";
 import { Hairline, IconButton, openLink, Reveal, usePulse } from "./parts";
+import { entry, launcherOf } from "./shelf";
 import { type Detail, play, set, share, useApp, useLaunch, useProgress } from "./store";
 import { controller, count, date, platforms, playtime, sizeOf, speed } from "./text";
 
@@ -45,7 +46,8 @@ const shade = (light = 0, strongest: number) =>
   Math.min(1, Math.max(0, (light - 0.22) / 0.4)) * strongest;
 
 const answers = { play: ["Launching", 12_000], install: ["Requesting", 4000], failed: ["Failed", 1400] } as const;
-const tips = { play: "Launch game", install: "Install through Steam", installing: "Steam is installing it", broken: "Missing launch target", none: "" };
+const tips = (launcher = "") =>
+  ({ play: "Launch game", install: `Install through ${launcher}`, installing: `${launcher} is installing it`, broken: "Missing launch target", none: "" });
 
 function PlayButton({ game }: { game: Detail }) {
   const [pulse, answer] = usePulse();
@@ -60,7 +62,7 @@ function PlayButton({ game }: { game: Detail }) {
     const timer = setTimeout(() => setFeedback(null), answers[feedback][1]);
     return () => clearTimeout(timer);
   }, [feedback]);
-  const progress = useProgress(Number(game.SteamID));
+  const progress = useProgress(entry(toGame(game)));
   if (!launch || launch === "none") return null;
   const installing = launch === "installing";
   const busy = installing || feedback === "play" || feedback === "install";
@@ -68,7 +70,7 @@ function PlayButton({ game }: { game: Detail }) {
   return (
     <button
       disabled={busy}
-      data-tip={feedback && !installing ? "" : tips[launch]}
+      data-tip={feedback && !installing ? "" : tips(launcherOf(String(game.ImportedFrom ?? ""))?.name)[launch]}
       onClick={() => {
         // Blitz also reports clicks on a disabled button.
         if (busy) return;

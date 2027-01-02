@@ -1,17 +1,21 @@
 #![windows_subsystem = "windows"]
 
 mod autostart;
+mod bells;
 mod calm;
 mod core;
 mod download;
 mod focus;
+mod epic;
 mod file;
+mod install;
 mod launch;
 mod library;
 mod settings;
 mod steam;
 
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -26,6 +30,8 @@ use windows::Win32::UI::Shell::IsUserAnAdmin;
 use crate::autostart::Autostart;
 use crate::core::{Core, Data};
 use crate::file::Outcome;
+use crate::focus::Wish;
+use crate::install::{Install, Launcher, News, Tell};
 use crate::library::{Fields, Library};
 use crate::settings::Settings;
 
@@ -36,6 +42,10 @@ const FORMER_DATA_FOLDER: &str = "Codec Game Library";
 const DATA_FOLDERS: [&str; 4] = ["Assets", "Cache", "Logs", "Pictures"];
 const LOG: &str = "crash.log";
 const DATA_FILES: [&str; 5] = [LOG, "scan-cache.json", "steam-token.dat", "settings.json", "library.json"];
+
+/// The launchers Sundown follows while it runs, each with the variable that names a made-up one.
+const FOLLOWED: [(Launcher, &str, fn(Tell)); 2] =
+    [(Launcher::Steam, "CODEC_STEAM", steam::watch), (Launcher::Epic, "CODEC_EPIC", epic::watch)];
 
 struct Arguments {
     data: PathBuf,
@@ -91,8 +101,8 @@ struct App {
     messenger: Messenger,
     autostart: Autostart,
     first: Cell<Option<Value>>,
-    /// The games Steam is installing now.
-    installing: Arc<Mutex<Vec<steam::Install>>>,
+    /// The games that each launcher is installing now.
+    installing: Arc<Mutex<BTreeMap<Launcher, Vec<Install>>>>,
     back: Arc<focus::Return>,
     /// True from the start of a reset until the new page takes over, or until the reset failed.
     resetting: Arc<AtomicBool>,
@@ -106,7 +116,7 @@ impl App {
         match name {
             "start" => {
                 let mut first = self.first.take()?;
-                first["installing"] = json!(*self.installing.lock().unwrap());
+                first["installing"] = json!(self.installing.lock().unwrap().values().flatten().collect::<Vec<_>>());
                 Some(first)
             }
             "game" => {
@@ -147,7 +157,7 @@ impl App {
                 let (back, window) = (self.back.clone(), shell::window());
                 self.answer_later(move || {
                     if let Some(game) = game.as_ref().and_then(launch::installs) {
-                        back.expect(game, window);
+                        back.expect(Wish::Install, game, &id, window);
                     }
                     let mut answer = launch::play(game.as_ref(), quiet.as_deref());
                     answer["on"] = "played".into();
@@ -157,8 +167,13 @@ impl App {
                 None
             }
             "uninstall" => {
-                let game = game(value.as_str()?)?;
+                let id = value.as_str()?.to_owned();
+                let game = game(&id)?;
+                let (back, window) = (self.back.clone(), shell::window());
                 self.answer_later(move || {
+                    if let Some(asked) = launch::leaves(&game) {
+                        back.expect(Wish::Uninstall, asked, &id, window);
+                    }
                     let mut answer = launch::uninstall(&game);
                     answer["on"] = "uninstall".into();
                     Some(answer)
@@ -377,20 +392,28 @@ fn main() {
     let data = Data::new(arguments.data, library, settings);
     let first = greeting(&data, &autostart, games, outcome);
     let listener = messenger.clone();
-    let core = Core::new(core, data.clone(), Arc::new(move |message| listener.send(message)));
-    let installing = Arc::<Mutex<Vec<steam::Install>>>::default();
     let back = Arc::<focus::Return>::default();
-    // A session for pictures or measurements only follows a Steam that was made up for it.
-    if std::env::var_os("CODEC_QUIET").is_none() || std::env::var_os("CODEC_STEAM").is_some() {
+    let hearing = back.clone();
+    let tell = move |message: String| {
+        hearing.heard(&message);
+        listener.send(message);
+    };
+    let core = Core::new(core, data.clone(), Arc::new(tell));
+    let installing = Arc::<Mutex<BTreeMap<Launcher, Vec<Install>>>>::default();
+    for (launcher, made_up, watch) in FOLLOWED {
+        // A session for pictures or measurements only follows a launcher that was made up for it.
+        if std::env::var_os("CODEC_QUIET").is_some() && std::env::var_os(made_up).is_none() {
+            continue;
+        }
         let (core, messenger, installing, back) = (core.clone(), messenger.clone(), installing.clone(), back.clone());
-        steam::watch(move |news| match news {
-            steam::News::Changed => core.send(&json!({ "do": "installs" })),
-            steam::News::Installing(games) => {
-                *installing.lock().unwrap() = games.clone();
-                back.started(games.iter().map(|game| game.id));
-                messenger.send(json!({ "on": "installing", "games": games }).to_string());
+        watch(Box::new(move |news| match news {
+            News::Changed => core.send(&json!({ "do": "installs", "launcher": launcher })),
+            News::Installing(games) => {
+                installing.lock().unwrap().insert(launcher, games.clone());
+                back.started(&games);
+                messenger.send(json!({ "on": "installing", "launcher": launcher, "games": games }).to_string());
             }
-        });
+        }));
     }
     let app = Rc::new(App { data, core, messenger, autostart, first: Cell::new(Some(first)), installing, back, resetting: Arc::default(), deletion: Cell::default() });
     let (closing, leaving) = (app.clone(), app.clone());

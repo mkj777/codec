@@ -127,9 +127,10 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 - [ ] An uninstalled game's cover rests in greyscale and takes its colour back under the pointer.
 - [x] Install states refresh in the background after launch.
 - [ ] When Steam has installed or removed a game of the library, in whichever of its library folders, its page, cover and rail row follow within a few seconds, without a scan, and also while Sundown is in the tray.
-- [x] A game Steam is still downloading for the first time does not say "Play". One with a waiting or running update stays installed.
+- [ ] The same holds for Epic's new launcher.
+- [x] A game that Steam or Epic is still downloading for the first time does not say "Play". One with a waiting or running update stays installed.
 - [x] A game that Steam has just installed shows its size in Game Settings at once.
-- [x] A library folder that cannot be reached leaves its games as they are.
+- [x] A library folder that cannot be reached leaves its games as they are, and so does a file of Epic's launcher that cannot be read or understood.
 - [ ] Verify in the running app.
 
 #### US-013: The shelf opens on what is installed
@@ -185,7 +186,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 
 **Acceptance Criteria:**
 - [ ] Right-clicking a cover or a rail row opens Sundown's own context menu at the pointer with "Add to favourites" or "Remove from favourites"; right-click is the only way to favourite.
-- [ ] Above it the menu offers "Play", or "Install" for an owned Steam game that is not installed, which do what the button on the game page does, and "Open folder"; below it "Uninstall" for an installed Steam game. An entry that cannot do anything for the game is absent.
+- [ ] Above it the menu offers "Play", or "Install" for an owned Steam or Epic game that is not installed, which do what the button on the game page does, and "Open folder"; below it "Uninstall" for an installed game from Steam or Epic's new launcher. An entry that cannot do anything for the game is absent.
 - [ ] The menu stays inside the window near its edges.
 - [ ] Right-clicking a rail row opens the menu; elsewhere in the rail a right-click does nothing.
 - [ ] The menu does not open while a modal surface is open; clicking outside or Escape closes it.
@@ -202,7 +203,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 **Acceptance Criteria:**
 - [x] The rail holds the search and below it every game under headings in the design's colour. What was played comes first, latest on top: This week, This month, months by name, then years.
 - [x] What was never played stands at the end under "Never played", installed games before the others, each by name. Before anything was played that is the whole list, so the first start never shows an empty rail.
-- [x] Above all that stands "Downloads" while there are any: the games Steam is installing, with their share, then those installed within the last two weeks and not played since. Once played a game moves to its place in time. No game stands in the rail twice.
+- [x] Above all that stands "Downloads" while there are any: the games Steam or Epic is installing, with their share, then those installed within the last two weeks and not played since. Once played a game moves to its place in time. No game stands in the rail twice.
 - [x] Each row shows the game's icon (or a placeholder) and its name, truncated rather than scrolling sideways. A game that is no longer installed is muted.
 - [x] Rows answer in the design's wash on hover and selection; the current game is marked however it was opened.
 - [x] The list fades out at the lower edge of the window. With no games it says "Your games show up here."
@@ -320,27 +321,43 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 #### US-041: Install a game that is not installed
 **Status:** Built, unverified
-**Description:** As a player, I want to install an owned game from its page, so that I do not have to open Steam first.
+**Description:** As a player, I want to install an owned game from its page, so that I do not have to open its launcher first.
 
 **Acceptance Criteria:**
 - [ ] For an uninstalled Steam game the action reads "Install through Steam" and asks Steam to install it.
-- [ ] A failed request shows "Steam install request failed".
+- [ ] For an uninstalled Epic game it reads "Install through Epic Games" and Epic opens its own install dialog. Closing that dialog changes nothing in Sundown.
+- [x] The old Epic Games Launcher is not asked to install or uninstall.
+- [ ] A failed request shows "Couldn't ask Steam to install <name>", or Epic Games.
 - [ ] While Steam installs the game, its page says "Installing" instead of "Install", and so does its cover wherever it shows. It also stands on the shelf from then on, in front of the installed games. Once something has loaded it adds the share that is installed, the same number Steam shows, and the page also how much is downloaded and how fast. A paused download offers "Install" again.
-- [ ] Once the player has confirmed Steam's dialog, Sundown comes back to the front and Steam's window closes, as with its X; Steam goes on in the tray. Nothing moves when the player has gone on to another program meanwhile.
+- [x] For Epic the same places show the share, the gigabytes and the speed of what is installed, since Epic does not say how much it has loaded.
+- [ ] Once the player has confirmed Steam's dialog, Sundown comes back to the front and Steam's window closes, as with its X; Steam goes on in the tray. Nothing moves when the player has gone on to another program meanwhile. After Epic's dialog Sundown comes back as well, and Epic's window is minimized, so Epic goes on loading.
 - [ ] Verify in the running app.
 
-#### US-041a: Uninstall a Steam game
+#### US-041a: Uninstall a game through its launcher
 **Status:** Built, unverified
-**Description:** As a player, I want to uninstall a Steam game from Sundown, so that I get its space back without looking for it in Steam.
+**Description:** As a player, I want to uninstall a Steam or Epic game from Sundown, so that I get its space back without looking for it in its launcher.
 
 **Acceptance Criteria:**
-- [x] An installed Steam game offers "Uninstall" in its context menu and in Game Settings. A game that is not installed or comes from elsewhere does not.
-- [ ] Steam asks before it removes the game, so Sundown does not ask as well; a notice says to confirm in Steam. Cancel there changes nothing.
-- [x] Steam does the uninstalling (`steam://uninstall/<id>`); Sundown never deletes a game's files or saves.
+- [x] An installed game from Steam or Epic's new launcher offers "Uninstall" in its context menu and in Game Settings. A game that is not installed or comes from elsewhere does not.
+- [ ] The launcher asks before it removes the game, so Sundown does not ask as well; a notice says to confirm there. Cancel changes nothing.
+- [x] The launcher does the uninstalling (`steam://uninstall/<id>`, `com.epicgames.launcher://apps/<id>?action=uninstall`); Sundown never deletes a game's files or saves.
 - [ ] Afterwards the game shows as not installed without a scan (US-012) and an owned one stays in the library with "Install".
-- [x] Once it is gone a notice says "Uninstalled". Without a Steam connection its page closes, since nothing on it can be done any more.
-- [ ] When Steam cannot be asked, a notice says so.
-- [ ] Verify with a real Steam game.
+- [ ] Once it is gone a notice says "Uninstalled". Its page closes when the game leaves the library with it: a Steam game without a Steam connection, an Epic game while owned Epic games are switched off.
+- [ ] As soon as the game is gone, Sundown comes back to the front and the launcher's window is put away as after an install. The launcher keeps running. Nothing moves when the player has gone on to another program.
+- [ ] When the launcher cannot be asked, a notice says so.
+- [ ] Verify with a real Steam game and a real Epic game.
+
+#### US-041b: Owned Epic games
+**Status:** Built, unverified
+**Description:** As a player, I want the games I own on Epic in my library before they are installed, so that I can pick one without opening Epic's launcher.
+
+**Acceptance Criteria:**
+- [x] Games owned on Epic that are not installed are in the library with "Install". They come from the list that Epic's new launcher keeps on the PC, without a sign-in in Sundown.
+- [ ] "Owned Epic games" on the Library page of Options switches them off and on. It is on at first and shows once the library has an Epic game.
+- [x] One that the library also shows from elsewhere, such as Steam, does not show a second time until it is installed through Epic.
+- [x] Unreal Engine, plugins, add-ons and mod kits do not show up. A game Epic's catalog does not know yet waits until it does.
+- [ ] A game claimed in Epic's store is there after the launcher has been open once.
+- [ ] Verify with the real launcher.
 
 #### US-042: Launch Steam quietly
 **Status:** Built, unverified
@@ -408,6 +425,9 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 - [x] Duplicates across sources are merged into one game (Riot duplicates included).
 - [x] A game stands on the shelf as soon as its name and cover are known; its details follow, and no game waits for another. The 40 games of the reference PC are there within 1.5 seconds of a first scan.
 - [x] An Epic game counts as installed while an update for it is waiting.
+- [x] The games of Epic's new launcher are found like those of the old one. When both name a game, the new one is right.
+- [x] A game that the folder search had found and that lies in the folder of an Epic game becomes that Epic game. It keeps its favourite, its dates, its artwork and the player's own start file. One added by hand is never changed.
+- [x] A game installed through Epic is in the library even when it is there from Steam as well.
 - [x] A later scan asks the network only about folders that changed. On the reference PC it says after a quarter of a second whether there is something new.
 - [x] The interface stays smooth during a scan: while scrolling, 95 of 100 frames come within 6 ms.
 - [x] Progress shows in a notice with Added and Processing counts; the library stays usable.
@@ -506,10 +526,10 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 
 **Acceptance Criteria:**
 - [x] Options opens from the window controls as one surface over a scrim. It stays fully inside the window, the open page scrolls, and text keeps its size.
-- [x] A rail on its left names three pages, each with an icon: Library (Find games, Add a game, Hidden games), Steam (Steam account, Launch Steam quietly) and App (Scan on startup, Close to tray, Start with Windows, Design, Updates, Start over). Options opens on Library.
+- [x] A rail on its left names three pages, each with an icon: Library (Find games, Add a game, Owned Epic games, Hidden games), Steam (Steam account, Launch Steam quietly) and App (Scan on startup, Close to tray, Start with Windows, Design, Updates, Start over). Options opens on Library.
 - [x] Up and Down move between the pages and open them, Right goes into the page. The GitHub link stays visible on every page; the version stands with Updates.
 - [x] Every row that does something says so with a verb on its right.
-- [x] Toggles: Scan on startup, Launch Steam quietly, Close to tray, Start with Windows; each saves at once.
+- [x] Toggles: Scan on startup, Owned Epic games, Launch Steam quietly, Close to tray, Start with Windows; each saves at once.
 - [x] A click anywhere on a toggle, Design or action row does what its control does, and a click on the control itself does it once.
 - [x] Rows keep their places and the surface its size while a question is open.
 - [x] The scrim, the close button and Escape close it; the GitHub link opens the project page.

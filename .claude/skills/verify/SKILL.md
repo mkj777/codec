@@ -25,4 +25,6 @@ Never point the app at the real library in `%LOCALAPPDATA%\Codec Game Library`. 
 
 6. To try what Steam installs or removes, never touch the real one: `node scripts/steam.mjs <copy of demo>` builds a made-up Steam inside the copy. Run the session with `CODEC_STEAM=<copy of demo>/steam`, and meanwhile change a game with `node scripts/steam.mjs <copy of demo> 1190970 gone`, `loading` or `installed`. Owned games that are not installed only show with `SteamAccountName` in `settings.json` and a file `steam-token.dat`.
 
+7. The same for Epic: `node scripts/epic.mjs <copy of demo>` and `CODEC_EPIC=<copy of demo>/epic`. Then change a game with `node scripts/epic.mjs <copy of demo> Badger loading 35`, `paused`, `installed`, `updating` or `gone`. The apps are Otter (Hades), Heron (Hollow Knight, as the folder search finds it), Lynx (Celeste, with a waiting update), Badger (Cuphead), Marten (Inscryption) and Stoat (DOOM Eternal), which is not in the library yet. In a quiet session Sundown takes over Epic's games with the first such change. Always set the variable before a scan, or it reads the real launcher.
+
 Background work (startup scan, Steam sync, artwork, updates) stays off so that pictures are repeatable. Add `-Background` to let it run. `cargo build --features devtools` opens the app to Chrome DevTools with F12.

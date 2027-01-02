@@ -39,7 +39,7 @@ namespace Codec.Services.Scanning
 
     /// <summary>
     /// Checks the installed state of every game against the disk, using what each launcher's
-    /// scanner reads: Steam manifests across all libraries, Epic manifests, and the folder or
+    /// scanner reads: Steam manifests across all libraries, the files of Epic's launchers, and the folder or
     /// executable for Riot, heuristic and manually added games. No sign-in is needed.
     /// </summary>
     /// <remarks>
@@ -61,11 +61,11 @@ namespace Codec.Services.Scanning
         {
         }
 
-        internal InstallStateService(ScanResourceLimiter resourceLimiter, string steamLibraryListPath, string epicManifestsPath)
+        internal InstallStateService(ScanResourceLimiter resourceLimiter, string steamLibraryListPath, string epicManifestsPath, string? epicRoot = null)
             : this(
                 resourceLimiter,
                 ct => new SteamScanner(steamLibraryListPath).ReadLibraryInstallsAsync(ct),
-                ct => EpicGamesScanner.ReadInstallsAsync(epicManifestsPath, ct))
+                ct => EpicGamesScanner.ReadInstallsAsync(epicManifestsPath, epicRoot, ct))
         {
         }
 
@@ -102,7 +102,7 @@ namespace Codec.Services.Scanning
                 if (game.IsSteamLaunchTarget)
                     state = EvaluateSteam(game, steamLibraries);
                 else if (game.IsEpicLaunchTarget)
-                    state = EvaluateEpic(game, epicInstalls);
+                    state = await EvaluateEpicAsync(game, epicInstalls, cancellationToken).ConfigureAwait(false);
                 else if (game.IsHeuristicScan)
                     state = await EvaluateHeuristicAsync(game, cancellationToken).ConfigureAwait(false);
                 else
@@ -165,24 +165,30 @@ namespace Codec.Services.Scanning
             return IsDriveReachable(game.FolderLocation) ? new InstallState(false) : null;
         }
 
-        private static InstallState? EvaluateEpic(Game game, EpicInstalls? installs)
+        /// <summary>Epic names no size, so one that has just arrived is measured.</summary>
+        private async Task<InstallState?> EvaluateEpicAsync(Game game, EpicInstalls? installs, CancellationToken cancellationToken)
         {
             if (installs == null)
                 return null;
 
             if (installs.ByAppName.TryGetValue(game.EpicAppId!.Trim(), out EpicInstall? install))
             {
-                if (install.IsPopulated)
+                if (install.IsInstalled)
                 {
-                    return PathsEqual(install.InstallLocation, game.FolderLocation)
-                        ? new InstallState(true)
-                        : new InstallState(true, FolderLocation: install.InstallLocation);
+                    long? size = null;
+                    if (!game.IsInstalled)
+                    {
+                        FolderSizeResult measured = await _resourceLimiter.RunFolderSizeAsync(
+                            ct => FolderSizeService.TryCalculateAsync(install.InstallLocation, ct), cancellationToken).ConfigureAwait(false);
+                        size = measured.Success ? measured.Size : null;
+                    }
+                    return new InstallState(true, size, install.InstallLocation);
                 }
 
                 return IsDriveReachable(install.InstallLocation) ? new InstallState(false) : null;
             }
 
-            // Epic removes the manifest on uninstall, but an unreadable one may be this game's.
+            // Epic removes what it wrote on uninstall, but something unreadable may be this game's.
             return installs.HasUnreadableManifests ? null : new InstallState(false);
         }
 

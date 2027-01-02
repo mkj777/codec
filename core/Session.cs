@@ -21,6 +21,13 @@ internal sealed partial class Session
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(2);
 
+    /// <summary>The launchers the app follows, by the name it has for them.</summary>
+    private readonly Dictionary<string, FollowedLauncher> _launchers = new()
+    {
+        ["steam"] = new(game => game.IsSteamLaunchTarget),
+        ["epic"] = new(game => game.IsEpicLaunchTarget, session => session.SyncEpicAsync(adds: session._settings.OnboardingCompleted)),
+    };
+
     private static readonly JsonSerializerOptions Json = new() { TypeInfoResolver = CodecJson.Resolver };
 
     private readonly object _gate = new();
@@ -33,7 +40,6 @@ internal sealed partial class Session
     private readonly Dictionary<Guid, byte[]> _sent;
     private readonly Channel<string?> _inbox = Channel.CreateUnbounded<string?>();
     private readonly SemaphoreSlim _installStates = new(1, 1);
-    private readonly SemaphoreSlim _steamInstallStates = new(1, 1);
     private readonly PriorityPause _artworkPause = new();
     private readonly long _began = Environment.TickCount64;
     private byte[] _sentSettings;
@@ -180,7 +186,8 @@ internal sealed partial class Session
                 Start("add", () => AddAsync(path));
                 break;
             case "installs":
-                Start("install states", RefreshSteamInstallStatesAsync);
+                FollowedLauncher launcher = _launchers[Text("launcher")];
+                Start("install states", () => RefreshInstallStatesAsync(launcher));
                 break;
             case "covers":
                 Start("covers", RefreshCoversAsync);
@@ -311,11 +318,12 @@ internal sealed partial class Session
 
     private static byte[] Serialize<T>(T value) => JsonSerializer.SerializeToUtf8Bytes(value, (JsonTypeInfo<T>)Json.GetTypeInfo(typeof(T)));
 
-    private List<Game> Copies() => Read(() => _games.Select(game => game.CreateHydrationSnapshot()).ToList());
+    private List<Game> Copies(Func<Game, bool>? which = null) =>
+        Read(() => _games.Where(which ?? (_ => true)).Select(game => game.CreateHydrationSnapshot()).ToList());
 
     private async Task MaintainAsync(bool scan)
     {
-        await StepAsync("install states of Steam", RefreshSteamInstallStatesAsync);
+        await StepAsync("install states of the launchers", RefreshLauncherInstallStatesAsync);
         HashSet<Guid> lost = Read(() => _games.Where(game => !game.IsHidden && game.IsFullyImported && HasLostArtwork(game)).Select(game => game.Id).ToHashSet());
         await Task.WhenAll(
             StepAsync("lost artwork", () => RefreshArtworkAsync(lost, force: false)),
@@ -335,12 +343,19 @@ internal sealed partial class Session
 
     private async Task RefreshInstallStatesAsync()
     {
-        await RefreshSteamInstallStatesAsync();
-        await RefreshInstallStatesAsync(_installStates, game => !game.IsSteamLaunchTarget);
+        await RefreshLauncherInstallStatesAsync();
+        await RefreshInstallStatesAsync(_installStates, game => !_launchers.Values.Any(launcher => launcher.Owns(game)));
     }
 
-    /// <summary>Apart from the others, because it only reads manifests and the player may be waiting for it.</summary>
-    private Task RefreshSteamInstallStatesAsync() => RefreshInstallStatesAsync(_steamInstallStates, game => game.IsSteamLaunchTarget);
+    /// <summary>Apart from the others, because it only reads what the launchers write and the player may be waiting for it.</summary>
+    private Task RefreshLauncherInstallStatesAsync() => Task.WhenAll(_launchers.Values.Select(RefreshInstallStatesAsync));
+
+    private async Task RefreshInstallStatesAsync(FollowedLauncher launcher)
+    {
+        if (launcher.Sync is { } sync)
+            await StepAsync("games of a launcher", () => sync(this));
+        await RefreshInstallStatesAsync(launcher.Turn, launcher.Owns);
+    }
 
     private async Task RefreshInstallStatesAsync(SemaphoreSlim turn, Func<Game, bool> isMeant)
     {
@@ -364,6 +379,15 @@ internal sealed partial class Session
             turn.Release();
         }
     }
+}
+
+/// <summary>
+/// A launcher whose games are checked by themselves, one check at a time. One that lists its games without a sign-in
+/// also brings them into the library before.
+/// </summary>
+internal sealed record FollowedLauncher(Func<Game, bool> Owns, Func<Session, Task>? Sync = null)
+{
+    public SemaphoreSlim Turn { get; } = new(1, 1);
 }
 
 /// <summary>Lets work the player waits for go before the artwork refresh.</summary>
