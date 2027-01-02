@@ -115,11 +115,13 @@ namespace Codec.Services.Scanning.Scanners
             return libraries;
         }
 
-        /// <summary>Where Steam says it is. The variable CODEC_STEAM names another folder, a made-up one for example.</summary>
+        /// <summary>The folder of a made-up Steam, named by the variable CODEC_STEAM. With it, nothing of the real one is read.</summary>
+        public static string? MadeUpRoot => Environment.GetEnvironmentVariable("CODEC_STEAM") is { Length: > 0 } root ? root : null;
+
         private static string? ReadSteamPath()
         {
-            if (Environment.GetEnvironmentVariable("CODEC_STEAM") is { Length: > 0 } other)
-                return other;
+            if (MadeUpRoot is { } madeUp)
+                return madeUp;
             using var key = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam");
             return key?.GetValue("SteamPath") as string;
         }
