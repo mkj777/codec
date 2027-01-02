@@ -149,6 +149,7 @@ function SteamPage() {
             </p>
           </div>
         )}
+        <Toggle name="Games not installed" note="Show what you and your Steam family own but have not installed." setting="ShowOwnedSteamGames" />
         <Toggle name="Launch Steam quietly" note="Start Steam without its window." setting="LaunchSteamSilent" />
       </Group>
     </>
@@ -237,7 +238,7 @@ function Designs() {
   );
 }
 
-function Toggle(props: { name: string; note?: string; setting: "LaunchSteamSilent" | "ScanOnStartup" | "StartWithWindows" | "CloseToTray" | "ShowOwnedEpicGames" }) {
+function Toggle(props: { name: string; note?: string; setting: "LaunchSteamSilent" | "ScanOnStartup" | "StartWithWindows" | "CloseToTray" | "ShowOwnedSteamGames" | "ShowOwnedEpicGames" }) {
   const on = useApp((s) => !!s.settings[props.setting]);
   return (
     <Row name={props.name} note={props.note} checked={on} onClick={() => configure({ [props.setting]: !on } as Partial<Settings>)}>

@@ -24,8 +24,8 @@ internal sealed partial class Session
     /// <summary>The launchers the app follows, by the name it has for them.</summary>
     private readonly Dictionary<string, FollowedLauncher> _launchers = new()
     {
-        ["steam"] = new(game => game.IsSteamLaunchTarget),
-        ["epic"] = new(game => game.IsEpicLaunchTarget, session => session.SyncEpicAsync(adds: session._settings.OnboardingCompleted)),
+        ["steam"] = new(game => game.IsSteamLaunchTarget, (session, adds) => session.SyncSteamAsync(adds)) { ListsInstallsApart = true },
+        ["epic"] = new(game => game.IsEpicLaunchTarget, (session, adds) => session.SyncEpicAsync(adds)),
     };
 
     private static readonly JsonSerializerOptions Json = new() { TypeInfoResolver = CodecJson.Resolver };
@@ -58,7 +58,7 @@ internal sealed partial class Session
         _imports = new LibraryImportCoordinator(
             new FirstStage(this, services.GameImportPipeline),
             new GameScanner(services.GameName, services.Igdb, services.ScanResources),
-            () => Task.FromResult<IReadOnlyCollection<Game>>(Read(() => _games.Where(game => !IsPendingSteamRecord(game)).ToList())),
+            () => Task.FromResult<IReadOnlyCollection<Game>>(Read(() => _games.Where(game => !IsOnlyOnSteam(game)).ToList())),
             CommitAsync,
             concurrency: services.ScanConcurrency);
         _imports.StatusChanged += (_, snapshot) => ReportImport(snapshot);
@@ -334,8 +334,6 @@ internal sealed partial class Session
             await StepAsync("startup scan", () => ScanAsync(background: true));
         else
             await StepAsync("details", () => CompleteAsync(Unfinished()));
-        if (IsSteamConnected)
-            await StepAsync("Steam sync", () => SyncSteamAsync(useCode: false, background: true));
         await StepAsync("prices and reviews", RefreshStoreFactsAsync);
         await StepAsync("artwork", RefreshStaleArtworkAsync);
         await StepAsync("update", () => UpdateAsync(asked: false));
@@ -352,9 +350,17 @@ internal sealed partial class Session
 
     private async Task RefreshInstallStatesAsync(FollowedLauncher launcher)
     {
-        if (launcher.Sync is { } sync)
-            await StepAsync("games of a launcher", () => sync(this));
+        Task sync = StepAsync("games of a launcher", () => launcher.Sync(this, _settings.OnboardingCompleted));
+        if (!launcher.ListsInstallsApart)
+            await sync;
         await RefreshInstallStatesAsync(launcher.Turn, launcher.Owns);
+        await sync;
+    }
+
+    private async Task SyncLaunchersAsync(bool adds)
+    {
+        foreach (FollowedLauncher launcher in _launchers.Values)
+            await StepAsync("games of a launcher", () => launcher.Sync(this, adds));
     }
 
     private async Task RefreshInstallStatesAsync(SemaphoreSlim turn, Func<Game, bool> isMeant)
@@ -382,11 +388,14 @@ internal sealed partial class Session
 }
 
 /// <summary>
-/// A launcher whose games are checked by themselves, one check at a time. One that lists its games without a sign-in
-/// also brings them into the library before.
+/// A launcher whose games are checked by themselves, one check at a time.
 /// </summary>
-internal sealed record FollowedLauncher(Func<Game, bool> Owns, Func<Session, Task>? Sync = null)
+/// <param name="Sync">Takes over the launcher's own list of games, and adds the new ones when it is told to.</param>
+internal sealed record FollowedLauncher(Func<Game, bool> Owns, Func<Session, bool, Task> Sync)
 {
+    /// <summary>What is installed stands in other files than the list of games, so nobody waits for one because of the other.</summary>
+    public bool ListsInstallsApart { get; init; }
+
     public SemaphoreSlim Turn { get; } = new(1, 1);
 }
 

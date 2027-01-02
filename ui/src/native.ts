@@ -114,6 +114,7 @@ export function toGame(record: GameRecord): Partial<Game> {
   if ("EpicAppId" in record) game.epic = String(record.EpicAppId ?? "");
   if ("IsInstalled" in record) game.installed = !!record.IsInstalled;
   if ("IsSteamOwned" in record) game.owned = !!record.IsSteamOwned;
+  if ("IsSteamFamily" in record) game.family = !!record.IsSteamFamily;
   if ("IsFavorite" in record) game.favourite = !!record.IsFavorite;
   if ("IsHidden" in record) game.hidden = !!record.IsHidden;
   if ("LibCapsuleCache" in record) game.cover = (record.LibCapsuleCache as string) || null;

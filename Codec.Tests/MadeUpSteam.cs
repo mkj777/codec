@@ -5,7 +5,10 @@ using SteamKit2.Internal;
 
 namespace Codec.Tests;
 
-/// <summary>Steam's own files about accounts, licences, packages, apps and achievements, made up in a temp folder.</summary>
+/// <summary>
+/// Steam's own files about accounts, licences, packages, apps and achievements, made up in a temp folder. As long as they are
+/// there, Sundown takes them for Steam.
+/// </summary>
 internal sealed class MadeUpSteam : IDisposable
 {
     public const uint Account = 1001;
@@ -14,6 +17,8 @@ internal sealed class MadeUpSteam : IDisposable
     private readonly List<CMsgClientLicenseList.License> _licenses = [];
     private readonly Dictionary<uint, uint[]> _packages = [];
     private readonly Dictionary<uint, object> _apps = [];
+
+    private readonly string? _before = Environment.GetEnvironmentVariable("CODEC_STEAM");
 
     public string Root { get; } = Path.Combine(Path.GetTempPath(), $"codec-steam-{Guid.NewGuid():N}");
     public string LicenseFile => Path.Combine(Root, "userdata", $"{Account}", "config", "licensecache");
@@ -24,9 +29,14 @@ internal sealed class MadeUpSteam : IDisposable
     {
         foreach (string folder in new[] { Path.GetDirectoryName(LicenseFile)!, Path.Combine(Root, "appcache", "appinfo"), Path.Combine(Root, "appcache", "stats"), Path.Combine(Root, "config") })
             Directory.CreateDirectory(folder);
+        Environment.SetEnvironmentVariable("CODEC_STEAM", Root);
     }
 
-    public void Dispose() => Directory.Delete(Root, recursive: true);
+    public void Dispose()
+    {
+        Environment.SetEnvironmentVariable("CODEC_STEAM", _before);
+        Directory.Delete(Root, recursive: true);
+    }
 
     public MadeUpSteam License(uint package, uint owner = Account, ELicenseFlags flags = ELicenseFlags.None, ELicenseType type = ELicenseType.SinglePurchase)
     {

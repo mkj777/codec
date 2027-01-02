@@ -42,13 +42,15 @@ test("a search in the background that finds nothing says nothing and leaves no o
   assert.deepEqual(cards(), []);
 });
 
-test("a game that leaves the disk says so, and its page closes only without Steam's library", (t) => {
+test("a game that leaves the disk says so, and its page closes when the game leaves the library with it", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const record = { Id: "a", Name: "Portal", ImportedFrom: "Steam", SteamID: 400, IsInstalled: true, IsSteamOwned: true };
+  const record = { Id: "a", Name: "Portal", ImportedFrom: "Steam", SteamID: 400, IsInstalled: true, IsSteamOwned: true, IsSteamFamily: false, LibCapsuleCache: "c" };
   const left = { on: "game", id: "a", set: { IsInstalled: false } };
-  for (const [token, page] of [[false, null], [true, "a"]]) {
-    receive({ on: "game", id: "a", set: record });
-    useApp.setState({ game: "a", settings: { SteamAccountName: "player" }, steam: { ...useApp.getState().steam, token } });
+  const account = { SteamAccountName: "player", KnowsSteamLibrary: true, ShowOwnedSteamGames: true };
+  const cases = [[{}, {}, "a"], [{ ShowOwnedSteamGames: false }, {}, null], [{}, { IsSteamOwned: false }, null], [{}, { IsSteamOwned: false, IsSteamFamily: true }, "a"]];
+  for (const [settings, rights, page] of cases) {
+    receive({ on: "game", id: "a", set: { ...record, ...rights } });
+    useApp.setState({ game: "a", settings: { ...account, ...settings } });
     receive(left);
     assert.equal(useApp.getState().game, page);
     assert.deepEqual(cards(), ["done: Uninstalled"]);

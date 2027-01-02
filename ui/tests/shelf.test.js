@@ -74,13 +74,23 @@ test("US-041: a launcher only installs its own entry of a game", () => {
   assert.equal(entry({ source: "Epic Games", steam: 7, epic: "" }), "");
 });
 
+test("US-061: games of the Steam account and its family can be switched off, and those of nobody here leave once it is known whose they are", () => {
+  const away = (id, more) => game(id, { cover: "c", words: id, steam: id.length, epic: "", installed: false, ...more });
+  const games = [away("owned", { owned: true }), away("fam", { family: true }), away("nobodys"), away("here", { installed: true }), away("riot", { source: "Riot Games" }), away("plain", { source: "Heuristic Scan" })];
+  const at = (options, installing = new Set()) => ids(shown(games, installing, options));
+  assert.deepEqual(at({ steam: true, knows: true }), ["owned", "fam", "here", "riot", "plain"]);
+  assert.deepEqual(at({ steam: true, knows: false }), ["owned", "fam", "nobodys", "here", "riot", "plain"]);
+  assert.deepEqual(at({ steam: false, knows: true }), ["here", "riot", "plain"]);
+  assert.deepEqual(at({ steam: false, knows: true }, new Set(["steam:3", "steam:7"])), ["fam", "nobodys", "here", "riot", "plain"]);
+});
+
 test("US-041b: a game that is only owned on Epic can be switched off and gives way to the same game from elsewhere", () => {
   const on = (id, more) => game(id, { cover: "c", words: id, steam: 0, epic: "", ...more });
   const epic = (id, more) => on(id, { source: "Epic Games", epic: id, installed: false, ...more });
   const games = [epic("otter"), epic("here", { installed: true }), epic("7", { steam: 7 }), on("seven", { steam: 7 }), epic("both"), on("both", { id: "steam", installed: false, owned: true })];
   const at = (options, installing = new Set()) => ids(shown(games, installing, options));
-  assert.deepEqual(at({ connected: true }), ["otter", "here", "seven", "steam"]);
-  assert.deepEqual(at({ connected: false }), ["otter", "here", "seven", "both"]);
-  assert.deepEqual(at({ epic: false }), ["here", "seven"]);
-  assert.deepEqual(at({ epic: false }, new Set(["epic:otter"])), ["otter", "here", "seven"]);
+  assert.deepEqual(at({ steam: true }), ["otter", "here", "seven", "steam"]);
+  assert.deepEqual(at({ steam: false }), ["otter", "here", "seven", "both"]);
+  assert.deepEqual(at({ steam: false, epic: false }), ["here", "seven"]);
+  assert.deepEqual(at({ steam: false, epic: false }, new Set(["epic:otter"])), ["otter", "here", "seven"]);
 });

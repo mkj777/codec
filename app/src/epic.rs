@@ -1,7 +1,6 @@
 use std::collections::HashMap;
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use windows::Win32::Foundation::CloseHandle;
@@ -12,6 +11,7 @@ use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetV
 use windows::core::w;
 
 use crate::bells::{ABSENCE, Bells};
+use crate::contents::Contents;
 use crate::install::{Install, Launcher, News, Pace, Tell};
 
 /// Epic writes several files in a row.
@@ -69,35 +69,6 @@ fn folders(root: &Path) -> Vec<PathBuf> {
     [root.to_owned(), cache, root.join("download"), accounts].into_iter().chain(each).collect()
 }
 
-/// What was last seen of every file. The launcher writes some of them again and again without a change.
-#[derive(Default)]
-struct Seen(HashMap<PathBuf, (Option<SystemTime>, u64, u64)>);
-
-impl Seen {
-    /// Returns whether one of the files has a new content, and whether all could be read. One that could not keeps what was seen.
-    fn look(&mut self, files: &[PathBuf]) -> (bool, bool) {
-        let (mut changed, mut whole) = (false, true);
-        for file in files {
-            let Ok(about) = std::fs::metadata(file) else { continue };
-            let (time, size) = (about.modified().ok(), about.len());
-            let before = self.0.get(file).copied();
-            if before.is_some_and(|before| (before.0, before.1) == (time, size)) {
-                continue;
-            }
-            let Ok(content) = std::fs::read(file) else {
-                whole = false;
-                continue;
-            };
-            let mut hasher = DefaultHasher::new();
-            content.hash(&mut hasher);
-            let now = hasher.finish();
-            changed |= before.is_none_or(|before| before.2 != now);
-            self.0.insert(file.clone(), (time, size, now));
-        }
-        (changed, whole)
-    }
-}
-
 #[derive(Debug, PartialEq)]
 struct Download {
     id: String,
@@ -146,7 +117,7 @@ pub fn watch(tell: Tell) {
 }
 
 fn follow(root: impl Fn() -> Option<PathBuf>, tell: impl Fn(News)) {
-    let mut seen = Seen::default();
+    let mut seen = Contents::default();
     let mut queue = Value::Null;
     let mut told = Vec::new();
     let mut paces = HashMap::<String, Pace>::new();

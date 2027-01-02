@@ -74,7 +74,7 @@ internal sealed partial class Session
         if (!background)
             CodecServer.AskAgain();
         // First, so that the scan does not add a game again that the library has as a plain folder.
-        await StepAsync("games from Epic", () => SyncEpicAsync(adds: false));
+        await SyncLaunchersAsync(adds: false);
         List<Guid> unfinished = Unfinished();
         Task started;
         lock (_scanStart)
@@ -86,7 +86,7 @@ internal sealed partial class Session
         }
         await started;
         await _imports.WaitForIdleAsync();
-        await StepAsync("games from Epic", () => SyncEpicAsync(adds: true));
+        await SyncLaunchersAsync(adds: true);
         await RefreshInstallStatesAsync();
         await Task.WhenAll(Read(() => _completions.ToArray()));
         // First, because it finds out more about a game nobody could name than its title does.
@@ -149,9 +149,8 @@ internal sealed partial class Session
         await _imports.WaitForIdleAsync();
     }
 
-    /// <summary>A record the Steam sync left for a game that nobody imported yet; it must not count as a duplicate.</summary>
-    private static bool IsPendingSteamRecord(Game game) =>
-        game.IsSteamOwned && !game.IsFullyImported && !game.IsHidden && string.IsNullOrWhiteSpace(game.LibraryCapsuleCache);
+    /// <summary>A game of the Steam account that is not installed. It stands for no copy on this PC, so it keeps no other game out.</summary>
+    private static bool IsOnlyOnSteam(Game game) => game.IsSteamLaunchTarget && !game.IsInstalled;
 
     private Game? FindSameGame(Game scanned)
     {
@@ -162,12 +161,6 @@ internal sealed partial class Session
             bool isOfOneLauncher = !existing.IsEpicLaunchTarget && !scanned.IsEpicLaunchTarget;
             if ((isOfOneLauncher && scanned.SteamID is int appId && existing.SteamID == appId) || existing.IsMovedInstallOf(scanned))
                 return existing;
-            if (IsPendingSteamRecord(existing) &&
-                !string.IsNullOrWhiteSpace(scanned.Executable) &&
-                string.Equals(existing.Executable, scanned.Executable, StringComparison.OrdinalIgnoreCase))
-            {
-                return existing;
-            }
         }
         return null;
     }
@@ -181,12 +174,12 @@ internal sealed partial class Session
 
             if (FindSameGame(game) is { } existing)
             {
-                bool wasSteamOwned = existing.IsSteamOwned;
+                (bool isOwned, bool isFamily) = (existing.IsSteamOwned, existing.IsSteamFamily);
                 bool moved = existing.IsMovedInstallOf(game);
                 existing.MergeFetchedMetadataFrom(game);
                 if (moved)
                     existing.MoveInstallTo(game);
-                existing.IsSteamOwned |= wasSteamOwned;
+                (existing.IsSteamOwned, existing.IsSteamFamily) = (isOwned, isFamily);
                 Complete(existing.Id, isAwaited: !_scanIsBackground);
                 return [existing, .. DropRiotDuplicates()];
             }
@@ -226,13 +219,13 @@ internal sealed partial class Session
                 if (_games.Find(item => item.Id == id) is not { } game)
                     return [];
                 // Only now it can turn out that another launcher already brought the same game.
-                if (!game.IsSteamOwned && !game.IsEpicLaunchTarget && found.IsFullyImported &&
-                    LibraryImportCoordinator.IsAnyTheSameGame(found, _games.Where(other => other != game && other.IsFullyImported && !other.IsEpicLaunchTarget)))
+                if (!game.IsSteamOwned && !game.IsSteamFamily && !game.IsEpicLaunchTarget && found.IsFullyImported &&
+                    LibraryImportCoordinator.IsAnyTheSameGame(found, _games.Where(other => other != game && other.IsFullyImported && !other.IsEpicLaunchTarget && !IsOnlyOnSteam(other))))
                 {
                     Remove(game);
                     return [];
                 }
-                (found.IsInstalled, found.IsSteamOwned) = (game.IsInstalled, game.IsSteamOwned);
+                (found.IsInstalled, found.IsSteamOwned, found.IsSteamFamily) = (game.IsInstalled, game.IsSteamOwned, game.IsSteamFamily);
                 (found.Executable, found.FolderLocation) = (game.Executable, game.FolderLocation);
                 game.MergeFetchedMetadataFrom(found);
                 return [game];
@@ -253,7 +246,7 @@ internal sealed partial class Session
 
     /// <summary>Games whose details could not be loaded so far, because the app was closed or a server did not answer.</summary>
     private List<Guid> Unfinished() => Read(() => _games
-        .Where(game => (!game.IsFullyImported || game.LacksDetails) && !game.IsHidden && !IsPendingSteamRecord(game))
+        .Where(game => (!game.IsFullyImported || game.LacksDetails) && !game.IsHidden)
         .Select(game => game.Id)
         .ToList());
 

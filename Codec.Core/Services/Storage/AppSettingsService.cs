@@ -22,6 +22,10 @@ namespace Codec.Services.Storage
         public string? SteamAccountName { get; set; }
         public DateTime? LastSteamSyncUtc { get; set; }
         public ulong? SteamId64 { get; set; }
+
+        // Steam's files have once named every game of its account, so an uninstalled Steam game that is
+        // neither owned nor lent does not belong to the library any more.
+        public bool KnowsSteamLibrary { get; set; }
         public DateTime? SteamAchievementsRetryAfterUtc { get; set; }
 
         // Persisted so a sign-in that keeps failing across restarts still adds up; three in a

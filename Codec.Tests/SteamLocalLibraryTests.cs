@@ -119,20 +119,11 @@ public sealed class SteamLocalLibraryTests : IDisposable
     [InlineData(4000u, null, 4000u, "")]
     public void TheAccount_IsTheActiveOneOrTheOneSteamSignsInByItself(uint active, string? automatic, uint expected, string? name)
     {
-        string? before = Environment.GetEnvironmentVariable("CODEC_STEAM");
-        Environment.SetEnvironmentVariable("CODEC_STEAM", _steam.Root);
-        try
-        {
-            _steam.SignIn(active, automatic);
-            SteamAccount? account = SteamLocalLibrary.FindAccount(_steam.Root);
-            Assert.Equal((expected, name), (account?.Id ?? 0, account?.Name));
-            _steam.License(1).Game(1, "One").Write();
-            Assert.Equal(expected == MadeUpSteam.Account, SteamLocalLibrary.Read() != null);
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("CODEC_STEAM", before);
-        }
+        _steam.SignIn(active, automatic);
+        SteamAccount? account = SteamLocalLibrary.FindAccount(_steam.Root);
+        Assert.Equal((expected, name), (account?.Id ?? 0, account?.Name));
+        _steam.License(1).Game(1, "One").Write();
+        Assert.Equal(expected == MadeUpSteam.Account, SteamLocalLibrary.Read() != null);
     }
 
     [Fact]

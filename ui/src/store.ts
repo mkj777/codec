@@ -19,6 +19,8 @@ export type Game = {
   epic: string;
   installed: boolean;
   owned: boolean;
+  /** Not the player's own on Steam, but of someone in the Steam family. */
+  family: boolean;
   favourite: boolean;
   hidden: boolean;
   cover: string | null;
@@ -38,12 +40,17 @@ export type Settings = {
   ScanOnStartup: boolean;
   StartWithWindows: boolean;
   LaunchSteamSilent: boolean;
+  /** Games that the player or the family owns on Steam and that are not installed stand in the library too. */
+  ShowOwnedSteamGames: boolean;
   /** Games owned on Epic that are not installed stand in the library too. */
   ShowOwnedEpicGames: boolean;
   CloseToTray: boolean | null;
   SidebarWidth: number;
   Theme: "Codec" | "Classic" | null;
+  /** The account whose games are shown, by the name it has on Steam. */
   SteamAccountName: string | null;
+  /** Steam's files have named every game of an account. */
+  KnowsSteamLibrary: boolean;
 };
 
 export type Panel = "search" | "options" | null;
@@ -102,7 +109,7 @@ type State = {
 };
 
 const fresh: Omit<Game, "id" | "name" | "key" | "words"> = {
-  source: "", steam: 0, epic: "", installed: false, owned: false, favourite: false, hidden: false,
+  source: "", steam: 0, epic: "", installed: false, owned: false, family: false, favourite: false, hidden: false,
   cover: null, icon: null, played: null, fetched: null, added: "", size: 0, length: 0, program: "",
 };
 
@@ -150,7 +157,7 @@ export function begin(start: Start) {
   if (welcome && !start.quiet) tell("core", { do: "prepare" });
   set({
     games,
-    settings: { ShowOwnedEpicGames: true, ...start.settings },
+    settings: { ShowOwnedSteamGames: true, ShowOwnedEpicGames: true, ...start.settings },
     unreadable,
     quiet: start.quiet,
     still: start.still,
@@ -497,12 +504,12 @@ export function uninstall(id: string) {
 }
 
 /** Says that a game is gone when the player waits for it. A page whose game leaves the library with it closes. */
-function showUninstalled({ id, name, source }: Game) {
+function showUninstalled({ id, name }: Game) {
   const isOpen = now().game === id;
   if (!leaving.delete(id) && !isOpen) return;
   notify({ id: "action", kind: "done", text: "Uninstalled", detail: name, ownDetail: true, hides: true });
-  const leaves = /^steam/i.test(source) ? !isConnected(now()) : /^epic/i.test(source) && !now().settings.ShowOwnedEpicGames;
-  if (isOpen && leaves) set({ game: null, overlay: null });
+  const left = now().games.filter((g) => g.id === id);
+  if (isOpen && !shown(left, new Set(), filter(now())).length) set({ game: null, overlay: null });
 }
 
 function showPlayed({ id, state, title, detail }: Extract<Message, { on: "played" }>) {
@@ -535,12 +542,15 @@ export function useInstalling() {
   return useMemo(() => new Set(entries ? entries.split("\n") : []), [entries]);
 }
 
+/** What the settings let `shown` show. Without an account nobody can say whose Steam games those are. */
+const filter = ({ settings: { ShowOwnedSteamGames, SteamAccountName, KnowsSteamLibrary, ShowOwnedEpicGames } }: Pick<State, "settings">) =>
+  ({ steam: !!ShowOwnedSteamGames && !!SteamAccountName, knows: KnowsSteamLibrary, epic: ShowOwnedEpicGames });
+
 export function useReady(): Game[] {
   const games = useApp((s) => s.games);
   const installing = useInstalling();
-  const connected = useApp(isConnected);
-  const epic = useApp((s) => s.settings.ShowOwnedEpicGames);
-  return useMemo(() => shown(games, installing, { connected, epic }), [games, connected, epic, installing]);
+  const settings = useApp((s) => s.settings);
+  return useMemo(() => shown(games, installing, filter({ settings })), [games, settings, installing]);
 }
 
 /** What was asked for by typing or by a choice in the search; nothing while neither was used. */

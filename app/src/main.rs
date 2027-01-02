@@ -3,6 +3,7 @@
 mod autostart;
 mod bells;
 mod calm;
+mod contents;
 mod core;
 mod download;
 mod focus;

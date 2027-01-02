@@ -59,7 +59,7 @@ pub fn target(game: &Fields) -> Target {
     let (installed, script, program) = (is("IsInstalled"), text("LaunchScript"), text("Executable"));
     let found = source.contains("heuristic");
 
-    if let Some(id) = steam.filter(|_| is("IsSteamOwned") && !installed) {
+    if let Some(id) = steam.filter(|_| (is("IsSteamOwned") || is("IsSteamFamily")) && !installed) {
         return Target::Address { launcher: Launcher::Steam, address: format!("steam://install/{id}"), install: true };
     }
     if is_epic && !installed && let Some(address) = epic(game, "install") {
@@ -264,6 +264,7 @@ mod tests {
         let steam = |address: &str, install| Target::Address { launcher: Launcher::Steam, address: address.into(), install };
         assert_eq!(of(json!({ "ImportedFrom": "Steam", "SteamID": 620, "IsInstalled": true })), steam("steam://rungameid/620", false));
         assert_eq!(of(json!({ "ImportedFrom": "Steam", "SteamID": 620, "IsSteamOwned": true })), steam("steam://install/620", true));
+        assert_eq!(of(json!({ "ImportedFrom": "Steam", "SteamID": 620, "IsSteamFamily": true })), steam("steam://install/620", true));
         assert_eq!(
             of(json!({ "ImportedFrom": "Epic Games", "EpicAppId": "a b", "IsInstalled": true })),
             Target::Address { launcher: Launcher::Epic, address: "com.epicgames.launcher://apps/a%20b?action=launch&silent=true".into(), install: false }

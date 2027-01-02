@@ -22,11 +22,16 @@ export function entry(g: Partial<Game>) {
 export const entryOf = (g: { launcher: string; id: string }) => `${g.launcher}:${g.id}`;
 export const isOnItsWay = (g: Partial<Game>, installing: Set<string>) => installing.has(entry(g));
 
-/** The games the library shows. A game that is only owned on Steam needs the connection to Steam, and one that is only owned on Epic can be switched off and gives way to the same game from elsewhere. */
-export function shown(games: Game[], installing: Set<string>, { connected = false, epic = true }) {
-  const isOnlyEpics = (g: Game) => !g.installed && launcherOf(g.source)?.key === "epic" && !isOnItsWay(g, installing);
+/**
+ * The games the library shows. What is not installed can be switched off for each launcher. On Steam, `steam`, it has to belong to the player or the family,
+ * as soon as Sundown `knows` what does. What is only owned on Epic gives way to the same game from elsewhere.
+ */
+export function shown(games: Game[], installing: Set<string>, { steam = true, knows = false, epic = true }) {
+  const isAway = (g: Game, launcher: string) => !g.installed && launcherOf(g.source)?.key === launcher && !isOnItsWay(g, installing);
+  const isOnlyEpics = (g: Game) => isAway(g, "epic");
+  const stays = (g: Game) => (g.owned || g.family ? steam : !(knows && isAway(g, "steam")));
   const ready = games.filter((g) => !g.hidden && g.cover);
-  const others = ready.filter((g) => !isOnlyEpics(g) && (connected || g.installed || !g.owned || isOnItsWay(g, installing)));
+  const others = ready.filter((g) => !isOnlyEpics(g) && (g.installed || isOnItsWay(g, installing) || stays(g)));
   const numbers = new Set(others.map((g) => g.steam).filter(Boolean));
   const names = new Set(others.map((g) => g.words));
   const kept = new Set(others);
