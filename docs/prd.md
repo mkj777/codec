@@ -4,7 +4,7 @@ Status as of 2026-12-13, branch `feat/avalonia-ui-migration`. This document reco
 
 ## 1. Introduction
 
-Sundown is a Windows desktop game library. It finds the games on a PC wherever they came from (Steam, Epic Games, Riot Games, third-party downloads, executables added by hand), enriches them with metadata and artwork, and launches them through the paths and launchers they already use. It works alongside those launchers, not instead of them.
+Sundown is a Windows desktop game library. It finds the games on a PC wherever they came from (Steam, Epic Games, Battle.net, Riot Games, third-party downloads, executables added by hand), enriches them with metadata and artwork, and launches them through the paths and launchers they already use. It works alongside those launchers, not instead of them.
 
 The problem it solves: a PC collection is split across launchers and folders, each with its own UI. Sundown gathers it into one fast, searchable shelf and shows only what the player needs: the game, the facts worth knowing, and how to start it.
 
@@ -77,7 +77,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 - [x] From the first found game until the end of the scan covers fly into the crate without a pause, new ones first, then known ones again. They come from both sides of the window and stay in the crate until the next one takes their place.
 - [x] Games the player owns or has from the Steam family but has not installed arrive in the same animation. It goes on until they have their covers.
 - [x] When all of them are there the hairline gives way to "Open library" and the title reads "Your shelf is ready." The number on the crate is what the library then shows.
-- [x] Below the title stands one column for each place games came from (Steam, Steam family, Epic Games, Riot Games, added manually, other folders): its sign, a large number, and how many of them are installed and not installed. It grows with the search.
+- [x] Below the title stands one column for each place games came from (Steam, Steam family, Epic Games, Battle.net, Riot Games, added manually, other folders): its sign, a large number, and how many of them are installed and not installed. It grows with the search.
 - [x] The window answers all the while, also with hundreds of games.
 - [x] Onboarding is not dismissed by games arriving; only the player leaves it, through "Open library".
 - [ ] Verify in the running app.
@@ -121,10 +121,10 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 - [ ] An uninstalled game's cover rests in greyscale and takes its colour back under the pointer.
 - [x] Install states refresh in the background after launch.
 - [ ] When Steam has installed or removed a game of the library, in whichever of its library folders, its page, cover and rail row follow within a few seconds, without a scan, and also while Sundown is in the tray.
-- [ ] The same holds for Epic's new launcher.
-- [x] A game that Steam or Epic is still downloading for the first time does not say "Play". One with a waiting or running update stays installed.
+- [ ] The same holds for Epic's new launcher and for Battle.net.
+- [x] A game that Steam, Epic or Battle.net is still downloading for the first time does not say "Play". One with a waiting or running update stays installed.
 - [x] A game that Steam has just installed shows its size in Game Settings at once.
-- [x] A library folder that cannot be reached leaves its games as they are, and so does a file of Epic's launcher that cannot be read or understood.
+- [x] A library folder that cannot be reached leaves its games as they are, and so does a file of Epic's launcher or Battle.net that cannot be read or understood.
 - [ ] Verify in the running app.
 
 #### US-013: The shelf opens on what is installed
@@ -180,7 +180,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 
 **Acceptance Criteria:**
 - [ ] Right-clicking a cover or a rail row opens Sundown's own context menu at the pointer with "Add to favourites" or "Remove from favourites"; right-click is the only way to favourite.
-- [ ] Above it the menu offers "Play", or "Install" for an owned Steam or Epic game that is not installed, which do what the button on the game page does, and "Open folder"; below it "Uninstall" for an installed game from Steam or Epic's new launcher. An entry that cannot do anything for the game is absent.
+- [ ] Above it the menu offers "Play", or "Install" for a Steam, Epic or Battle.net game that is not installed, which do what the button on the game page does, and "Open folder"; below it "Uninstall" for an installed game from Steam, Epic's new launcher or Battle.net. An entry that cannot do anything for the game is absent.
 - [ ] The menu stays inside the window near its edges.
 - [ ] Right-clicking a rail row opens the menu; elsewhere in the rail a right-click does nothing.
 - [ ] The menu does not open while a modal surface is open; clicking outside or Escape closes it.
@@ -197,7 +197,7 @@ Note: stutter was seen only with the Visual Studio debugger attached and is put 
 **Acceptance Criteria:**
 - [x] The rail holds the search and below it every installed game under headings in the design's colour. What was played comes first, latest on top: This week, This month, months by name, then years.
 - [x] What was never played stands at the end under "Never played", by name. Games that are not installed stand in the rail only while "All games" or "Not installed" is chosen in the search, after the installed ones. Before anything was played that is the whole list, so the first start never shows an empty rail.
-- [x] Above all that stands "Downloads" while there are any: the games Steam or Epic is installing, with their share, then those installed within the last two weeks and not played since. Once played a game moves to its place in time. No game stands in the rail twice.
+- [x] Above all that stands "Downloads" while there are any: the games Steam, Epic or Battle.net is installing, with their share or, while that is unknown, their gigabytes, then those installed within the last two weeks and not played since. Once played a game moves to its place in time. No game stands in the rail twice.
 - [x] Each row shows the game's icon (or a placeholder) and its name, truncated rather than scrolling sideways. A game that is no longer installed is muted.
 - [x] Rows answer in the design's wash on hover and selection; the current game is marked however it was opened.
 - [x] The list fades out at the lower edge of the window. With no games it says "Your games show up here."
@@ -306,12 +306,14 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want one Play button that starts the game the right way, so that I never think about launchers.
 
 **Acceptance Criteria:**
-- [x] Play starts the game through its platform (Steam, Epic, Riot URI) or its executable.
+- [x] Play starts the game through its platform (Steam, Epic, Riot URI, Battle.net) or its executable.
+- [ ] A Battle.net game starts directly, each edition of World of Warcraft included, also while Battle.net is closed. Battle.net's window goes away once the game runs and does not come back after it.
+- [x] A Battle.net game whose start name is unknown opens its page in Battle.net.
 - [ ] Play shows launch feedback ("Launching game") and returns to rest after it.
 - [ ] A launch failure shows "Sundown couldn't start this game" and a missing target "Missing launch target".
 - [x] A game whose file is gone keeps Play pressable; pressing it shows "Couldn't start <name>" with the missing file's name and the way out (choose the new file in Game Settings), and does not set last played. (QA LIB-009)
 - [x] The launch sets the game's last-played time and saves the library.
-- [ ] Verify in the running app with a Steam, an Epic and an executable game.
+- [ ] Verify in the running app with a Steam, an Epic, a Battle.net and an executable game.
 
 #### US-041: Install a game that is not installed
 **Status:** Built, unverified
@@ -320,26 +322,28 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Acceptance Criteria:**
 - [ ] For an uninstalled Steam game the action reads "Install through Steam" and asks Steam to install it.
 - [ ] For an uninstalled Epic game it reads "Install through Epic Games" and Epic opens its own install dialog. Closing that dialog changes nothing in Sundown.
+- [ ] For an uninstalled Battle.net game Battle.net opens its own install dialog, with the region of the games already there. Closing it leaves no trace.
 - [x] The old Epic Games Launcher is not asked to install or uninstall.
-- [ ] A failed request shows "Couldn't ask Steam to install <name>", or Epic Games.
+- [ ] A failed request shows "Couldn't ask Steam to install <name>", or Epic Games or Battle.net.
 - [ ] While Steam installs the game, its page says "Installing" instead of "Install", and so does its cover wherever it shows. It also stands on the shelf from then on, in front of the installed games. Once something has loaded it adds the share that is installed, the same number Steam shows, and the page also how much is downloaded and how fast. A paused download offers "Install" again.
 - [x] For Epic the same places show the share, the gigabytes and the speed of what is installed, since Epic does not say how much it has loaded.
-- [ ] Once the player has confirmed Steam's dialog, Sundown comes back to the front and Steam's window closes, as with its X; Steam goes on in the tray. Nothing moves when the player has gone on to another program meanwhile. After Epic's dialog Sundown comes back as well, and Epic's window is minimized, so Epic goes on loading.
+- [x] For Battle.net they show the gigabytes and the speed, and the share as soon as Battle.net names the full size.
+- [ ] Once the player has confirmed Steam's dialog, Sundown comes back to the front and Steam's window closes, as with its X; Steam goes on in the tray. Nothing moves when the player has gone on to another program meanwhile. After Epic's dialog Sundown comes back as well, and Epic's window is minimized, so Epic goes on loading. Battle.net's window closes, or is minimized when closing it would quit Battle.net.
 - [ ] Verify in the running app.
 
 #### US-041a: Uninstall a game through its launcher
 **Status:** Built, unverified
-**Description:** As a player, I want to uninstall a Steam or Epic game from Sundown, so that I get its space back without looking for it in its launcher.
+**Description:** As a player, I want to uninstall a Steam, Epic or Battle.net game from Sundown, so that I get its space back without looking for it in its launcher.
 
 **Acceptance Criteria:**
-- [x] An installed game from Steam or Epic's new launcher offers "Uninstall" in its context menu and in Game Settings. A game that is not installed or comes from elsewhere does not.
+- [x] An installed game from Steam, Epic's new launcher or Battle.net offers "Uninstall" in its context menu and in Game Settings. A game that is not installed or comes from elsewhere does not.
 - [ ] The launcher asks before it removes the game, so Sundown does not ask as well; a notice says to confirm there. Cancel changes nothing.
-- [x] The launcher does the uninstalling (`steam://uninstall/<id>`, `com.epicgames.launcher://apps/<id>?action=uninstall`); Sundown never deletes a game's files or saves.
+- [x] The launcher does the uninstalling (`steam://uninstall/<id>`, `com.epicgames.launcher://apps/<id>?action=uninstall`, Battle.net's uninstaller); Sundown never deletes a game's files or saves.
 - [ ] Afterwards the game shows as not installed without a scan (US-012) and an owned one stays in the library with "Install".
 - [ ] Once it is gone a notice says "Uninstalled". Its page closes when the game leaves the library with it: a Steam game while "Games not installed" is switched off or that neither the account nor its family has, an Epic game while owned Epic games are switched off.
 - [ ] As soon as the game is gone, Sundown comes back to the front and the launcher's window is put away as after an install. The launcher keeps running. Nothing moves when the player has gone on to another program.
 - [ ] When the launcher cannot be asked, a notice says so.
-- [ ] Verify with a real Steam game and a real Epic game.
+- [ ] Verify with a real Steam game, a real Epic game and a real Battle.net game.
 
 #### US-041b: Owned Epic games
 **Status:** Built, unverified
@@ -414,13 +418,14 @@ Note: lag and stuck hover states were reported with the Visual Studio debugger a
 **Description:** As a player, I want Sundown to find all my installed games, so that I do not add them by hand.
 
 **Acceptance Criteria:**
-- [x] Scan discovers games from Steam, Epic Games and Riot Games libraries and from a heuristic scan of local drives.
+- [x] Scan discovers games from Steam, Epic Games, Battle.net and Riot Games libraries and from a heuristic scan of local drives.
 - [x] Known non-game software is filtered out.
 - [x] Duplicates across sources are merged into one game (Riot duplicates included).
 - [x] A game stands on the shelf as soon as its name and cover are known; its details follow, and no game waits for another. The 40 games of the reference PC are there within 1.5 seconds of a first scan.
 - [x] An Epic game counts as installed while an update for it is waiting.
 - [x] The games of Epic's new launcher are found like those of the old one. When both name a game, the new one is right.
 - [x] A game that the folder search had found and that lies in the folder of an Epic game becomes that Epic game. It keeps its favourite, its dates, its artwork and the player's own start file. One added by hand is never changed.
+- [x] Battle.net games are found under their English names, without a sign-in. Editions in one folder are games of their own; the app, its service and components do not show up. What the folder search had found becomes the Battle.net game in the same way.
 - [x] A game installed through Epic is in the library even when it is there from Steam as well.
 - [x] A later scan asks the network only about folders that changed. On the reference PC it says after a quarter of a second whether there is something new.
 - [x] Hero, logo and details of every Steam game arrive, also in an account with 5000 games, without Steam shutting the PC out. Installed games are loaded first, then those played last.
@@ -866,13 +871,13 @@ The website lives in `website/` and presents the app under its new name, Sundown
 
 ## 5. Functional requirements
 
-- FR-1: Sundown must find games from Steam, Epic Games and Riot Games libraries, from a heuristic scan of local drives, and from executables chosen by the player.
+- FR-1: Sundown must find games from Steam, Epic Games, Battle.net and Riot Games libraries, from a heuristic scan of local drives, and from executables chosen by the player.
 - FR-2: Sundown must merge the same game found through several sources into one library entry.
 - FR-3: Sundown must store the library, settings and scan cache as JSON in `%LOCALAPPDATA%\Sundown Library` (`Codec Game Library` for installations from before 0.10.0), each with a backup copy.
 - FR-4: Sundown must take every metadata field and asset from the source ladder Steam, IGDB, RAWG, SteamGridDB, with a game's own local icon files directly after Steam for icons.
 - FR-5: Sundown must show installed games as a cover grid with favourites first, let a search or one of its choices fill the grid instead, and show the play history in the rail.
 - FR-6: The history must contain only games with a last-played time, newest first, grouped by time.
-- FR-7: Sundown must launch a game through its platform's URI or its executable or the player's launch script, and must request installs from Steam for uninstalled Steam games and uninstalls for installed ones.
+- FR-7: Sundown must launch a game through its platform's URI or program, its executable or the player's launch script, and must request installs from Steam for uninstalled Steam games and uninstalls for installed ones.
 - FR-8: Sundown must record the last-played time on every launch it starts and take Steam's play history from its files.
 - FR-9: Sundown must read the games of the Steam account and its family, and the achievements, from Steam's files on the PC, without a sign-in and without sending the id of the account anywhere.
 - FR-10: Sundown must let the player hide a game from all views and scans and restore it from Options.

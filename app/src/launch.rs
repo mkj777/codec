@@ -321,6 +321,22 @@ mod tests {
     }
 
     #[test]
+    fn us_040_battle_net_is_asked_through_its_own_programs() {
+        let game = |installed: bool| json!({ "ImportedFrom": "Battle.net", "BattleNetUid": "otter", "BattleNetStartName": "Ott", "IsInstalled": installed });
+        let asks = |target: Target| match target {
+            Target::Launcher { launcher: Launcher::BattleNet, order: Order::Program { arguments, .. }, install } => (arguments, install),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(asks(of(game(true))), ("--exec=\"launch Ott\"".into(), false));
+        assert_eq!(asks(of(game(false))), ("--install --game=otter".into(), true));
+        assert_eq!(uninstalls(game(true).as_object().unwrap()), Some("Battle.net"));
+        assert_eq!(uninstalls(game(false).as_object().unwrap()), None);
+        let program = std::env::current_exe().unwrap();
+        let own = json!({ "ImportedFrom": "Battle.net", "BattleNetUid": "otter", "IsInstalled": true, "UseExecutableOverride": true, "Executable": program });
+        assert_eq!(of(own), Target::File(program));
+    }
+
+    #[test]
     fn us_041a_only_an_installed_game_of_a_launcher_can_be_uninstalled() {
         let of = |value: Value| uninstaller(value.as_object().unwrap());
         let address = Some((Launcher::Steam, Order::Address("steam://uninstall/620".into())));

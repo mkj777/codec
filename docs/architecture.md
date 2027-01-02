@@ -1,6 +1,6 @@
 # Architecture
 
-Sundown is a Windows app made of two programs. `sundown.exe` is written in Rust: it owns the window, draws the interface on the graphics card and keeps the library. `sundown-core.exe` is written in C# and compiled to native code: it finds games, fetches metadata and artwork and reads what Steam and Epic know, and it only runs while there is such work. The interface is TypeScript, HTML and CSS. Why it is built this way is in `decisions/` and, up to 2027-01-01, in `decisions.md`.
+Sundown is a Windows app made of two programs. `sundown.exe` is written in Rust: it owns the window, draws the interface on the graphics card and keeps the library. `sundown-core.exe` is written in C# and compiled to native code: it finds games, fetches metadata and artwork and reads what Steam, Epic and Battle.net know, and it only runs while there is such work. The interface is TypeScript, HTML and CSS. Why it is built this way is in `decisions/` and, up to 2027-01-01, in `decisions.md`.
 
 ## Layout
 
@@ -66,7 +66,7 @@ While the greeting of a first start is on screen, the interface sends `prepare`:
 
 `app/src/steam.rs` lets Windows report writes in the `steamapps` folder of every Steam library and sleeps until then, so it costs nothing while Steam rests. It waits a second for Steam to finish writing and compares which games have a manifest whose `StateFlags` say that every file is there. Only when that differs does it send `installs`, and the core checks the Steam games as it does after every start. Which games are on their way goes straight to the interface as `installing` and is never stored. Steam's own count of the bytes stays at 0 until the end, so `download.rs` adds up the chunks that Steam lists beside the download (`downloading/state_<app>_<depot>.patch`) with the sizes from its depot manifests (`depotcache`). The gigabytes count what is loaded, the share what lies unpacked in the files, as in Steam. Both formats are undocumented: when one changes, only the numbers are missing. It looks every few seconds while a download moves, and less and less often while it waits. A library that is missing keeps what was last seen of it and is looked for once a minute.
 
-Steam comes to the front to ask where to install a game. It writes the manifest once that is answered, which is the sign for `focus.rs` to bring Sundown back and close Steam's window, but only for a game Sundown asked for and only while Steam still is in front. After an uninstall the sign is the core's word that the game is gone. Epic's window is minimized instead of closed, since nothing says that the launcher keeps running without it.
+Steam comes to the front to ask where to install a game. It writes the manifest once that is answered, which is the sign for `focus.rs` to bring Sundown back and close Steam's window, but only for a game Sundown asked for and only while Steam still is in front. After an uninstall the sign is the core's word that the game is gone. Epic's window is minimized instead of closed, since nothing says that the launcher keeps running without it. Battle.net's is closed, or minimized when its `HideOnClose` setting says that closing quits it.
 
 Which games the account may play stands in Steam's own files as well (`SteamLocalLibrary`), so there is no sign-in:
 
@@ -95,6 +95,22 @@ None of this is documented by Epic. When a format changes, games keep their last
 After every change `installs` runs `EpicLibrary`: entries get their ids and folder from Epic, what the folder search had found becomes Epic's, and the rest is added. An Epic game that is only owned never counts as a copy of another game, neither for a scan nor for Steam's games.
 
 The variable `CODEC_EPIC` names another folder as the launcher's, also for the old manifests, which then lie in its `Manifests`. `scripts/epic.mjs` builds one.
+
+## Following Battle.net
+
+Battle.net is told what to do by starting its programs with arguments (`Order::Program` in `launch.rs`), not through an address. `battlenet.rs` knows them, `BattleNetFiles` reads the same list in the core:
+
+- `Agent/product.db` in `ProgramData\Battle.net` is a protobuf list of what is installed or on its way: id, folder, region, edition, state. Editions that share a folder are games of their own. A list that is cut off changes nothing.
+- `Cache` beside it holds the catalog as JSON. The newest index names its parts, and those give the English name and the start name of an id. What the catalog does not know, such as the app and its service, is no game. Without a catalog only games the library already has are followed.
+- `Battle.net.config` in `AppData` is read for `HideOnClose` and nothing else, since it also holds account names. It is never written.
+
+A start is `--exec="launch <start name>"`. Editions that share a start name are chosen with `launch_uid` first, and a game without a start name only has its page opened. An install is `--install --game=<id>` with the region of an installed game, an uninstall is `Blizzard Uninstaller.exe`. While Battle.net opens it hears nothing, so a start is repeated until a program runs from the game's folder, and an install once. After a start the window is put away without touching the front, which belongs to the game.
+
+The list is not written while a game loads and names its size only once the download was paused. So the watcher adds up the files as for Epic, and `total` stays 0 until the size is known. The interface then shows gigabytes instead of a share. Nothing is measured unless a first install is active and Battle.net runs.
+
+None of this is documented by Blizzard. Its logs, its local service and its tokens are not used. `BattleNetLibrary` takes games over as `EpicLibrary` does.
+
+The variable `CODEC_BATTLENET` names another folder as Battle.net's. `scripts/battlenet.mjs` builds one.
 
 ## Starting with Windows
 

@@ -479,3 +479,194 @@ fn follow(agent: &Path, tell: impl Fn(News)) {
         std::thread::sleep(SETTLE);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc;
+
+    use serde_json::json;
+
+    use super::*;
+    use crate::file::test_folder;
+
+    fn number(mut value: u64) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        while value > 127 {
+            bytes.push(value as u8 | 128);
+            value >>= 7;
+        }
+        bytes.push(value as u8);
+        bytes
+    }
+
+    fn count(place: u64, value: u64) -> Vec<u8> {
+        [number(place << 3), number(value)].concat()
+    }
+
+    fn bytes(place: u64, content: &[u8]) -> Vec<u8> {
+        [number(place << 3 | 2), number(content.len() as u64), content.to_vec()].concat()
+    }
+
+    /// An entry as Battle.net writes it: the fields of a state come only when there is something to say.
+    fn entry(uid: &str, folder: &Path, region: &str, installed: bool, sizes: Option<(u64, u64)>, operation: Option<u64>) -> Vec<u8> {
+        let folder = folder.to_string_lossy().replace('\\', "/");
+        let place = [bytes(1, folder.as_bytes()), bytes(2, region.as_bytes()), count(40, 7)].concat();
+        let mut state = bytes(1, &[count(1, installed.into()), count(2, installed.into())].concat());
+        if let Some((total, left)) = sizes {
+            let progress = [number(2 << 3 | 1), 0.5f64.to_le_bytes().to_vec()].concat();
+            state.extend(bytes(4, &[progress, count(4, total), count(5, left)].concat()));
+        }
+        let mut product = [bytes(1, uid.as_bytes()), bytes(2, b"code"), bytes(3, &place), bytes(4, &state)].concat();
+        if let Some(operation) = operation {
+            product.extend(bytes(5, &count(1, operation)));
+        }
+        bytes(1, &product)
+    }
+
+    fn app() -> Vec<u8> {
+        entry("bna", Path::new("C:\\App"), "us", true, None, None)
+    }
+
+    #[test]
+    fn us_041_every_state_of_a_game_is_read_and_only_a_first_install_is_on_its_way() {
+        let folder = Path::new("D:\\Games\\Otter");
+        let read = |installed, sizes, operation| products(&[app(), entry("otter", folder, "eu", installed, sizes, operation)].concat()).unwrap().remove(1);
+        let confirmed = read(false, None, Some(0));
+        assert_eq!((confirmed.uid.as_str(), confirmed.folder.as_deref(), confirmed.region.as_str()), ("otter", Some(folder), "eu"));
+        assert!(confirmed.is_coming());
+        let paused = read(false, Some((1000, 600)), None);
+        assert_eq!((paused.total, paused.left, paused.is_coming()), (1000, 600, false));
+        assert!(!read(true, None, None).is_coming());
+        assert!(!read(true, Some((1000, 600)), Some(0)).is_coming());
+        assert!(!read(true, None, Some(3)).is_coming());
+        assert!(!products(&entry("agent", folder, "us", false, None, Some(0))).unwrap()[0].is_coming());
+    }
+
+    #[test]
+    fn us_012_a_list_that_is_cut_off_or_empty_is_no_list() {
+        let list = [app(), entry("otter", Path::new("D:\\Otter"), "eu", true, None, None)].concat();
+        assert_eq!(products(&list).unwrap().len(), 2);
+        let first = app().len();
+        assert!((0..list.len()).filter(|&end| end != first).all(|end| products(&list[..end]).is_none()));
+        assert!(products(b"{\"not\": \"protobuf\"}").is_none());
+    }
+
+    #[test]
+    fn us_040_every_order_names_the_game_the_way_battle_net_expects_it() {
+        let game = |name: Option<&str>| json!({ "Name": "The \"Otter\"", "BattleNetUid": "otter_beta", "BattleNetStartName": name }).as_object().unwrap().clone();
+        let asks = |game: &Fields, wish| match order(game, wish) {
+            Some(Order::Program { file, arguments }) => (file.file_name().unwrap().to_str().unwrap().to_owned(), arguments),
+            other => panic!("{other:?}"),
+        };
+        let battle_net = |arguments: &str| ("Battle.net.exe".to_owned(), arguments.to_owned());
+        assert_eq!(asks(&game(Some("OttB")), Wish::Start), battle_net("--exec=\"launch OttB\""));
+        assert_eq!(asks(&game(None), Wish::Start), battle_net("--exec=\"launch_uid otter_beta\""));
+        assert_eq!(asks(&game(Some("a\" --b")), Wish::Start), battle_net("--exec=\"launch_uid otter_beta\""));
+        assert_eq!(asks(&game(None), Wish::Install), battle_net("--install --game=otter_beta"));
+        let (file, arguments) = asks(&game(None), Wish::Uninstall);
+        assert_eq!(file, "Blizzard Uninstaller.exe");
+        assert!(arguments.ends_with(" --uid=otter_beta --displayname=\"The Otter\""));
+        assert_eq!(order(json!({ "BattleNetUid": "a b" }).as_object().unwrap(), Wish::Start), None);
+    }
+
+    #[test]
+    fn us_041_the_region_is_that_of_an_installed_game_and_never_that_of_the_app() {
+        let folder = Path::new("D:\\Otter");
+        let of = |more: &[u8]| region(&products(&[app(), more.to_vec()].concat()).unwrap());
+        assert_eq!(of(&entry("otter", folder, "eu", true, None, None)), Some("EU".into()));
+        assert_eq!(of(&entry("otter", folder, "eu", false, None, Some(0))), None);
+        assert_eq!(of(&[]), None);
+    }
+
+    #[test]
+    fn us_041a_the_uninstaller_speaks_the_language_of_windows_as_far_as_it_can() {
+        assert_eq!(["de-DE", "de-AT", "es-MX", "nl-NL", ""].map(language), ["deDE", "deDE", "esMX", "enUS", "enUS"]);
+    }
+
+    #[test]
+    fn us_041_the_window_is_only_closed_when_battle_net_goes_on_without_it() {
+        assert!(hides_on_close(br#"{"Client":{"Other":"x"}}"#));
+        assert!(hides_on_close(br#"{"Client":{"HideOnClose":"true"}}"#));
+        assert!(!hides_on_close(br#"{"Client":{"HideOnClose":"false"}}"#));
+        assert!(!hides_on_close(b"{\"Client\":"));
+    }
+
+    #[test]
+    fn us_040_a_start_is_asked_for_again_only_while_battle_net_was_opening() {
+        let begun = Instant::now();
+        let after = |seconds| begun + Duration::from_secs(seconds);
+        let mut cold = Asked::new(begun, true, Duration::from_secs(5), u32::MAX);
+        assert_eq!(cold.step(after(20), false, false), Step::Wait);
+        assert_eq!(cold.step(after(21), false, true), Step::Wait);
+        assert_eq!(cold.step(after(23), false, true), Step::Again);
+        assert_eq!(cold.step(after(26), false, true), Step::Wait);
+        assert_eq!(cold.step(after(28), false, true), Step::Again);
+        assert_eq!(cold.step(after(29), true, true), Step::Done);
+        assert_eq!(cold.step(after(90), false, true), Step::GiveUp);
+
+        let mut open = Asked::new(begun, false, Duration::from_secs(5), u32::MAX);
+        assert_eq!(open.step(after(30), false, true), Step::Wait);
+        let mut once = Asked::new(begun, true, Duration::from_secs(5), 1);
+        assert_eq!(once.step(after(1), false, true), Step::Wait);
+        assert_eq!([6, 20].map(|seconds| once.step(after(seconds), false, true)), [Step::Again, Step::Wait]);
+    }
+
+    #[test]
+    fn us_041_a_size_is_kept_once_it_was_seen_and_another_edition_does_not_count() {
+        let now = Instant::now();
+        let product = |total, left| Product { uid: "otter".into(), total, left, ..Product::default() };
+        let mut meter = Meter::default();
+        let first = meter.install(&product(0, 0), 300, false, now);
+        assert_eq!((first.done, first.total, first.share), (300, 0, 0.0));
+        meter.hear(&product(1000, 700));
+        meter.hear(&product(0, 0));
+        let later = meter.install(&product(0, 0), 500, false, now + Duration::from_secs(2));
+        assert_eq!((later.done, later.total, later.share, later.speed), (500, 1000, 0.5, 100));
+        let end = meter.install(&product(0, 0), 1030, false, now + Duration::from_secs(4));
+        assert_eq!((end.done, end.share), (1000, 0.99));
+
+        let mut beside = Meter::default();
+        assert_eq!(beside.install(&product(0, 0), 8000, true, now).done, 0);
+        assert_eq!(beside.install(&product(0, 0), 8200, true, now).done, 200);
+    }
+
+    #[test]
+    fn us_012_what_battle_net_does_is_told_within_seconds_and_only_once() {
+        let agent = test_folder("battlenet-watch");
+        let (list, game) = (agent.join("product.db"), agent.join("game"));
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::write(&list, app()).unwrap();
+        let (tell, told) = mpsc::channel();
+        let place = agent.clone();
+        std::thread::spawn(move || follow(&place, move |news| drop(tell.send(news))));
+        assert!(told.recv_timeout(Duration::from_millis(300)).is_err());
+        let next = || told.recv_timeout(Duration::from_secs(5)).unwrap();
+        let write = |installed, sizes, operation| std::fs::write(&list, [app(), entry("otter", &game, "eu", installed, sizes, operation)].concat()).unwrap();
+
+        std::fs::write(game.join("big.bin"), vec![0; 250]).unwrap();
+        write(false, None, Some(0));
+        assert_eq!(next(), News::Changed);
+        let at = |done, total, share| Install { launcher: Launcher::BattleNet, id: "otter".into(), done, total, share, speed: 0 };
+        assert_eq!(next(), News::Installing(vec![at(250, 0, 0.0)]));
+        std::fs::write(game.join("big.bin"), vec![0; 500]).unwrap();
+        let News::Installing(installing) = next() else { panic!("the game is still on its way") };
+        assert_eq!((installing[0].done, installing[0].total), (500, 0));
+
+        write(false, Some((1000, 500)), None);
+        let mut news = next();
+        while matches!(&news, News::Installing(installing) if !installing.is_empty()) {
+            news = next();
+        }
+        assert_eq!(news, News::Installing(vec![]));
+        write(true, None, None);
+        assert_eq!(next(), News::Changed);
+
+        std::fs::write(&list, b"\x0a\xff").unwrap();
+        std::thread::sleep(SETTLE * 2);
+        write(true, None, Some(3));
+        assert!(told.recv_timeout(Duration::from_millis(2500)).is_err());
+        std::fs::write(&list, app()).unwrap();
+        assert_eq!(next(), News::Changed);
+        assert!(GONE.lock().unwrap().contains_key("otter"));
+    }
+}
